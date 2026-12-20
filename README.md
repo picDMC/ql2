@@ -2,15 +2,15 @@
 
 Web app lập hồ sơ quản lý chất lượng công trình xây dựng: biên bản nghiệm thu các loại, nhật ký thi công cọc khoan nhồi, danh mục hồ sơ, in hàng loạt.
 
-- Dùng thử không cần tài khoản; có tài khoản thì mỗi người một vai trò trong từng dự án (chủ đầu tư, TV QLDA, TV thiết kế, TV giám sát, nhà thầu, đơn vị thí nghiệm, chỉ xem).
+- Dùng thử không cần tài khoản; có tài khoản thì mỗi người một vai trò trong từng dự án (chủ đầu tư, TV QLDA, TV thiết kế, TV giám sát, nhà thầu, đơn vị thí nghiệm); vai trò Chỉ xem không sửa được.
 - Tự động lưu lên đám mây (Supabase PostgreSQL) sau mỗi lần sửa; kiểm tra xung đột khi hai người cùng sửa.
 - 23 biểu mẫu lấy từ hai file mẫu (`app/data/bieu-mau-nghiem-thu.json`).
-- Duyệt theo luồng: Nháp → Chờ duyệt → Đã duyệt (khóa). Công đoạn cọc sau chỉ duyệt khi công đoạn liền trước của cùng cọc đã duyệt.
-- In hàng loạt: lọc theo biểu mẫu, trạng thái, ngày; bấm In tất cả, chọn Lưu thành PDF để có một file.
+- Không có luồng gửi đi duyệt: người lập tự điền, tự sửa bất cứ lúc nào, rồi in.
+- Xuất Word: tab In hàng loạt gom biên bản theo biểu mẫu và ngày, bấm **Tải file Word** được một file `.doc` (mỗi biên bản một trang A4) để mở bằng Word, chỉnh và in. Từng biên bản cũng có nút Tải file Word riêng. Muốn `.docx`: mở file trong Word rồi Lưu thành `.docx`. Vẫn có In / Lưu PDF.
 
 ## Dùng thử không cần đăng nhập
 
-Mở web là vào thẳng danh sách dự án, dùng **đủ chức năng** (tạo dự án, lập biên bản, tự lưu, duyệt, in hàng loạt, sao lưu JSON). Dữ liệu lưu ngay trên trình duyệt (`static/js/local.js`, localStorage), không gọi máy chủ. Hạn chế của chế độ dùng thử: một người dùng duy nhất, mất dữ liệu nếu xóa dữ liệu duyệt web.
+Mở web là vào thẳng danh sách dự án, dùng **đủ chức năng** (tạo dự án, lập biên bản, tự lưu, xuất Word, in hàng loạt, sao lưu JSON). Dữ liệu lưu ngay trên trình duyệt (`static/js/local.js`, localStorage), không gọi máy chủ. Hạn chế của chế độ dùng thử: một người dùng duy nhất, mất dữ liệu nếu xóa dữ liệu duyệt web.
 Đăng nhập (nút trên thanh đầu trang) mới có lưu đám mây, nhiều người cùng làm và phân vai trò từng bên. Sau khi đăng nhập, app mời chuyển dự án dùng thử lên tài khoản (bản gốc còn dự phòng ở khóa `qlcl_local_v1_backup`).
 Khi sửa `app/data/bieu-mau-nghiem-thu.json` phải chép sang `static/data/` (test CI kiểm tra hai file giống nhau).
 

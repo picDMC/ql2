@@ -36,7 +36,6 @@
   const SIGN = { cdt: 'ĐẠI DIỆN CHỦ ĐẦU TƯ', tvqlda: 'ĐẠI DIỆN TƯ VẤN QLDA', tvtk: 'ĐẠI DIỆN ĐƠN VỊ THIẾT KẾ', tvgs: 'TƯ VẤN GIÁM SÁT', nttc: 'ĐẠI DIỆN NHÀ THẦU THI CÔNG',
     tn: 'ĐẠI DIỆN ĐƠN VỊ THÍ NGHIỆM', nttc_chi_huy_truong: 'NHÀ THẦU THI CÔNG\nCHỈ HUY TRƯỞNG', ky_thuat_thi_cong_truc_tiep: 'KỸ THUẬT THI CÔNG TRỰC TIẾP', ky_thuat: 'CÁN BỘ KỸ THUẬT' };
   const CONC = { chap_nhan: 'Chấp nhận nghiệm thu', chap_nhan_co_dieu_kien: 'Chấp nhận có điều kiện (ghi rõ)', khong_chap_nhan: 'Không chấp nhận' };
-  const STATUS = { nhap: 'Nháp', cho_duyet: 'Chờ duyệt', da_duyet: 'Đã duyệt', tu_choi: 'Bị từ chối' };
   const ORG_KEY = { cdt: 'chu_dau_tu', tvqlda: 'tvqlda', tvtk: 'tvtk', tvgs: 'tvgs', nttc: 'nttc', tn: 'don_vi_thi_nghiem' };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -174,5 +173,5 @@
       xe_be_tong: 'Đổ bê tông', su_co: 'Sự cố, gián đoạn và biện pháp xử lý', coc: 'Tổng hợp theo cọc', ds_coc: 'Danh sách cọc' };
     return m[tb.id] || tb.id;
   }
-  return { FIELDS, PARTY, SIGN, CONC, STATUS, esc, fmtDate, fmtDT, fieldLabel, fieldType, defaultData, renderDoc, tbTitle, projOrg, stt };
+  return { FIELDS, PARTY, SIGN, CONC, esc, fmtDate, fmtDT, fieldLabel, fieldType, defaultData, renderDoc, tbTitle, projOrg, stt };
 });

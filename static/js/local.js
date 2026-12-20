@@ -39,7 +39,7 @@
     const f = (d.data && d.data.f) || {};
     const label = f.doi_tuong_coc_so ? 'Cọc ' + f.doi_tuong_coc_so : f.so_hieu_coc ? 'Cọc ' + f.so_hieu_coc
       : f.cong_viec_nghiem_thu || f.doi_tuong_nghiem_thu || f.ten_cong_viec || f.ten_vat_lieu || f.doi_tuong_lay_mau || '';
-    const o = { id: d.id, project_id: d.project_id, template_code: d.template_code, number: d.number, status: d.status, version: d.version,
+    const o = { id: d.id, project_id: d.project_id, template_code: d.template_code, number: d.number, version: d.version,
       updated_at: d.updated_at, created_at: d.created_at, updated_by_name: ME.name, label };
     if (full) o.data = clone(d.data);
     return o;
@@ -81,14 +81,13 @@
         if (method === 'GET') return live(x.id).sort((a, b) => (a.created_at < b.created_at ? -1 : 1)).map((d) => docOut(d));
         const tpl = TPL[body.template_code];
         if (!tpl || tpl.kind === 'chi_muc_danh_muc') throw bad(400, 'Biểu mẫu không hợp lệ hoặc chưa có thân biểu.');
-        const t = now(), d = { id: uid(), project_id: x.id, template_code: tpl.code, number: String(body.number || '').slice(0, 80), status: 'nhap', data: body.data || {}, version: 1, created_at: t, updated_at: t, deleted: 0 };
+        const t = now(), d = { id: uid(), project_id: x.id, template_code: tpl.code, number: String(body.number || '').slice(0, 80), data: body.data || {}, version: 1, created_at: t, updated_at: t, deleted: 0 };
         S.docs.push(d); save(S); return docOut(d, true);
       }
       if (p[2] === 'print') {
-        const codes = q.get('templates') ? q.get('templates').split(',') : null, sts = q.get('status') ? q.get('status').split(',') : null;
+        const codes = q.get('templates') ? q.get('templates').split(',') : null;
         let rows = live(x.id);
         if (codes) rows = rows.filter((d) => codes.includes(d.template_code));
-        if (sts) rows = rows.filter((d) => sts.includes(d.status));
         if (q.get('from')) rows = rows.filter((d) => d.updated_at >= q.get('from'));
         if (q.get('to')) rows = rows.filter((d) => d.updated_at <= q.get('to') + 'T23:59:59.999Z');
         const order = C.templates.map((t) => t.code);
@@ -102,30 +101,14 @@
       const d = doc(p[1]); proj(d.project_id);
       if (p.length === 2) {
         if (method === 'GET') return Object.assign(docOut(d, true), { party: 'quan_tri' });
-        if (method === 'DELETE') { if (d.status === 'da_duyet') throw bad(423, 'Biên bản đã duyệt, không xóa được.'); d.deleted = 1; d.updated_at = now(); save(S); return { ok: true }; }
+        if (method === 'DELETE') { d.deleted = 1; d.updated_at = now(); save(S); return { ok: true }; }
         if (method === 'PUT') {
-          if (d.status === 'da_duyet') throw bad(423, 'Biên bản đã duyệt và bị khóa. Nhờ người duyệt mở lại để sửa.');
-          if (d.status === 'cho_duyet') throw bad(423, 'Biên bản đang chờ duyệt. Chuyển về nháp để sửa.');
           const ver = parseInt(body.version, 10); if (!Number.isFinite(ver)) throw bad(400, 'Thiếu số phiên bản.');
           if (!body.data || typeof body.data !== 'object') throw bad(400, 'Thiếu dữ liệu biên bản.');
           if (d.version !== ver) throw bad(409, 'Biên bản vừa được sửa ở tab khác. Tải lại để xem bản mới nhất.', { current: docOut(d, true) });
           d.number = String(body.number || '').slice(0, 80); d.data = body.data; d.version = ver + 1; d.updated_at = now(); save(S);
           return { version: d.version, updated_at: d.updated_at };
         }
-      }
-      if (p[2] === 'status') {
-        const to = String(body.status || ''), frm = d.status;
-        if (!['nhap', 'cho_duyet', 'da_duyet', 'tu_choi'].includes(to)) throw bad(400, 'Trạng thái không hợp lệ.');
-        const ok = ((frm === 'nhap' || frm === 'tu_choi') && to === 'cho_duyet') || (frm === 'cho_duyet' && ['nhap', 'da_duyet', 'tu_choi'].includes(to)) || (frm === 'da_duyet' && to === 'nhap');
-        if (!ok) throw bad(403, 'Bạn không được chuyển từ trạng thái này sang trạng thái đó.');
-        if (to === 'da_duyet') {   // quy tắc tuần tự theo cọc
-          const tpl = TPL[d.template_code] || {}, pile = String(((d.data || {}).f || {}).doi_tuong_coc_so || '').trim();
-          for (const prev of tpl.requires_prev || []) {
-            if (!live(d.project_id).some((o) => o.template_code === prev && o.status === 'da_duyet' && String(((o.data || {}).f || {}).doi_tuong_coc_so || '').trim() === pile))
-              throw bad(422, `Chưa có biên bản ${TPL[prev].name} đã duyệt cho cọc "${pile || '?'}". Duyệt công đoạn trước rồi quay lại.`);
-          }
-        }
-        d.status = to; d.version += 1; d.updated_at = now(); save(S); return docOut(d, true);
       }
     }
     throw bad(404, 'Chức năng không có ở chế độ dùng thử.');

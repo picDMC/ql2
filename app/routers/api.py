@@ -1,4 +1,4 @@
-"""API hồ sơ chất lượng: người dùng, dự án, thành viên, biên bản. Đăng nhập bằng Supabase (xem core/auth.py)."""
+"""API hồ sơ chất lượng: người dùng, dự án, thành viên, biên bản (không có luồng gửi duyệt: người lập tự điền và in). Đăng nhập bằng Supabase (xem core/auth.py)."""
 import json
 import os
 import re
@@ -16,8 +16,6 @@ with open(os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data', 'bieu
 TPL = {t['code']: t for t in CATALOG['templates']}
 
 PARTIES = ['quan_tri', 'cdt', 'tvqlda', 'tvtk', 'tvgs', 'nttc', 'tn', 'xem']
-APPROVERS = ['quan_tri', 'cdt', 'tvqlda', 'tvgs']
-STATUSES = ['nhap', 'cho_duyet', 'da_duyet', 'tu_choi']
 
 
 def err(status, msg, **extra):
@@ -206,7 +204,7 @@ def doc_out(d, full=False):
     f = data.get('f') or {}
     label = ('Cọc ' + f['doi_tuong_coc_so']) if f.get('doi_tuong_coc_so') else ('Cọc ' + f['so_hieu_coc']) if f.get('so_hieu_coc') else (
         f.get('cong_viec_nghiem_thu') or f.get('doi_tuong_nghiem_thu') or f.get('ten_cong_viec') or f.get('ten_vat_lieu') or f.get('doi_tuong_lay_mau') or '')
-    o = {'id': d['id'], 'project_id': d['project_id'], 'template_code': d['template_code'], 'number': d['number'], 'status': d['status'],
+    o = {'id': d['id'], 'project_id': d['project_id'], 'template_code': d['template_code'], 'number': d['number'],
          'version': d['version'], 'updated_at': d['updated_at'], 'created_at': d['created_at'], 'updated_by_name': d.get('updated_by_name'), 'label': label}
     if full:
         o['data'] = data
@@ -228,16 +226,13 @@ def _nat(s):
 
 @router.get('/projects/{pid}/print')
 def docs_print(pid: str, request: Request, u=Depends(current_user)):
-    """Dữ liệu cho in hàng loạt: lọc theo biểu mẫu, trạng thái, khoảng ngày cập nhật."""
+    """Dữ liệu cho in hàng loạt: lọc theo biểu mẫu, khoảng ngày cập nhật."""
     guard(u, pid)
     q = request.query_params
     codes = q['templates'].split(',') if q.get('templates') else None
-    sts = q['status'].split(',') if q.get('status') else None
     rows = db.all_(DOC_SELECT + ' WHERE d.project_id = %s AND d.deleted = 0', (pid,))
     if codes:
         rows = [d for d in rows if d['template_code'] in codes]
-    if sts:
-        rows = [d for d in rows if d['status'] in sts]
     if q.get('from'):
         rows = [d for d in rows if d['updated_at'] >= q['from']]
     if q.get('to'):
@@ -288,10 +283,6 @@ def docs_get(did: str, u=Depends(current_user)):
 def docs_save(did: str, body: dict = Body(...), u=Depends(current_user)):
     """Lưu tự động: kiểm tra phiên bản để không ghi đè nhầm bản của người khác."""
     d, _party = load_doc(did, u, 'edit')
-    if d['status'] == 'da_duyet':
-        return err(423, 'Biên bản đã duyệt và bị khóa. Nhờ người duyệt mở lại để sửa.')
-    if d['status'] == 'cho_duyet':
-        return err(423, 'Biên bản đang chờ duyệt. Chuyển về nháp để sửa.')
     try:
         ver = int(body.get('version'))
     except (TypeError, ValueError):
@@ -308,36 +299,9 @@ def docs_save(did: str, body: dict = Body(...), u=Depends(current_user)):
     return {'version': ver + 1, 'updated_at': t}
 
 
-@router.post('/documents/{did}/status')
-def docs_status(did: str, body: dict = Body(...), u=Depends(current_user)):
-    """Chuyển trạng thái: nhap -> cho_duyet -> da_duyet | tu_choi ; da_duyet -> nhap (người duyệt mở lại)."""
-    d, party = load_doc(did, u, 'edit')
-    to, frm = str(body.get('status') or ''), d['status']
-    if to not in STATUSES:
-        return err(400, 'Trạng thái không hợp lệ.')
-    can = party in APPROVERS
-    ok = ((frm in ('nhap', 'tu_choi') and to == 'cho_duyet') or (frm == 'cho_duyet' and to == 'nhap')
-          or (frm == 'cho_duyet' and to in ('da_duyet', 'tu_choi') and can) or (frm == 'da_duyet' and to == 'nhap' and can))
-    if not ok:
-        return err(403, 'Bạn không được chuyển từ trạng thái này sang trạng thái đó.')
-    if to == 'da_duyet':
-        # Quy tắc tuần tự: công đoạn cọc sau chỉ duyệt khi công đoạn liền trước của cùng cọc đã duyệt
-        tpl = TPL.get(d['template_code']) or {}
-        pile = str((parse(d['data']).get('f') or {}).get('doi_tuong_coc_so') or '').strip()
-        for prev in tpl.get('requires_prev') or []:
-            rows = db.all_('SELECT data, status FROM public.documents WHERE project_id = %s AND template_code = %s AND deleted = 0', (d['project_id'], prev))
-            if not any(x['status'] == 'da_duyet' and str((parse(x['data']).get('f') or {}).get('doi_tuong_coc_so') or '').strip() == pile for x in rows):
-                return err(422, f'Chưa có biên bản {TPL[prev]["name"]} đã duyệt cho cọc "{pile or "?"}". Duyệt công đoạn trước rồi quay lại.')
-    db.run('UPDATE public.documents SET status=%s, version=version+1, updated_by=%s, updated_at=%s WHERE id=%s', (to, u['id'], now_iso(), d['id']))
-    audit(u['id'], 'doc_status', d['id'], {'from': frm, 'to': to, 'comment': body.get('comment') or ''})
-    return doc_out(db.one(DOC_SELECT + ' WHERE d.id = %s', (d['id'],)), True)
-
-
 @router.delete('/documents/{did}')
 def docs_delete(did: str, u=Depends(current_user)):
     d, _party = load_doc(did, u, 'edit')
-    if d['status'] == 'da_duyet':
-        return err(423, 'Biên bản đã duyệt, không xóa được.')
     db.run('UPDATE public.documents SET deleted = 1, updated_at = %s WHERE id = %s', (now_iso(), d['id']))
     audit(u['id'], 'doc_delete', d['id'])
     return {'ok': True}
