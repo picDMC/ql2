@@ -1,0 +1,61 @@
+"""Test API với PostgreSQL thật: đặt TEST_DATABASE_URL (CI dùng service postgres; không đặt thì bỏ qua các test cần DB).
+Supabase Auth được thay bằng hàm xác thực giả: token có dạng  t|<uuid>|<email>."""
+import os
+import pathlib
+
+import pytest
+
+DB_URL = os.environ.get('TEST_DATABASE_URL', '')
+if DB_URL:
+    os.environ['DATABASE_URL'] = DB_URL
+os.environ['ADMIN_EMAILS'] = 'admin@test.vn'
+
+STUB_AUTH = """
+create schema if not exists auth;
+create table if not exists auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}'::jsonb);
+create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+"""
+RESET = "truncate public.audit, public.documents, public.project_members, public.projects"
+
+
+@pytest.fixture(scope='session')
+def dbready():
+    if not DB_URL:
+        pytest.skip('Không có TEST_DATABASE_URL')
+    import psycopg
+    sql = (pathlib.Path(__file__).resolve().parent.parent / 'scripts' / 'migrations' / '001_init.sql').read_text(encoding='utf-8')
+    with psycopg.connect(DB_URL, autocommit=True) as c:
+        c.execute('drop schema if exists public cascade; create schema public;')   # CSDL thử, không phải Supabase thật
+        c.execute(STUB_AUTH)
+        c.execute('truncate auth.users')
+        c.execute(sql)
+    return True
+
+
+@pytest.fixture()
+def client(dbready, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import db
+    from app.core import auth
+    from app.main import app
+
+    def fake_verify(token):
+        kind, uid, email = token.split('|')
+        if kind != 't':
+            from fastapi import HTTPException
+            raise HTTPException(401, 'token sai')
+        return uid, email, email.split('@')[0]
+    monkeypatch.setattr(auth, '_verify', fake_verify)
+    db.run(RESET)
+    return TestClient(app)
+
+
+def make_user(email):
+    """Tạo người dùng trong auth.users (trigger sinh profiles) và trả header Bearer."""
+    import uuid
+
+    from app import db
+    uid = str(uuid.uuid4())
+    db.run('insert into auth.users (id, email) values (%s,%s) on conflict do nothing', (uid, email))
+    return uid, {'Authorization': f'Bearer t|{uid}|{email}'}

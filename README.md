@@ -1,0 +1,69 @@
+# Hồ sơ chất lượng công trình
+
+Web app lập hồ sơ quản lý chất lượng công trình xây dựng: biên bản nghiệm thu các loại, nhật ký thi công cọc khoan nhồi, danh mục hồ sơ, in hàng loạt.
+
+- Mỗi người một tài khoản, mỗi người một vai trò trong từng dự án (chủ đầu tư, TV QLDA, TV thiết kế, TV giám sát, nhà thầu, đơn vị thí nghiệm, chỉ xem).
+- Tự động lưu lên đám mây (Supabase PostgreSQL) sau mỗi lần sửa; kiểm tra xung đột khi hai người cùng sửa.
+- 23 biểu mẫu lấy từ hai file mẫu (`app/data/bieu-mau-nghiem-thu.json`).
+- Duyệt theo luồng: Nháp → Chờ duyệt → Đã duyệt (khóa). Công đoạn cọc sau chỉ duyệt khi công đoạn liền trước của cùng cọc đã duyệt.
+- In hàng loạt: lọc theo biểu mẫu, trạng thái, ngày; bấm In tất cả, chọn Lưu thành PDF để có một file.
+
+## Kiến trúc (giống dự án Dự toán IO)
+
+FastAPI + Supabase PostgreSQL + Supabase Auth, chạy trên Render với 2 dịch vụ tách riêng:
+
+| Dịch vụ Render | Loại | Vai trò |
+|---|---|---|
+| `qlcl-frontend` | Static Site (thư mục `static/`, sinh `config.js` lúc build) | Giao diện, đăng nhập bằng supabase-js |
+| `qlcl-api` | Web Service (Docker) | API FastAPI, kết nối Supabase PostgreSQL |
+
+Trình duyệt đăng nhập trực tiếp với Supabase, rồi gọi API với header `Authorization: Bearer <access_token>`. API xác thực token bằng `GET {SUPABASE_URL}/auth/v1/user` (nhớ 5 phút) và phân quyền theo bảng `public.profiles`. Các bảng bật RLS không policy: khóa `anon` không đọc được dữ liệu, chỉ API (`DATABASE_URL`) truy cập.
+
+```
+app/        main.py · db.py (pool psycopg) · core/ (auth.py, config.py CORS+rate limit, security_headers.py) · routers/api.py · data/
+static/     index.html · css/app.css · js/ (auth.js đăng nhập, app.js giao diện, render.js dựng biên bản) · config.template.js
+scripts/migrations/   001_init.sql (bảng + hồ sơ người dùng) · 002_migrate_from_node.sql (chỉ khi nâng cấp từ bản Node cũ)
+tests/      pytest (cần PostgreSQL: TEST_DATABASE_URL)
+render.yaml · Dockerfile · generate-config.sh · .github/workflows/ci.yml
+```
+
+## Cài đặt
+
+1. **Supabase**: tạo project. Mở **SQL Editor**, chạy `scripts/migrations/001_init.sql` một lần. Lấy `Project URL` và khóa `anon` (Project Settings → API); chuỗi kết nối **Session pooler** (Connect) làm `DATABASE_URL` (Render không có IPv6).
+   **Authentication → URL Configuration**: đặt *Site URL* = địa chỉ `qlcl-frontend` (thư xác nhận và đặt lại mật khẩu quay về đây). Có thể tắt "Confirm email" nếu không cần xác nhận.
+2. **Render**: New → Blueprint (đọc `render.yaml`), hoặc tạo tay 2 dịch vụ như bảng trên. Biến môi trường:
+   - `qlcl-frontend`: `API_BASE_URL` (địa chỉ `qlcl-api`), `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
+   - `qlcl-api`: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `FRONTEND_URL` (địa chỉ `qlcl-frontend`, nhiều địa chỉ cách nhau dấu phẩy; sai sẽ bị CORS chặn), `ADMIN_EMAILS`.
+3. Mở `<qlcl-api>/api/health` phải thấy `database: supabase-postgresql`.
+4. Đăng ký tài khoản bằng email trong `ADMIN_EMAILS`: đó là quản trị hệ thống. Người khác tự đăng ký, sau đó quản trị dự án thêm họ vào dự án (tab Thành viên). Quản trị đổi quyền/khóa người dùng ở menu Người dùng.
+
+Tải bản sao lưu JSON của một dự án ở tab Thông tin dự án.
+
+### Nâng cấp từ bản Node cũ (mật khẩu trong CSDL)
+
+Giữ nguyên `DATABASE_URL`, chạy `001_init.sql`. Mỗi người dùng cũ đăng ký tài khoản Supabase **cùng email** (quản trị dùng email trong `ADMIN_EMAILS`), rồi chạy `002_migrate_from_node.sql` (chạy lại nhiều lần vẫn an toàn): id người dùng cũ được đổi sang id Supabase, dự án, thành viên và biên bản giữ nguyên.
+
+## Chạy trên máy
+
+```bash
+pip install -r requirements.txt
+export DATABASE_URL=... SUPABASE_URL=... SUPABASE_ANON_KEY=... ADMIN_EMAILS=ban@example.com FRONTEND_URL=http://localhost:8080 ALLOW_LOCAL_ORIGINS=1
+uvicorn app.main:app --port 8000
+# terminal khác (không có bước build của Render nên tự sinh config.js)
+API_BASE_URL=http://localhost:8000 SUPABASE_URL=... SUPABASE_ANON_KEY=... sh generate-config.sh
+cd static && python -m http.server 8080
+```
+
+Test: `TEST_DATABASE_URL=postgresql://... pytest` (dùng PostgreSQL trống; test xóa schema `public` của CSDL đó, **không trỏ vào Supabase thật**). CI chạy sẵn bằng service Postgres.
+
+## Thêm hoặc sửa biểu mẫu
+
+Sửa `app/data/bieu-mau-nghiem-thu.json`: mỗi biểu mẫu khai báo trường, bảng, bên tham gia, người ký. Nhãn và kiểu ô nhập của trường nằm ở `FIELDS` trong `static/js/render.js`.
+
+## Lưu ý
+
+- Biên bản in ra dựng lại nội dung và thứ tự mục của file mẫu, chưa khớp từng pixel với file Word gốc.
+- TN-CKN-01, 02, 03 (nén mẫu, siêu âm, sức chịu tải) mới có tên, chưa có thân biểu vì file mẫu không có.
+- Tiêu chuẩn đánh dấu "chưa kiểm tra hiệu lực" cần đối chiếu trước khi in chính thức.
+- Căn cứ pháp lý mặc định: Luật Xây dựng 135/2025/QH15, NĐ 207/2026/NĐ-CP. Điều khoản chi tiết từng biểu mẫu cần đối chiếu nguyên văn.
+- Render gói free "ngủ" khi vắng khách: lần mở đầu tiên API có thể chậm vài chục giây.

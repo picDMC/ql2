@@ -1,0 +1,63 @@
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from .core.config import ALLOWED_ORIGINS, limiter, rate_limit_handler
+from .core.security_headers import SecurityHeadersMiddleware
+from .db import close_pool
+from .routers import api as api_router
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    yield
+    try:
+        close_pool()
+    except Exception:   # noqa: BLE001
+        logging.getLogger(__name__).info('close_pool', exc_info=True)
+
+
+app = FastAPI(title='Hồ sơ chất lượng API', version='2.0.0', lifespan=lifespan)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
+
+
+# Giao diện đọc lỗi ở khóa `error` (giữ nguyên như bản trước); `detail` giữ cho tương thích chuẩn FastAPI.
+@app.exception_handler(StarletteHTTPException)
+async def _http_exc(_request, exc):
+    return JSONResponse(status_code=exc.status_code, content={'error': exc.detail, 'detail': exc.detail}, headers=getattr(exc, 'headers', None))
+
+
+@app.exception_handler(RequestValidationError)
+async def _val_exc(_request, _exc):
+    return JSONResponse(status_code=422, content={'error': 'Dữ liệu gửi lên không hợp lệ.', 'detail': 'Dữ liệu gửi lên không hợp lệ.'})
+
+
+@app.exception_handler(Exception)
+async def _any_exc(_request, exc):
+    logging.getLogger(__name__).exception('Lỗi máy chủ', exc_info=exc)
+    return JSONResponse(status_code=500, content={'error': 'Lỗi máy chủ.', 'detail': 'Lỗi máy chủ.'})
+
+
+# CORS: chỉ các web trong FRONTEND_URL (core/config.py). Xác thực bằng header Bearer nên không cần cookie.
+app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allow_headers=['*'],
+    expose_headers=['Content-Disposition', 'Retry-After'],
+)
+app.add_middleware(GZipMiddleware, minimum_size=500, compresslevel=3)
+app.add_middleware(SecurityHeadersMiddleware)
+
+app.include_router(api_router.router)

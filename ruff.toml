@@ -1,0 +1,7 @@
+# Cấu hình lint cho CI: chỉ kiểm tra lỗi thật (F = pyflakes: biến/import thừa,
+# định nghĩa trùng; E9 = lỗi cú pháp; I = sắp xếp import).
+target-version = "py312"
+line-length = 120
+
+[lint]
+select = ["E9", "F", "I"]

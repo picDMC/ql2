@@ -1,0 +1,1704 @@
+{
+ "meta": {
+  "generated": "2026-12-19",
+  "sources": [
+   "8__Mẫu_BB_và_NKCT__trinh_mau_.doc",
+   "Ho_so_nghiem_thu_coc_khoan_nhoi__trinh_mau_.docx"
+  ],
+  "note": "Danh mục biểu mẫu trích từ 2 file mẫu của người dùng."
+ },
+ "legal_basis_default": [
+  "Luật Xây dựng số 135/2025/QH15",
+  "Nghị định số 207/2026/NĐ-CP ngày 15/6/2026 của Chính phủ quy định chi tiết một số điều của Luật Xây dựng về quản lý chất lượng, thi công xây dựng và bảo trì công trình xây dựng"
+ ],
+ "project_defaults": {
+  "du_an": "Cải tạo, xây mới trụ sở và các đơn vị sự nghiệp thuộc Liên đoàn Lao động thành phố Đà Nẵng",
+  "dia_diem": "48+50 đường Pasteur, phường Hải Châu, thành phố Đà Nẵng",
+  "goi_thau": "Thi công xây dựng, cung cấp và lắp đặt thiết bị công trình",
+  "chu_dau_tu": "Liên đoàn Lao động thành phố Đà Nẵng",
+  "tvqlda": "Công ty Cổ phần Tư vấn Xây dựng Tín An",
+  "tvgs": "Công ty TNHH Tư vấn Xây dựng Miền Trung",
+  "tvtk": "Liên danh TRHB - An Thy",
+  "nttc": "Liên danh Xây dựng LĐLĐ thành phố Đà Nẵng",
+  "nttc_lien_danh": "Công ty TNHH Thương mại và dịch vụ Dũng Triệu - Công ty Cổ phần xây dựng 504",
+  "hop_dong": {
+   "so": "02.10/2026/HĐ-TCXD",
+   "ngay": "2026-10-02"
+  },
+  "don_vi_thi_nghiem": "Công ty TNHH Tư vấn Kiểm định Xây dựng ABC",
+  "coc_khoan_nhoi": {
+   "tong_so": 52,
+   "duong_kinh_mm": 600,
+   "chieu_dai_tk_m": 33,
+   "coc_thi_nghiem": 2,
+   "coc_dai_tra": 50
+  }
+ },
+ "party_roles": {
+  "cdt": "Chủ đầu tư",
+  "tvqlda": "Tư vấn QLDA",
+  "tvtk": "Tư vấn thiết kế",
+  "tvgs": "Tư vấn giám sát",
+  "nttc": "Nhà thầu thi công",
+  "tn": "Đơn vị thí nghiệm"
+ },
+ "conclusion_options": {
+  "chap_nhan": "Chấp nhận nghiệm thu",
+  "chap_nhan_co_dieu_kien": "Chấp nhận có điều kiện (ghi rõ)",
+  "khong_chap_nhan": "Không chấp nhận"
+ },
+ "templates": [
+  {
+   "code": "PYC",
+   "name": "Phiếu yêu cầu nghiệm thu",
+   "group": "Công việc xây dựng",
+   "source": "m1",
+   "numbering": "…../PYC",
+   "addressee": "tvgs",
+   "fields": [
+    "so",
+    "ngay_lap",
+    "dia_diem_lap",
+    "cong_viec_nghiem_thu",
+    "gio_bat_dau",
+    "ngay_bat_dau",
+    "dia_diem_nghiem_thu"
+   ],
+   "fixed_text": [
+    "Chúng tôi đảm bảo hoàn thành công việc nói trên đúng theo hồ sơ thiết kế được phê duyệt và đảm bảo chất lượng xây dựng."
+   ],
+   "legal_basis_extra": [
+    "Hồ sơ thiết kế bản vẽ thi công được chủ đầu tư phê duyệt",
+    "Hợp đồng thi công xây dựng công trình số {hd_so}, ký ngày {hd_ngay} giữa {chu_dau_tu} và {nha_thau} ({lien_danh})"
+   ],
+   "signers": [
+    "nttc_chi_huy_truong"
+   ]
+  },
+  {
+   "code": "BBNT-CV",
+   "name": "Biên bản nghiệm thu công việc xây dựng",
+   "group": "Công việc xây dựng",
+   "source": "m1",
+   "numbering": "……/CV",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "ngay_lap",
+    "cong_viec_nghiem_thu",
+    "tg_bat_dau",
+    "tg_ket_thuc",
+    "dia_diem",
+    "so_pyc",
+    "tieu_chuan_ap_dung"
+   ],
+   "sections": [
+    "Tài liệu làm căn cứ để nghiệm thu",
+    "Chất lượng công việc xây dựng",
+    "Kết luận nghiệm thu"
+   ],
+   "conclusion_fixed": "Chấp thuận nghiệm thu công việc, đồng ý cho Nhà thầu tiến hành triển khai công việc thi công xây dựng tiếp theo.",
+   "signers": [
+    "tvgs",
+    "ky_thuat_thi_cong_truc_tiep"
+   ]
+  },
+  {
+   "code": "CT-DD-KT",
+   "name": "Nghiệm thu chạy thử thiết bị điện đơn động không tải",
+   "group": "Chạy thử thiết bị",
+   "source": "m1",
+   "numbering": "………….",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "ten_cong_viec",
+    "tg_bat_dau",
+    "tg_ket_thuc",
+    "dia_diem",
+    "chat_luong_chay_thu",
+    "y_kien",
+    "kien_nghi",
+    "ket_luan"
+   ],
+   "eval_label": "Đánh giá công tác chạy thử thiết bị điện đơn động không tải đã thực hiện",
+   "ref_legal": "NĐ 207/2026/NĐ-CP, Điều 15 (thử đơn động, liên động) - đối chiếu nguyên văn",
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "CT-DD-CT",
+   "name": "Nghiệm thu chạy thử thiết bị điện đơn động có tải",
+   "group": "Chạy thử thiết bị",
+   "source": "m1",
+   "numbering": "………….",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "ten_cong_viec",
+    "tg_bat_dau",
+    "tg_ket_thuc",
+    "dia_diem",
+    "chat_luong_chay_thu",
+    "y_kien",
+    "kien_nghi",
+    "ket_luan"
+   ],
+   "eval_label": "Đánh giá công tác chạy thử thiết bị điện đơn động có tải đã thực hiện",
+   "ref_legal": "NĐ 207/2026/NĐ-CP, Điều 15 (thử đơn động, liên động) - đối chiếu nguyên văn",
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "CT-LD-KT",
+   "name": "Nghiệm thu chạy thử thiết bị điện liên động không tải",
+   "group": "Chạy thử thiết bị",
+   "source": "m1",
+   "numbering": "………….",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "ten_cong_viec",
+    "tg_bat_dau",
+    "tg_ket_thuc",
+    "dia_diem",
+    "chat_luong_chay_thu",
+    "y_kien",
+    "kien_nghi",
+    "ket_luan"
+   ],
+   "eval_label": "Đánh giá công tác chạy thử thiết bị điện liên động không tải đã thực hiện",
+   "ref_legal": "NĐ 207/2026/NĐ-CP, Điều 15 (thử đơn động, liên động) - đối chiếu nguyên văn",
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "CT-LD-CT",
+   "name": "Nghiệm thu chạy thử thiết bị điện liên động có tải",
+   "group": "Chạy thử thiết bị",
+   "source": "m1",
+   "numbering": "………….",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "ten_cong_viec",
+    "tg_bat_dau",
+    "tg_ket_thuc",
+    "dia_diem",
+    "chat_luong_chay_thu",
+    "y_kien",
+    "kien_nghi",
+    "ket_luan"
+   ],
+   "eval_label": "Đánh giá công tác chạy thử thiết bị điện liên động có tải đã thực hiện",
+   "ref_legal": "NĐ 207/2026/NĐ-CP, Điều 15 (thử đơn động, liên động) - đối chiếu nguyên văn",
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "BBNT-GD",
+   "name": "Nghiệm thu hoàn thành bộ phận công trình, giai đoạn thi công xây dựng",
+   "group": "Giai đoạn, bộ phận",
+   "source": "m1",
+   "numbering": "01/GĐ",
+   "parties": [
+    {
+     "role": "tvqlda",
+     "label": "Đại diện tư vấn QLDA",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "doi_tuong_nghiem_thu",
+    "tg_bat_dau",
+    "tg_ket_thuc",
+    "dia_diem",
+    "so_pyc",
+    "so_bb_noi_bo",
+    "thay_doi_thiet_ke",
+    "y_kien_khac",
+    "ket_luan"
+   ],
+   "sections": [
+    "Căn cứ nghiệm thu",
+    "Đánh giá công việc xây dựng đã thực hiện",
+    "Nội dung nghiệm thu",
+    "Kết luận"
+   ],
+   "signers": [
+    "tvqlda",
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "BBNT-HT",
+   "name": "Nghiệm thu hoàn thành công trình và bàn giao đưa vào sử dụng",
+   "group": "Hoàn thành, bàn giao",
+   "source": "m1",
+   "numbering": "",
+   "parties": [
+    {
+     "role": "cdt",
+     "label": "Đại diện chủ đầu tư",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "tvqlda",
+     "label": "Đại diện tư vấn QLDA",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "tvtk",
+     "label": "Đại diện đơn vị TVTK",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "moi",
+     "label": "Các thành phần liên quan mời nghiệm thu",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "tg_bat_dau",
+    "tg_ket_thuc",
+    "dia_diem",
+    "ngay_khoi_cong",
+    "ngay_hoan_thanh",
+    "quy_mo_thiet_ke",
+    "thay_doi_thiet_ke",
+    "khoi_luong_hoan_thanh",
+    "chat_luong",
+    "y_kien_khac",
+    "ket_luan",
+    "ngay_ban_giao"
+   ],
+   "ref_legal": "NĐ 207/2026/NĐ-CP, Điều 24, 28, 29; Phụ lục VI, VII, VIII - đối chiếu nguyên văn",
+   "conclusion_fixed": "Đồng ý nghiệm thu hoàn thành công trình và bàn giao cho đơn vị sử dụng quản lý sử dụng; nhà thầu thi công bảo hành công trình theo quy định.",
+   "signers": [
+    "cdt",
+    "tvqlda",
+    "tvtk",
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "BBNT-VL-A",
+   "name": "Biên bản nghiệm thu vật liệu đầu vào để đưa vào sử dụng công trình",
+   "group": "Vật liệu",
+   "source": "m1",
+   "numbering": "………….",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "ten_vat_lieu",
+    "tg_bat_dau",
+    "tg_ket_thuc",
+    "dia_diem",
+    "nhan_xet_chung_loai",
+    "nhan_xet_khoi_luong",
+    "y_kien",
+    "ket_luan"
+   ],
+   "tables": [
+    {
+     "id": "danh_muc_vl",
+     "columns": [
+      "Số TT",
+      "Tên chủng loại vật tư",
+      "Nguồn gốc"
+     ],
+     "min_rows": 1
+    }
+   ],
+   "conclusion_fixed": "Đồng ý cho phép đơn vị thi công sử dụng các loại vật liệu đã được nghiệm thu nêu trên đưa vào sử dụng thi công công trình.",
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "BBNT-VL-B",
+   "name": "Biên bản nghiệm thu vật liệu đầu vào, cấp phối vữa, bê tông đưa vào sử dụng công trình",
+   "group": "Vật liệu",
+   "source": "m1",
+   "numbering": "………….",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "tg_bat_dau",
+    "tg_ket_thuc",
+    "dia_diem",
+    "tieu_chuan_ap_dung",
+    "nhan_xet_chung_loai",
+    "nhan_xet_khoi_luong",
+    "y_kien",
+    "ket_luan"
+   ],
+   "tables": [
+    {
+     "id": "danh_muc_vl",
+     "columns": [
+      "Số TT",
+      "Tên chủng loại vật tư, nguồn gốc",
+      "Theo phiếu kiểm tra kết quả ngày, tháng, năm"
+     ],
+     "min_rows": 1
+    },
+    {
+     "id": "cap_phoi",
+     "columns": [
+      "Số TT",
+      "Tên cấp phối vữa xi măng, bê tông xi măng",
+      "Theo phiếu kiểm tra kết quả ngày, tháng, năm",
+      "Ghi chú"
+     ],
+     "min_rows": 1
+    }
+   ],
+   "conclusion_fixed": "Đồng ý cho phép đơn vị thi công sử dụng các loại vật liệu đã được nghiệm thu nêu trên đưa vào sử dụng thi công công trình.",
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "BBLM-BT",
+   "name": "Biên bản lấy mẫu để kiểm tra, thí nghiệm (bê tông)",
+   "group": "Lấy mẫu, thí nghiệm",
+   "source": "m1",
+   "numbering": "………….",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "tn",
+     "label": "Đại diện đơn vị thí nghiệm",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "vi_tri",
+    "loai_mau",
+    "so_to_mau",
+    "kich_thuoc_mau",
+    "tg_bat_dau",
+    "tg_ket_thuc",
+    "dia_diem",
+    "y_kien",
+    "ngay_co_ket_qua_nen"
+   ],
+   "standards_default": [
+    "TCVN 3105:2022"
+   ],
+   "conclusion_fixed": "Đơn vị thí nghiệm có kết quả ép mẫu bê tông nêu trên vào ngày …/…/… để làm cơ sở nghiệm thu.",
+   "signers": [
+    "tvgs",
+    "nttc",
+    "tn"
+   ]
+  },
+  {
+   "code": "BBLM-VL",
+   "name": "Biên bản lấy mẫu vật liệu thí nghiệm",
+   "group": "Lấy mẫu, thí nghiệm",
+   "source": "m1",
+   "numbering": "",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "tn",
+     "label": "Đại diện đơn vị thí nghiệm",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "goi_thau",
+    "ngay_lap",
+    "doi_tuong_lay_mau",
+    "vi_tri",
+    "yeu_cau_thi_nghiem"
+   ],
+   "tables": [
+    {
+     "id": "mau",
+     "columns": [
+      "STT",
+      "Tên vật liệu",
+      "Số lượng/khối lượng mẫu",
+      "Tiêu chuẩn lấy mẫu"
+     ],
+     "min_rows": 1
+    }
+   ],
+   "signers": [
+    "tvgs",
+    "nttc",
+    "tn"
+   ]
+  },
+  {
+   "code": "NK-CKN-01",
+   "name": "Nhật ký thi công cọc khoan nhồi (theo từng cọc)",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "nhat_ky",
+   "fields": [
+    "so_hieu_coc",
+    "truc_vi_tri",
+    "duong_kinh_tk",
+    "ngay_thi_cong",
+    "may_khoan",
+    "cao_do_mat_bang",
+    "cao_do_cat_dau_coc",
+    "cao_do_mui_coc_tk",
+    "chieu_sau_tk",
+    "long_thep_so_doan",
+    "long_thep_dai",
+    "long_thep_duong_kinh",
+    "con_ke",
+    "ong_sieu_am",
+    "bt_mac",
+    "bt_do_sut_yc",
+    "bt_gio_bd",
+    "bt_gio_kt",
+    "tong_kl_theo_phieu_m3",
+    "kl_doi_chieu_m3",
+    "nhan_xet_cuoi_ca"
+   ],
+   "tables": [
+    {
+     "id": "cong_doan",
+     "columns": [
+      "Công đoạn",
+      "Thời điểm bắt đầu",
+      "Thời điểm kết thúc",
+      "Thông số/diễn biến thực tế",
+      "Người theo dõi"
+     ],
+     "min_rows": 16
+    },
+    {
+     "id": "dia_tang",
+     "columns": [
+      "Từ độ sâu (m)",
+      "Đến độ sâu (m)",
+      "Mô tả địa tầng",
+      "Ghi chú"
+     ],
+     "min_rows": 8
+    },
+    {
+     "id": "dung_dich",
+     "columns": [
+      "Thời điểm/lần đo",
+      "Vị trí lấy mẫu",
+      "Tỷ trọng",
+      "Độ nhớt",
+      "Hàm lượng cát",
+      "pH / chỉ tiêu khác",
+      "Kết luận"
+     ],
+     "min_rows": 4
+    },
+    {
+     "id": "vs_day",
+     "columns": [
+      "Nội dung kiểm tra",
+      "Giá trị/hiện trạng thực tế",
+      "Yêu cầu theo hồ sơ được duyệt",
+      "Kết quả"
+     ],
+     "min_rows": 4
+    },
+    {
+     "id": "xe_be_tong",
+     "columns": [
+      "Xe/mẻ số",
+      "Giờ đến",
+      "Phiếu giao bê tông",
+      "Độ sụt (mm)",
+      "Thể tích (m³)",
+      "Số mẫu",
+      "Ghi chú"
+     ],
+     "min_rows": 8
+    },
+    {
+     "id": "su_co",
+     "columns": [
+      "Thời điểm",
+      "Mô tả sự cố/hiện tượng",
+      "Biện pháp xử lý và người chỉ đạo",
+      "Kết quả"
+     ],
+     "min_rows": 3
+    }
+   ],
+   "rules": [
+    {
+     "type": "sum_check",
+     "table": "xe_be_tong",
+     "column": "Thể tích (m³)",
+     "equals_field": "tong_kl_theo_phieu_m3",
+     "note": "Tổng thể tích các xe phải khớp tổng theo phiếu giao"
+    }
+   ],
+   "signers": [
+    "nttc_chi_huy_truong",
+    "ky_thuat",
+    "tvgs"
+   ]
+  },
+  {
+   "code": "TH-CKN-01",
+   "name": "Bảng tổng hợp theo dõi thông số từng cọc",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "tong_hop",
+   "fields": [
+    "cong_trinh",
+    "dot_thi_cong"
+   ],
+   "tables": [
+    {
+     "id": "coc",
+     "columns": [
+      "STT",
+      "Số hiệu cọc",
+      "Trục/vị trí",
+      "D (mm)",
+      "Chiều sâu TK (m)",
+      "Chiều sâu TT (m)",
+      "Cao độ mũi cọc TT",
+      "Ngày khoan",
+      "Ngày đổ BT",
+      "Lồng thép (m)",
+      "BT thực tế (m³)",
+      "Kết quả/ghi chú"
+     ],
+     "auto_from": "NK-CKN-01"
+    }
+   ]
+  },
+  {
+   "code": "NT-CKN-01",
+   "name": "Biên bản nghiệm thu công tác khoan tạo lỗ",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "bb_kiem_tra",
+   "numbering": "………./BBNT",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "doi_tuong_coc_so",
+    "doi_tuong_truc_vi_tri",
+    "tg_nghiem_thu",
+    "can_cu_ban_ve_so",
+    "can_cu_chi_dan_kt",
+    "can_cu_tieu_chuan",
+    "can_cu_ho_so_vat_lieu",
+    "ton_tai_khac_phuc",
+    "tai_lieu_kem_theo"
+   ],
+   "check_table": {
+    "columns": [
+     "STT",
+     "Nội dung/tiêu chí kiểm tra",
+     "Yêu cầu theo hồ sơ được duyệt",
+     "Kết quả thực tế",
+     "Đánh giá"
+    ],
+    "rows": [
+     "Định vị tim cọc, sai lệch vị trí và cao độ theo thiết kế",
+     "Đường kính dụng cụ khoan / đường kính hố khoan",
+     "Chiều sâu khoan và cao độ đáy hố khoan",
+     "Địa tầng thực tế và đối chiếu hồ sơ khảo sát",
+     "Độ thẳng đứng / độ nghiêng hố khoan",
+     "Tình trạng thành vách, ống vách và dung dịch giữ thành",
+     "Thời gian khoan, diễn biến và sự cố (nếu có)"
+    ]
+   },
+   "conclusion_options": [
+    "chap_nhan",
+    "chap_nhan_co_dieu_kien",
+    "khong_chap_nhan"
+   ],
+   "requires_prev": [],
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "NT-CKN-02",
+   "name": "Biên bản kiểm tra dung dịch khoan",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "bb_kiem_tra",
+   "numbering": "………./BBNT",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "doi_tuong_coc_so",
+    "doi_tuong_truc_vi_tri",
+    "tg_nghiem_thu",
+    "can_cu_ban_ve_so",
+    "can_cu_chi_dan_kt",
+    "can_cu_tieu_chuan",
+    "can_cu_ho_so_vat_lieu",
+    "ton_tai_khac_phuc",
+    "tai_lieu_kem_theo"
+   ],
+   "check_table": {
+    "columns": [
+     "STT",
+     "Nội dung/tiêu chí kiểm tra",
+     "Yêu cầu theo hồ sơ được duyệt",
+     "Kết quả thực tế",
+     "Đánh giá"
+    ],
+    "rows": [
+     "Loại dung dịch và nguồn cung/cấp phối sử dụng",
+     "Tỷ trọng dung dịch",
+     "Độ nhớt",
+     "Hàm lượng cát",
+     "pH và các chỉ tiêu khác theo chỉ dẫn kỹ thuật",
+     "Vị trí, thời điểm lấy mẫu và thiết bị đo",
+     "Đánh giá sự phù hợp với yêu cầu dự án"
+    ]
+   },
+   "conclusion_options": [
+    "chap_nhan",
+    "chap_nhan_co_dieu_kien",
+    "khong_chap_nhan"
+   ],
+   "requires_prev": [
+    "NT-CKN-01"
+   ],
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "NT-CKN-03",
+   "name": "Biên bản nghiệm thu vệ sinh đáy hố khoan",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "bb_kiem_tra",
+   "numbering": "………./BBNT",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "doi_tuong_coc_so",
+    "doi_tuong_truc_vi_tri",
+    "tg_nghiem_thu",
+    "can_cu_ban_ve_so",
+    "can_cu_chi_dan_kt",
+    "can_cu_tieu_chuan",
+    "can_cu_ho_so_vat_lieu",
+    "ton_tai_khac_phuc",
+    "tai_lieu_kem_theo"
+   ],
+   "check_table": {
+    "columns": [
+     "STT",
+     "Nội dung/tiêu chí kiểm tra",
+     "Yêu cầu theo hồ sơ được duyệt",
+     "Kết quả thực tế",
+     "Đánh giá"
+    ],
+    "rows": [
+     "Chiều sâu hố khoan sau vệ sinh",
+     "Chiều dày lớp cặn lắng đáy theo phương pháp kiểm tra",
+     "Chỉ tiêu dung dịch khoan sau xử lý",
+     "Thời điểm kiểm tra và thiết bị/phương pháp đo",
+     "Điều kiện hố khoan trước khi hạ lồng thép/đổ bê tông"
+    ]
+   },
+   "conclusion_options": [
+    "chap_nhan",
+    "chap_nhan_co_dieu_kien",
+    "khong_chap_nhan"
+   ],
+   "requires_prev": [
+    "NT-CKN-02"
+   ],
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "NT-CKN-04",
+   "name": "Biên bản nghiệm thu lồng thép và ống siêu âm",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "bb_kiem_tra",
+   "numbering": "………./BBNT",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "doi_tuong_coc_so",
+    "doi_tuong_truc_vi_tri",
+    "tg_nghiem_thu",
+    "can_cu_ban_ve_so",
+    "can_cu_chi_dan_kt",
+    "can_cu_tieu_chuan",
+    "can_cu_ho_so_vat_lieu",
+    "ton_tai_khac_phuc",
+    "tai_lieu_kem_theo"
+   ],
+   "check_table": {
+    "columns": [
+     "STT",
+     "Nội dung/tiêu chí kiểm tra",
+     "Yêu cầu theo hồ sơ được duyệt",
+     "Kết quả thực tế",
+     "Đánh giá"
+    ],
+    "rows": [
+     "Chủng loại, đường kính và chứng chỉ thép",
+     "Số lượng, đường kính và khoảng cách cốt thép chủ",
+     "Thép đai, thép tăng cường và liên kết",
+     "Chiều dài, đường kính và mối nối các đoạn lồng",
+     "Con kê, định tâm và lớp bảo vệ",
+     "Ống siêu âm: số lượng, vị trí, liên kết, độ kín và thông suốt",
+     "Biện pháp nâng hạ, mối nối và cao độ đặt lồng"
+    ]
+   },
+   "conclusion_options": [
+    "chap_nhan",
+    "chap_nhan_co_dieu_kien",
+    "khong_chap_nhan"
+   ],
+   "requires_prev": [
+    "NT-CKN-03"
+   ],
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "NT-CKN-05",
+   "name": "Biên bản nghiệm thu trước khi đổ bê tông",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "bb_kiem_tra",
+   "numbering": "………./BBNT",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "doi_tuong_coc_so",
+    "doi_tuong_truc_vi_tri",
+    "tg_nghiem_thu",
+    "can_cu_ban_ve_so",
+    "can_cu_chi_dan_kt",
+    "can_cu_tieu_chuan",
+    "can_cu_ho_so_vat_lieu",
+    "ton_tai_khac_phuc",
+    "tai_lieu_kem_theo"
+   ],
+   "check_table": {
+    "columns": [
+     "STT",
+     "Nội dung/tiêu chí kiểm tra",
+     "Yêu cầu theo hồ sơ được duyệt",
+     "Kết quả thực tế",
+     "Đánh giá"
+    ],
+    "rows": [
+     "Định vị và kích thước hố khoan",
+     "Kết quả kiểm tra vệ sinh đáy hố khoan",
+     "Thông số dung dịch khoan tại thời điểm nghiệm thu",
+     "Lồng thép đã lắp đặt đúng vị trí, cao độ",
+     "Ống siêu âm và các chi tiết chờ (nếu có)",
+     "Ống tremie: đường kính, chiều dài, mối nối và độ kín",
+     "Điều kiện, thiết bị và vật liệu sẵn sàng đổ bê tông"
+    ]
+   },
+   "conclusion_options": [
+    "chap_nhan",
+    "chap_nhan_co_dieu_kien",
+    "khong_chap_nhan"
+   ],
+   "requires_prev": [
+    "NT-CKN-04"
+   ],
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "NT-CKN-06",
+   "name": "Biên bản xác nhận công tác đổ bê tông cọc",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "bb_kiem_tra",
+   "numbering": "………./BBNT",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "doi_tuong_coc_so",
+    "doi_tuong_truc_vi_tri",
+    "tg_nghiem_thu",
+    "can_cu_ban_ve_so",
+    "can_cu_chi_dan_kt",
+    "can_cu_tieu_chuan",
+    "can_cu_ho_so_vat_lieu",
+    "ton_tai_khac_phuc",
+    "tai_lieu_kem_theo"
+   ],
+   "check_table": {
+    "columns": [
+     "STT",
+     "Nội dung/tiêu chí kiểm tra",
+     "Yêu cầu theo hồ sơ được duyệt",
+     "Kết quả thực tế",
+     "Đánh giá"
+    ],
+    "rows": [
+     "Phiếu giao bê tông, cấp phối/cấp độ bền theo duyệt",
+     "Kiểm tra độ sụt và lấy mẫu theo kế hoạch kiểm tra",
+     "Thời điểm bắt đầu, kết thúc và diễn biến đổ",
+     "Chiều dài ống tremie và độ ngập trong bê tông theo quy trình",
+     "Khối lượng bê tông từng xe và tổng khối lượng",
+     "Gián đoạn, xử lý và biện pháp bảo đảm chất lượng (nếu có)",
+     "Cao độ bê tông kết thúc và biện pháp bảo vệ đầu cọc"
+    ]
+   },
+   "conclusion_options": [
+    "chap_nhan",
+    "chap_nhan_co_dieu_kien",
+    "khong_chap_nhan"
+   ],
+   "requires_prev": [
+    "NT-CKN-05"
+   ],
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "NT-CKN-07",
+   "name": "Biên bản nghiệm thu hoàn thành cọc khoan nhồi",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "bb_kiem_tra",
+   "numbering": "………./BBNT",
+   "parties": [
+    {
+     "role": "tvgs",
+     "label": "Đại diện đơn vị tư vấn giám sát",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    },
+    {
+     "role": "nttc",
+     "label": "Đại diện đơn vị thi công",
+     "persons": [
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      },
+      {
+       "ho_ten": "",
+       "chuc_vu": ""
+      }
+     ]
+    }
+   ],
+   "fields": [
+    "so",
+    "doi_tuong_coc_so",
+    "doi_tuong_truc_vi_tri",
+    "tg_nghiem_thu",
+    "can_cu_ban_ve_so",
+    "can_cu_chi_dan_kt",
+    "can_cu_tieu_chuan",
+    "can_cu_ho_so_vat_lieu",
+    "ton_tai_khac_phuc",
+    "tai_lieu_kem_theo"
+   ],
+   "check_table": {
+    "columns": [
+     "STT",
+     "Nội dung/tiêu chí kiểm tra",
+     "Yêu cầu theo hồ sơ được duyệt",
+     "Kết quả thực tế",
+     "Đánh giá"
+    ],
+    "rows": [
+     "Hồ sơ nghiệm thu các công đoạn trước đó",
+     "Thông số hình học, cao độ và chiều sâu cọc theo hồ sơ",
+     "Thông tin lồng thép, ống siêu âm và bê tông đã sử dụng",
+     "Khối lượng bê tông và đối chiếu bất thường (nếu có)",
+     "Kết quả thí nghiệm/kiểm tra chất lượng đã có tại thời điểm nghiệm thu",
+     "Tồn tại, khuyết tật và biện pháp xử lý (nếu có)",
+     "Đánh giá mức độ phù hợp với thiết kế và chỉ dẫn kỹ thuật"
+    ]
+   },
+   "conclusion_options": [
+    "chap_nhan",
+    "chap_nhan_co_dieu_kien",
+    "khong_chap_nhan"
+   ],
+   "requires_prev": [
+    "NT-CKN-06"
+   ],
+   "signers": [
+    "tvgs",
+    "nttc"
+   ]
+  },
+  {
+   "code": "TN-CKN-01",
+   "name": "Bảng theo dõi lấy mẫu và kết quả nén mẫu bê tông",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "chi_muc_danh_muc",
+   "note": "Chỉ có tên trong danh mục biểu mẫu, file mẫu chưa có thân biểu; cột cần bổ sung"
+  },
+  {
+   "code": "TN-CKN-02",
+   "name": "Bảng tổng hợp kết quả siêu âm / kiểm tra tính toàn vẹn cọc",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "chi_muc_danh_muc",
+   "note": "Như trên"
+  },
+  {
+   "code": "TN-CKN-03",
+   "name": "Bảng tổng hợp kết quả thí nghiệm sức chịu tải cọc",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "chi_muc_danh_muc",
+   "note": "Như trên"
+  },
+  {
+   "code": "HS-CKN-01",
+   "name": "Danh mục kiểm soát hồ sơ chất lượng cọc khoan nhồi",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "checklist",
+   "columns": [
+    "STT",
+    "Tài liệu cần có",
+    "Có",
+    "Không áp dụng",
+    "Số hiệu / ghi chú"
+   ],
+   "rows": [
+    "Hồ sơ thiết kế, chỉ dẫn kỹ thuật và bản vẽ định vị cọc được duyệt",
+    "Biện pháp thi công, ITP và phương án kiểm tra nghiệm thu được duyệt",
+    "Hồ sơ năng lực/kiểm định thiết bị thi công và thiết bị đo",
+    "Chứng chỉ xuất xưởng, kết quả thí nghiệm và hồ sơ vật liệu thép",
+    "Hồ sơ bê tông thương phẩm, cấp phối được chấp thuận, phiếu giao từng xe",
+    "Hồ sơ dung dịch khoan và kết quả kiểm tra các chỉ tiêu",
+    "Nhật ký thi công riêng từng cọc",
+    "Biên bản nghiệm thu khoan tạo lỗ",
+    "Biên bản kiểm tra dung dịch khoan",
+    "Biên bản nghiệm thu vệ sinh đáy hố khoan",
+    "Biên bản nghiệm thu lồng thép và ống siêu âm",
+    "Biên bản nghiệm thu trước khi đổ bê tông",
+    "Biên bản / nhật ký xác nhận đổ bê tông",
+    "Biên bản nghiệm thu hoàn thành cọc",
+    "Biên bản lấy mẫu và kết quả nén mẫu bê tông",
+    "Báo cáo siêu âm / kiểm tra tính toàn vẹn cọc (nếu yêu cầu)",
+    "Báo cáo thí nghiệm sức chịu tải cọc (nếu yêu cầu)",
+    "Hồ sơ xử lý sự cố, khuyết tật và nghiệm thu sau khắc phục (nếu có)",
+    "Bản vẽ hoàn công / bảng tọa độ, cao độ và thông số cọc",
+    "Bảng tổng hợp khối lượng và hồ sơ nghiệm thu thanh toán liên quan"
+   ]
+  },
+  {
+   "code": "PL-CKN-QUYMO",
+   "name": "Phụ lục: thông tin quy mô cọc và danh sách cọc",
+   "group": "Cọc khoan nhồi",
+   "source": "m2",
+   "kind": "phu_luc",
+   "summary_fields": [
+    "tong_so_coc",
+    "duong_kinh_coc",
+    "chieu_dai_coc",
+    "so_coc_thi_nghiem",
+    "so_coc_dai_tra",
+    "tong_chieu_dai_danh_nghia",
+    "tong_chieu_dai_coc_tn",
+    "tong_chieu_dai_coc_dt"
+   ],
+   "tables": [
+    {
+     "id": "ds_coc",
+     "columns": [
+      "STT",
+      "Số hiệu cọc",
+      "Loại cọc (Thí nghiệm/Đại trà)",
+      "Đường kính (mm)",
+      "Chiều dài thiết kế (m)",
+      "Ngày thi công",
+      "Kết quả nghiệm thu",
+      "Ghi chú"
+     ],
+     "min_rows": 52
+    }
+   ]
+  }
+ ],
+ "standards_in_samples": [
+  {
+   "code": "TCVN 3105:2022",
+   "title": "Hỗn hợp bê tông và bê tông - Lấy mẫu, chế tạo và bảo dưỡng mẫu thử",
+   "status": "da_doi_chieu_2026-12",
+   "note": "Mẫu viết 'Giải pháp hợp bê tông': sửa thành 'Hỗn hợp bê tông và bê tông'"
+  },
+  {
+   "code": "TCVN 5574:2018",
+   "title": "Kết cấu bê tông và bê tông cốt thép - Tiêu chuẩn thiết kế",
+   "status": "da_doi_chieu_2026-12",
+   "note": ""
+  },
+  {
+   "code": "TCVN 5674:1992",
+   "title": "Công tác hoàn thiện trong xây dựng - Thi công và nghiệm thu",
+   "status": "chua_kiem_tra",
+   "note": ""
+  },
+  {
+   "code": "TCVN 7447-1:2010",
+   "title": "Các nguyên tắc cơ bản, đánh giá các đặc tính chung",
+   "status": "chua_kiem_tra",
+   "note": ""
+  },
+  {
+   "code": "TCVN 7447-4-41:2010",
+   "title": "Bảo vệ an toàn - Bảo vệ chống điện giật",
+   "status": "chua_kiem_tra",
+   "note": ""
+  },
+  {
+   "code": "TCVN 7447-5-54:2015",
+   "title": "Lựa chọn và lắp đặt thiết bị điện - Bố trí nối đất và dây bảo vệ",
+   "status": "chua_kiem_tra",
+   "note": ""
+  },
+  {
+   "code": "TCVN 7447-6:2011",
+   "title": "Kiểm tra xác nhận",
+   "status": "chua_kiem_tra",
+   "note": ""
+  },
+  {
+   "code": "TCVN 9385:2012",
+   "title": "Chống sét cho công trình xây dựng - Hướng dẫn thiết kế, kiểm tra và bảo trì hệ thống",
+   "status": "chua_kiem_tra",
+   "note": ""
+  },
+  {
+   "code": "QCVN 12:2014/BXD",
+   "title": "Quy chuẩn kỹ thuật quốc gia về Hệ thống điện của tòa nhà ở và công trình công cộng",
+   "status": "chua_kiem_tra",
+   "note": ""
+  },
+  {
+   "code": "TCVN 303:2006",
+   "title": "(theo mẫu) vật liệu hoàn thiện",
+   "status": "chua_kiem_tra",
+   "note": "Mẫu chỉ ghi số hiệu, thiếu tên đầy đủ"
+  },
+  {
+   "code": "TCVN 5639:1991",
+   "title": "Nghiệm thu thiết bị đã lắp đặt xong - nguyên tắc cơ bản",
+   "status": "chua_kiem_tra",
+   "note": ""
+  },
+  {
+   "code": "TCVN 170:2022",
+   "title": "Kết cấu thép - Gia công, lắp đặt và nghiệm thu (theo mẫu)",
+   "status": "chua_kiem_tra",
+   "note": "Số hiệu và năm cần đối chiếu với cơ sở dữ liệu tiêu chuẩn"
+  }
+ ],
+ "sample_issues": [
+  "BBLM-BT: tên TCVN 3105:2022 ghi sai ('Giải pháp hợp bê tông').",
+  "BBNT-HT: ngày giờ nghiệm thu, ngày hoàn thành, danh mục khối lượng ghi năm 2028 trong khi các biên bản khác ghi 2026: để năm là trường nhập.",
+  "BBNT-GD: số phiếu yêu cầu ghi '…/YCNT' còn PYC ghi '…/PYC': thống nhất một ký hiệu.",
+  "PYC, BBNT-GD: tên NĐ 207/2026 ghi 'một số nội dung về quản lý chất lượng…'; tên chính thức là 'một số điều của Luật Xây dựng về quản lý chất lượng, thi công xây dựng và bảo trì công trình xây dựng'.",
+  "CT-LD-KT: tiêu đề 'không tải' nhưng mục 3 ghi 'liên động có tải'.",
+  "BBLM-VL: tên đơn vị thí nghiệm có lỗi ký tự ('Xåy dựng').",
+  "NT-CKN-01: dòng giám sát viên điền sẵn tên cá nhân; chuyển sang bảng nhân sự dự án.",
+  "BBNT-HT: viện dẫn Luật Xây dựng thiếu; thêm Luật 135/2025/QH15 vào căn cứ."
+ ]
+}
