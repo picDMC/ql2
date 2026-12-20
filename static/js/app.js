@@ -29,16 +29,23 @@
     if (token) headers.Authorization = 'Bearer ' + token;
     return fetch(API + '/api' + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
   }
+  const isGuest = () => !Auth.session();
   async function api(method, url, body) {
+    if (isGuest()) return QLLocal.handle(method, url, body);   // chế độ dùng thử: không cần máy chủ
     let r = await call(method, url, body, await Auth.token());
     if (r.status === 401) { const t = await Auth.refresh(); if (t) r = await call(method, url, body, t); }   // token hết hạn: làm mới rồi thử lại 1 lần
     let j = null; try { j = await r.json(); } catch { /* không có thân JSON */ }
-    if (r.status === 401) { ME = null; await Auth.signOut(); location.hash = '#/login'; }
+    if (r.status === 401) { ME = null; await Auth.signOut(); location.hash = '#/login'; route(); }
     if (!r.ok) { const e = new Error((j && (j.error || j.detail)) || 'Có lỗi xảy ra.'); e.status = r.status; e.body = j; throw e; }
     return j;
   }
   // Tải file có kèm token (liên kết <a href> thường không gửi được header Authorization)
   async function download(url, fallback) {
+    if (isGuest()) {
+      const j = await QLLocal.handle('GET', url);
+      const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' })), download: `sao-luu-${j.project.id.slice(0, 8)}-${j.exported_at.slice(0, 10)}.json` });
+      document.body.append(a); a.click(); a.remove(); return;
+    }
     let r = await call('GET', url, null, await Auth.token());
     if (r.status === 401) { const t = await Auth.refresh(); if (t) r = await call('GET', url, null, t); }
     if (!r.ok) { let j = null; try { j = await r.json(); } catch { /* bỏ qua */ } throw new Error((j && j.error) || 'Không tải được file.'); }
@@ -69,14 +76,18 @@
 
   // ---------- khung trang ----------
   function shell(content, active) {
+    const guest = !!ME.guest;
     const nav = h('nav', {},
       h('a', { href: '#/projects', class: active === 'projects' ? 'on' : '' }, 'Dự án'),
-      ME.role === 'admin' ? h('a', { href: '#/users', class: active === 'users' ? 'on' : '' }, 'Người dùng') : null,
+      !guest && ME.role === 'admin' ? h('a', { href: '#/users', class: active === 'users' ? 'on' : '' }, 'Người dùng') : null,
       h('a', { href: '#/account', class: active === 'account' ? 'on' : '' }, 'Tài khoản'));
     root.replaceChildren(
       h('header', { class: 'top' }, h('a', { class: 'brand', href: '#/projects' }, 'Hồ sơ chất lượng công trình'), nav,
         h('span', { class: 'who' }, ME.name),
-        h('button', { class: 'btn alt sm', on: { click: async () => { await Auth.signOut(); ME = null; location.hash = '#/login'; } } }, 'Đăng xuất')),
+        guest ? h('a', { class: 'btn sm', href: '#/login' }, 'Đăng nhập')
+          : h('button', { class: 'btn alt sm', on: { click: async () => { await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); } } }, 'Đăng xuất')),
+      guest ? h('div', { class: 'trial' }, 'Đang dùng thử: dùng được đủ chức năng, dữ liệu lưu ngay trên trình duyệt này (xóa dữ liệu duyệt web là mất). Muốn lưu đám mây, làm việc nhiều người và phân vai trò: ',
+        h('a', { href: '#/login' }, 'đăng nhập / đăng ký'), '.') : null,
       h('main', { class: 'wrap' }, content));
   }
 
@@ -103,7 +114,7 @@
         try { await Auth.resetPassword(email.value.trim()); err.className = 'muted small'; err.textContent = 'Đã gửi thư đặt lại mật khẩu. Kiểm tra hộp thư.'; }
         catch (x) { err.className = 'err'; err.textContent = x.message; }
       } } }, 'Quên mật khẩu'));
-    authCard('Đăng nhập', form, h('p', { class: 'muted small' }, 'Chưa có tài khoản? ', h('a', { href: '#/signup' }, 'Đăng ký'), '. Sau khi đăng ký, nhờ quản trị dự án thêm bạn vào dự án.'));
+    authCard('Đăng nhập', form, h('p', { class: 'muted small' }, 'Chưa có tài khoản? ', h('a', { href: '#/signup' }, 'Đăng ký'), '. Sau khi đăng ký, nhờ quản trị dự án thêm bạn vào dự án.', h('br'), h('a', { href: '#/projects' }, 'Tiếp tục dùng thử không cần đăng nhập')));
   }
   function signupPage() {
     const err = h('div', { class: 'err', role: 'alert' });
@@ -123,7 +134,7 @@
       h('div', { class: 'fld', style: 'margin-top:10px' }, h('label', {}, 'Email'), email),
       h('div', { class: 'fld', style: 'margin-top:10px' }, h('label', {}, 'Mật khẩu'), pw), h('p', { class: 'muted small' }, PW_NOTE),
       err, h('button', { class: 'btn', type: 'submit' }, 'Đăng ký'));
-    authCard('Đăng ký tài khoản', form, h('p', { class: 'muted small' }, h('a', { href: '#/login' }, 'Quay lại đăng nhập')));
+    authCard('Đăng ký tài khoản', form, h('p', { class: 'muted small' }, h('a', { href: '#/login' }, 'Quay lại đăng nhập'), ' · ', h('a', { href: '#/projects' }, 'Dùng thử không cần đăng nhập')));
   }
   // Bấm liên kết "đặt lại mật khẩu" trong email: Supabase đăng nhập tạm và phát sự kiện PASSWORD_RECOVERY.
   function resetPage() {
@@ -140,13 +151,38 @@
     authCard('Đặt mật khẩu mới', form, h('span'));
   }
 
+  // ---------- chuyển dữ liệu dùng thử lên tài khoản ----------
+  async function importLocal() {
+    const order = CAT.templates.map((t) => t.code);
+    let np = 0, nd = 0, bad = 0;
+    for (const x of QLLocal.dump()) {
+      const p = await api('POST', '/projects', { name: x.project.name, data: x.project.data }); np++;
+      const docs = x.documents.slice().sort((a, b) => order.indexOf(a.template_code) - order.indexOf(b.template_code));
+      for (const d of docs) {
+        try {
+          const c = await api('POST', `/projects/${p.id}/documents`, { template_code: d.template_code, number: d.number, data: d.data });
+          await api('PUT', `/documents/${c.id}`, { version: c.version, number: d.number, data: d.data });
+          if (d.status === 'cho_duyet' || d.status === 'da_duyet') await api('POST', `/documents/${c.id}/status`, { status: 'cho_duyet' });
+          if (d.status === 'da_duyet') await api('POST', `/documents/${c.id}/status`, { status: 'da_duyet' });
+          nd++;
+        } catch (e) { bad++; }
+      }
+    }
+    QLLocal.clear();
+    toast(`Đã chuyển ${np} dự án, ${nd} biên bản lên tài khoản.` + (bad ? ` ${bad} biên bản chưa chuyển được (thường do chưa duyệt công đoạn trước); bản gốc vẫn còn trong trình duyệt (khóa qlcl_local_v1_backup).` : ''), !!bad);
+  }
+
   // ---------- danh sách dự án ----------
   async function projectsPage() {
     const list = await api('GET', '/projects');
     const name = h('input', { type: 'text', placeholder: 'Tên dự án mới' });
     const kind = h('select', {}, h('option', { value: 'blank' }, 'Dự án trống'), h('option', { value: 'sample' }, 'Nạp thông tin dự án mẫu (LĐLĐ Đà Nẵng)'));
+    const n = !ME.guest ? QLLocal.count() : 0;
     shell(h('div', {},
       h('h2', {}, 'Dự án'),
+      n ? h('div', { class: 'card' }, h('p', {}, `Trình duyệt này còn ${n} dự án làm lúc dùng thử. Chuyển lên tài khoản để lưu đám mây?`), h('div', { class: 'bar' },
+        h('button', { class: 'btn', on: { click: async (e) => { e.target.disabled = true; try { await importLocal(); projectsPage(); } catch (x) { fail(x); e.target.disabled = false; } } } }, 'Chuyển lên tài khoản'),
+        h('button', { class: 'btn alt', on: { click: () => { if (confirm('Bỏ dữ liệu dùng thử? (Vẫn còn một bản lưu dự phòng trong trình duyệt.)')) { QLLocal.clear(); projectsPage(); } } } }, 'Bỏ dữ liệu dùng thử'))) : null,
       h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, name), kind,
         h('button', { class: 'btn', on: { click: async () => {
           if (!name.value.trim()) return toast('Nhập tên dự án.', true);
@@ -235,10 +271,11 @@
 
   async function membersTab(body, proj) {
     const rows = await api('GET', `/projects/${proj.id}/members`);
-    const owner = proj.party === 'quan_tri';
+    const owner = proj.party === 'quan_tri' && !ME.guest;
     const email = h('input', { type: 'email', placeholder: 'Email tài khoản' });
     const party = h('select', {}, PARTIES.map((p) => h('option', { value: p, selected: p === 'nttc' }, partyName(p))));
     body.append(
+      ME.guest ? h('div', { class: 'card' }, h('p', {}, 'Chế độ dùng thử chỉ có một người dùng (bạn, quyền quản trị dự án). Đăng nhập để thêm thành viên và phân vai trò từng bên: chủ đầu tư, TVGS, nhà thầu...'), h('a', { class: 'btn', href: '#/login' }, 'Đăng nhập / đăng ký')) : null,
       owner ? h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, email), party,
         h('button', { class: 'btn', on: { click: async () => { try { await api('POST', `/projects/${proj.id}/members`, { email: email.value, party: party.value }); projectPage(proj.id, 'members'); } catch (e) { fail(e); } } } }, 'Thêm thành viên'))) : null,
       h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Họ tên'), h('th', {}, 'Email'), h('th', {}, 'Vai trò'), owner ? h('th', {}) : null),
@@ -458,6 +495,7 @@
           h('td', {}, h('button', { class: 'btn alt sm', on: { click: async () => { try { await api('PATCH', '/users/' + u.id, { active: !u.active }); usersPage(); } catch (e) { fail(e); } } } }, u.active ? 'Khóa' : 'Mở khóa')))))), 'users');
   }
   function accountPage() {
+    if (ME.guest) return shell(h('div', {}, h('h2', {}, 'Tài khoản'), h('div', { class: 'card', style: 'max-width:520px' }, h('p', {}, 'Bạn đang dùng thử, chưa đăng nhập. Mọi chức năng lập hồ sơ đều dùng được, dữ liệu nằm trên trình duyệt này.'), h('p', { class: 'muted small' }, 'Đăng nhập để lưu đám mây, dùng nhiều thiết bị, làm việc nhiều người và phân vai trò. Dữ liệu dùng thử có thể chuyển lên tài khoản.'), h('a', { class: 'btn', href: '#/login' }, 'Đăng nhập / đăng ký'))), 'account');
     const cur = h('input', { type: 'password', autocomplete: 'current-password' }), nx = h('input', { type: 'password', autocomplete: 'new-password' });
     shell(h('div', {}, h('h2', {}, 'Tài khoản'), h('div', { class: 'card', style: 'max-width:420px' }, h('p', {}, `${ME.name} · ${ME.email}`),
       h('div', { class: 'fld' }, h('label', {}, 'Mật khẩu hiện tại'), cur), h('div', { class: 'fld', style: 'margin:10px 0' }, h('label', {}, 'Mật khẩu mới (≥ 8 ký tự, có chữ và số)'), nx),
@@ -472,17 +510,21 @@
     try {
       await Auth.ready;
       if (parts[0] === 'reset') return resetPage();
-      if (!Auth.session()) { if (parts[0] === 'signup') return signupPage(); if (parts[0] !== 'login') location.hash = '#/login'; return loginPage(); }
-      if (!ME) {
-        try { ME = (await api('GET', '/auth/me')).user; }
-        catch (x) { ME = null; if (x.status === 403 || x.status >= 500) { await Auth.signOut(); return authCard('Không đăng nhập được', h('p', { class: 'err' }, x.message), h('a', { href: '#/login' }, 'Về đăng nhập')); } }
+      if (isGuest()) {
+        if (parts[0] === 'signup') return signupPage();
+        if (parts[0] === 'login') return loginPage();
+        ME = QLLocal.me;   // chưa đăng nhập: dùng thử
+      } else {
+        if (!ME || ME.guest) {
+          try { ME = (await api('GET', '/auth/me')).user; }
+          catch (x) { ME = null; await Auth.signOut(); return authCard('Không đăng nhập được', h('p', { class: 'err' }, x.message), h('a', { href: '#/login' }, 'Về đăng nhập')); }
+        }
+        if (parts[0] === 'login' || parts[0] === 'signup') { location.hash = '#/projects'; return; }
       }
-      if (!ME) { if (parts[0] === 'signup') return signupPage(); if (parts[0] !== 'login') location.hash = '#/login'; return loginPage(); }
       if (!CAT) { CAT = await api('GET', '/catalog'); CAT.groups = [...new Set(CAT.templates.map((t) => t.group))]; }
-      if (parts[0] === 'login' || parts[0] === 'signup') { location.hash = '#/projects'; return; }
       if (parts[0] === 'p' && parts[1]) return await projectPage(parts[1], parts[2] || 'docs');
       if (parts[0] === 'd' && parts[1]) return await docPage(parts[1]);
-      if (parts[0] === 'users') return await usersPage();
+      if (parts[0] === 'users' && !ME.guest) return await usersPage();
       if (parts[0] === 'account') return accountPage();
       return await projectsPage();
     } catch (e) {
@@ -491,6 +533,6 @@
     }
   }
   window.addEventListener('hashchange', route);
-  Auth.onChange((ev) => { if (ev === 'PASSWORD_RECOVERY') location.hash = '#/reset'; if (ev === 'SIGNED_OUT') ME = null; });
+  Auth.onChange((ev) => { if (ev === 'PASSWORD_RECOVERY') location.hash = '#/reset'; if (ev === 'SIGNED_OUT' || ev === 'SIGNED_IN') ME = null; });
   route();
 })();

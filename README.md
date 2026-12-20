@@ -2,11 +2,17 @@
 
 Web app lập hồ sơ quản lý chất lượng công trình xây dựng: biên bản nghiệm thu các loại, nhật ký thi công cọc khoan nhồi, danh mục hồ sơ, in hàng loạt.
 
-- Mỗi người một tài khoản, mỗi người một vai trò trong từng dự án (chủ đầu tư, TV QLDA, TV thiết kế, TV giám sát, nhà thầu, đơn vị thí nghiệm, chỉ xem).
+- Dùng thử không cần tài khoản; có tài khoản thì mỗi người một vai trò trong từng dự án (chủ đầu tư, TV QLDA, TV thiết kế, TV giám sát, nhà thầu, đơn vị thí nghiệm, chỉ xem).
 - Tự động lưu lên đám mây (Supabase PostgreSQL) sau mỗi lần sửa; kiểm tra xung đột khi hai người cùng sửa.
 - 23 biểu mẫu lấy từ hai file mẫu (`app/data/bieu-mau-nghiem-thu.json`).
 - Duyệt theo luồng: Nháp → Chờ duyệt → Đã duyệt (khóa). Công đoạn cọc sau chỉ duyệt khi công đoạn liền trước của cùng cọc đã duyệt.
 - In hàng loạt: lọc theo biểu mẫu, trạng thái, ngày; bấm In tất cả, chọn Lưu thành PDF để có một file.
+
+## Dùng thử không cần đăng nhập
+
+Mở web là vào thẳng danh sách dự án, dùng **đủ chức năng** (tạo dự án, lập biên bản, tự lưu, duyệt, in hàng loạt, sao lưu JSON). Dữ liệu lưu ngay trên trình duyệt (`static/js/local.js`, localStorage), không gọi máy chủ. Hạn chế của chế độ dùng thử: một người dùng duy nhất, mất dữ liệu nếu xóa dữ liệu duyệt web.
+Đăng nhập (nút trên thanh đầu trang) mới có lưu đám mây, nhiều người cùng làm và phân vai trò từng bên. Sau khi đăng nhập, app mời chuyển dự án dùng thử lên tài khoản (bản gốc còn dự phòng ở khóa `qlcl_local_v1_backup`).
+Khi sửa `app/data/bieu-mau-nghiem-thu.json` phải chép sang `static/data/` (test CI kiểm tra hai file giống nhau).
 
 ## Kiến trúc (giống dự án Dự toán IO)
 
@@ -21,7 +27,7 @@ Trình duyệt đăng nhập trực tiếp với Supabase, rồi gọi API với
 
 ```
 app/        main.py · db.py (pool psycopg) · core/ (auth.py, config.py CORS+rate limit, security_headers.py) · routers/api.py · data/
-static/     index.html · css/app.css · js/ (auth.js đăng nhập, app.js giao diện, render.js dựng biên bản) · config.template.js
+static/     index.html · css/app.css · data/ · js/ (auth.js đăng nhập, local.js chế độ dùng thử, app.js giao diện, render.js dựng biên bản) · config.template.js
 scripts/migrations/   001_init.sql (bảng + hồ sơ người dùng) · 002_migrate_from_node.sql (chỉ khi nâng cấp từ bản Node cũ)
 tests/      pytest (cần PostgreSQL: TEST_DATABASE_URL)
 render.yaml · Dockerfile · generate-config.sh · .github/workflows/ci.yml

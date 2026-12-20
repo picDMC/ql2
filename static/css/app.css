@@ -90,3 +90,6 @@ table.list tr.row{cursor:pointer} table.list tr.row:hover{background:#f7fafc}
   .sheet table.grid tr{page-break-inside:avoid}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.trial{background:#fff7e0;border-bottom:1px solid #ecd9a0;color:#5b4a14;padding:8px 20px;font-size:13px}
+.trial a{color:#7a4b00;font-weight:600}
