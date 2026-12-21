@@ -192,14 +192,15 @@
           try { const p = await api('POST', '/projects', { name: name.value, data: kind.value === 'sample' ? sampleProject() : blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (e) { fail(e); }
         } } }, 'Tạo dự án'))),
       list.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Dự án'), h('th', {}, 'Vai trò của bạn'), h('th', {}, 'Cập nhật')),
-        list.map((p) => h('tr', { class: 'row', on: { click: () => (location.hash = `#/p/${p.id}/docs`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)))))
+        list.map((p) => h('tr', { class: 'row', on: { click: () => (location.hash = `#/p/${p.id}/sheet`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)))))
         : h('p', { class: 'muted' }, 'Chưa có dự án nào. Tạo dự án ở trên hoặc nhờ quản trị dự án thêm bạn vào.')), 'projects');
   }
 
   // ---------- trang dự án ----------
   async function projectPage(id, tab) {
     const proj = await api('GET', '/projects/' + id);
-    const tabs = [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']];
+    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug }, proj); return; }
+    const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),
       h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: `#/p/${id}/${k}`, class: k === tab ? 'on' : '' }, l))), body), 'projects');
@@ -498,7 +499,7 @@
 
   // ---------- định tuyến ----------
   async function route() {
-    if (cleanup) { cleanup(); cleanup = null; }
+    if (cleanup) { const done = cleanup; cleanup = null; await done(); }
     printRoot.innerHTML = '';
     const parts = (location.hash || '#/projects').slice(2).split('/');
     try {
@@ -516,7 +517,7 @@
         if (parts[0] === 'login' || parts[0] === 'signup') { location.hash = '#/projects'; return; }
       }
       if (!CAT) { CAT = await api('GET', '/catalog'); CAT.groups = [...new Set(CAT.templates.map((t) => t.group))]; }
-      if (parts[0] === 'p' && parts[1]) return await projectPage(parts[1], parts[2] || 'docs');
+      if (parts[0] === 'p' && parts[1]) return await projectPage(parts[1], parts[2] || 'sheet');
       if (parts[0] === 'd' && parts[1]) return await docPage(parts[1]);
       if (parts[0] === 'users' && !ME.guest) return await usersPage();
       if (parts[0] === 'account') return accountPage();

@@ -136,9 +136,33 @@ def projects_update(pid: str, body: dict = Body(...), u=Depends(current_user)):
     name = str(body.get('name') or '').strip()
     if not name:
         return err(400, 'Nhập tên dự án.')
-    db.run('UPDATE public.projects SET name=%s, data=%s, updated_at=%s WHERE id=%s', (name, json.dumps(body.get('data') or {}, ensure_ascii=False), now_iso(), pid))
+    data = dict(body.get('data') or {})
+    old = parse(db.one('SELECT data FROM public.projects WHERE id = %s', (pid,))['data'])
+    data.pop('bang', None)          # bảng tính chỉ lưu qua /sheets, không để bản cũ ở trình duyệt ghi đè
+    if 'bang' in old:
+        data['bang'] = old['bang']
+    db.run('UPDATE public.projects SET name=%s, data=%s, updated_at=%s WHERE id=%s', (name, json.dumps(data, ensure_ascii=False), now_iso(), pid))
     audit(u['id'], 'project_update', pid)
     return project_out(db.one('SELECT * FROM public.projects WHERE id = %s', (pid,)), party)
+
+
+@router.put('/projects/{pid}/sheets')
+def sheets_save(pid: str, body: dict = Body(...), u=Depends(current_user)):
+    """Lưu bảng tính (Tiến độ, Vật liệu, Thiết lập): mọi vai trò được sửa; kiểm tra phiên bản."""
+    guard(u, pid, 'edit')
+    bang = body.get('bang')
+    if not isinstance(bang, dict):
+        return err(400, 'Thiếu dữ liệu bảng tính.')
+    raw = db.one('SELECT data FROM public.projects WHERE id = %s', (pid,))['data']
+    data = parse(raw)
+    ver = (data.get('bang') or {}).get('v', 0)
+    conflict = 'Bảng tính vừa được người khác sửa. Tải lại trang để xem bản mới nhất.'
+    if body.get('version') != ver:
+        return err(409, conflict)
+    data['bang'] = {**bang, 'v': ver + 1}
+    if not db.run('UPDATE public.projects SET data=%s, updated_at=%s WHERE id=%s AND data=%s', (json.dumps(data, ensure_ascii=False), now_iso(), pid, raw)):
+        return err(409, conflict)
+    return {'version': ver + 1}
 
 
 @router.delete('/projects/{pid}')

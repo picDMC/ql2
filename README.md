@@ -8,6 +8,14 @@ Web app lập hồ sơ quản lý chất lượng công trình xây dựng: biê
 - Không có luồng gửi đi duyệt: người lập tự điền, tự sửa bất cứ lúc nào, rồi in.
 - Xuất Word: tab In hàng loạt gom biên bản theo biểu mẫu và ngày, bấm **Tải file Word** được một file `.doc` (mỗi biên bản một trang A4) để mở bằng Word, chỉnh và in. Từng biên bản cũng có nút Tải file Word riêng. Muốn `.docx`: mở file trong Word rồi Lưu thành `.docx`. Vẫn có In / Lưu PDF.
 
+## Bảng tính kiểu Excel
+
+Mở dự án là vào bảng tính, sheet ở thanh dưới: **Thiết lập** (chọn biểu mẫu được link và cột lấy ngày lập) · **Thông tin** · **Nghiệm thu vật liệu** · **Tiến độ**.
+- **Nhập excel**: đọc file dự toán bất kỳ (.xlsx, .xls, .csv), tự đoán cột, cho chỉnh trước khi nhập (`static/js/excel-import.js`, chép từ Dự toán IO).
+- **Xuất Word**: mỗi dòng được tick "Chọn" xuất đủ các biểu mẫu đã link, gộp một file `.doc`.
+- Phím tắt: mũi tên, Enter, Tab, F2, Delete, Insert (chèn hàng), Ctrl+C/X/V (dán từ Excel được), Ctrl+Z; chuột phải để chèn/xóa hàng.
+- Dữ liệu nằm trong `projects.data.bang` (không cần chạy thêm SQL), lưu qua `PUT /api/projects/{id}/sheets`.
+
 ## Dùng thử không cần đăng nhập
 
 Mở web là vào thẳng danh sách dự án, dùng **đủ chức năng** (tạo dự án, lập biên bản, tự lưu, xuất Word, in hàng loạt, sao lưu JSON). Dữ liệu lưu ngay trên trình duyệt (`static/js/local.js`, localStorage), không gọi máy chủ. Hạn chế của chế độ dùng thử: một người dùng duy nhất, mất dữ liệu nếu xóa dữ liệu duyệt web.

@@ -70,8 +70,14 @@
       const x = proj(p[1]);
       if (p.length === 2) {
         if (method === 'GET') return projOut(x);
-        if (method === 'PUT') { const name = String(body.name || '').trim(); if (!name) throw bad(400, 'Nhập tên dự án.'); x.name = name; x.data = body.data || {}; x.updated_at = now(); save(S); return projOut(x); }
+        if (method === 'PUT') { const name = String(body.name || '').trim(); if (!name) throw bad(400, 'Nhập tên dự án.'); const bang = x.data.bang; x.name = name; x.data = { ...(body.data || {}) }; delete x.data.bang; if (bang) x.data.bang = bang; x.updated_at = now(); save(S); return projOut(x); }
         if (method === 'DELETE') { x.deleted = 1; x.updated_at = now(); save(S); return { ok: true }; }
+      }
+      if (p[2] === 'sheets' && method === 'PUT') {
+        const ver = (x.data.bang && x.data.bang.v) || 0;
+        if (body.version !== ver) throw bad(409, 'Bảng tính vừa được sửa ở tab khác. Tải lại trang để xem bản mới nhất.');
+        x.data.bang = Object.assign(clone(body.bang), { v: ver + 1 }); x.updated_at = now(); save(S);
+        return { version: ver + 1 };
       }
       if (p[2] === 'members') {
         if (method === 'GET') return [{ id: 'local', name: ME.name, email: '(chưa đăng nhập)', party: 'quan_tri' }];

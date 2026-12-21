@@ -42,6 +42,12 @@ def test_toan_bo_luong(client):
     assert len(pr) == 2 and pr[0]['template_code'] == 'NT-CKN-01' and pr[0]['data']   # in hàng loạt đúng thứ tự
     assert c.post(f'/api/projects/{p["id"]}/documents', headers=tc, json={'template_code': 'TN-CKN-01'}).status_code == 400
     assert c.put(f'/api/projects/{p["id"]}', headers=gs, json={'name': 'đổi', 'data': {}}).status_code == 403
+    url = f'/api/projects/{p["id"]}/sheets'
+    bang = {'tiendo': [{'ten': 'Đào móng'}]}
+    assert c.put(url, headers=tc, json={'version': 0, 'bang': bang}).json()['version'] == 1          # nhà thầu lưu được bảng tính
+    assert c.put(url, headers=gs, json={'version': 0, 'bang': bang}).status_code == 409             # xung đột phiên bản
+    kept = c.put(f'/api/projects/{p["id"]}', headers=admin, json={'name': 'Dự án thử', 'data': {'du_an': 'Y'}}).json()
+    assert kept['data']['bang']['tiendo'] == bang['tiendo']                                        # sửa thông tin không mất bảng
     ex = c.get(f'/api/projects/{p["id"]}/export', headers=tc)
     assert ex.status_code == 200 and 'attachment' in ex.headers['content-disposition']
     assert c.delete(f'/api/documents/{d2["id"]}', headers=tc).status_code == 200
