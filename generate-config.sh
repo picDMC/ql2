@@ -8,5 +8,13 @@ if [ -z "$API_BASE_URL" ]; then
   exit 1
 fi
 
+# Thiếu khóa Supabase thì web chạy được ở chế độ dùng thử nhưng KHÔNG đăng nhập/đăng ký được: dừng build để lỗi lộ ngay trong Render Logs.
+if [ -z "$ALLOW_NO_SUPABASE" ]; then
+  if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+    echo "Thieu SUPABASE_URL hoac SUPABASE_ANON_KEY - them vao Render > Static Site > Environment roi deploy lai"
+    exit 1
+  fi
+fi
+
 sed -e "s|__API_BASE_URL__|${API_BASE_URL}|g" -e "s|__SUPABASE_URL__|${SUPABASE_URL}|g" -e "s|__SUPABASE_ANON_KEY__|${SUPABASE_ANON_KEY}|g" static/config.template.js > static/config.js
 echo "Da sinh static/config.js voi API_BASE_URL=${API_BASE_URL}"

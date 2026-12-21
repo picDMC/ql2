@@ -1,4 +1,4 @@
-# Hồ sơ chất lượng công trình-----
+# Hồ sơ chất lượng công trình
 
 Web app lập hồ sơ quản lý chất lượng công trình xây dựng: biên bản nghiệm thu các loại, nhật ký thi công cọc khoan nhồi, danh mục hồ sơ, in hàng loạt.
 
@@ -61,6 +61,12 @@ cd static && python -m http.server 8080
 ```
 
 Test: `TEST_DATABASE_URL=postgresql://... pytest` (dùng PostgreSQL trống; test xóa schema `public` của CSDL đó, **không trỏ vào Supabase thật**). CI chạy sẵn bằng service Postgres.
+
+## Lỗi thường gặp ở giao diện
+
+- **Đăng ký/đăng nhập báo thiếu biến SUPABASE_URL hoặc SUPABASE_ANON_KEY:** thêm hai biến vào Static Site trên Render rồi **Manual Deploy**. Thiếu biến thì build dừng và báo ngay trong Render Logs; mở `/config.js` của trang để xem giá trị đã được ghi vào.
+- Thư viện Supabase được đặt sẵn trong `static/js/vendor/supabase.js` (v2.45.4), không phụ thuộc CDN bên ngoài.
+- Chỉ chạy dùng thử, không cần đăng nhập: đặt `ALLOW_NO_SUPABASE=1` khi build.
 
 ## Thêm hoặc sửa biểu mẫu
 
