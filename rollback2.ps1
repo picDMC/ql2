@@ -1,10 +1,9 @@
-# Rollback nhanh tet2 hoac main ve tag. Dat file nay ben trong folder repo (ten bat ky).
-# Vi du:  .\rollback2.ps1                 (hoi chon nhanh)
-#         .\rollback2.ps1 -Branch main    (main: Enter = tag sao luu gan nhat khac ban hien tai)
+# Rollback nhanh main ve tag. Dat file nay ben trong folder repo (ten bat ky).
+# Phim mui ten len/xuong: chon tag  |  Enter: dong y  |  Esc: huy
 # Chi dung ky tu ASCII de tranh loi ma hoa khi mo bang PowerShell.
 # Co che an toan: gap BAT KY loi nao -> dung ngay, bao loi len man hinh, khong lam tiep.
-param([ValidateSet("tet2", "main", "")][string]$Branch = "")
 $ErrorActionPreference = "Stop"
+$Branch = "main"
 $Repo   = $null          # tu nhan folder repo
 $Ok     = $false
 $Step   = "Khoi dong"    # buoc dang chay (de bao loi o dau)
@@ -87,6 +86,31 @@ function Restore-Branch {
     }
 }
 
+# Menu chon bang phim mui ten. Tra ve chi so dong duoc chon, -1 neu nhan Esc.
+function Select-FromMenu([string[]]$Lines, [int]$Index) {
+    if ([Console]::IsInputRedirected -or $Host.Name -like "*ISE*") { throw "Cua so nay khong ho tro phim mui ten. Hay chay script trong PowerShell (khong phai ISE)." }
+    $width = [Math]::Max(20, [Console]::WindowWidth - 1)   # cat dong dai de khong bi xuong dong lam lech menu
+    $top = $null
+    while ($true) {
+        if ($null -ne $top) { [Console]::SetCursorPosition(0, $top) }
+        for ($i = 0; $i -lt $Lines.Count; $i++) {
+            $mark = "   "; if ($i -eq $Index) { $mark = " > " }
+            $text = $mark + $Lines[$i]
+            if ($text.Length -gt $width) { $text = $text.Substring(0, $width) }
+            $text = $text.PadRight($width)
+            if ($i -eq $Index) { Write-Host $text -ForegroundColor Black -BackgroundColor Cyan }
+            else { Write-Host $text }
+        }
+        $top = [Math]::Max(0, [Console]::CursorTop - $Lines.Count)
+        switch ([Console]::ReadKey($true).Key) {
+            "UpArrow"   { $Index = ($Index - 1 + $Lines.Count) % $Lines.Count }
+            "DownArrow" { $Index = ($Index + 1) % $Lines.Count }
+            "Enter"     { return $Index }
+            "Escape"    { return -1 }
+        }
+    }
+}
+
 # Neu co loi ngoai try thi van bao loi, khong tu tat cua so
 trap {
     Show-Failure $_.Exception.Message $_.ScriptStackTrace
@@ -95,6 +119,7 @@ trap {
 }
 
 try {
+    try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}   # hien dung tieng Viet trong tieu de commit
     # ---------- 1. Kiem tra moi truong ----------
     Set-Step "Kiem tra Git"
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw "Chua cai Git (hoac git khong co trong PATH)." }
@@ -119,15 +144,6 @@ try {
         if (Test-Path -LiteralPath $p) { throw "Repo dang o trang thai do dang ($n). Hay hoan tat/huy thao tac do (hoac dong chuong trinh git khac) roi chay lai." }
     }
 
-    Set-Step "Chon nhanh can rollback"
-    while (-not $Branch) {
-        $b = (Read-Host "Rollback nhanh nao? [1] tet2  [2] main  (de trong = tet2)").Trim()
-        if ($b -eq "" -or $b -eq "1") { $Branch = "tet2" }
-        elseif ($b -eq "2") { $Branch = "main" }
-        else { Write-Host "So khong hop le." -ForegroundColor Yellow }
-    }
-    $isMain = ($Branch -eq "main")
-
     Set-Step "Kiem tra thay doi chua commit"
     # Bo qua chinh file script nay neu no chua duoc git theo doi
     $selfName = if ($SelfPath) { Split-Path -Leaf $SelfPath } else { "" }
@@ -145,77 +161,46 @@ try {
 
     # ---------- 3. Danh sach tag ----------
     Set-Step "Doc danh sach tag"
-    $all = @(Invoke-Git for-each-ref --sort=-creatordate "--format=%(refname:short)|%(creatordate:iso8601)|%(subject)" refs/tags)
-    # main: chi lay tag co chu "main" (vd backup-main-...); tet2: bo cac tag do de tranh chon nham
-    $rows = @($all | Where-Object { (($_ -split '\|', 3)[0] -match $MainTag) -eq $isMain })
-    $hidden = $all.Count - $rows.Count
-    if ($rows.Count -eq 0) { throw "Khong co tag nao cua $Branch. Tao tag: git tag ten-tag ; git push origin ten-tag (tag cua main phai co chu 'main')" }
+    $all = @(Invoke-Git for-each-ref --sort=-creatordate "--format=%(refname:short)|%(creatordate:unix)" refs/tags)
+    # Chi lay tag cua main (ten co chu "main", vd backup-main-...)
+    $rows = @($all | Where-Object { ($_ -split '\|')[0] -match $MainTag })
+    if ($rows.Count -eq 0) { throw "Khong co tag nao cua main. Vao GitHub > Actions > Backup tag > Run workflow de tao." }
 
+    # 5 tag luu gan nhat; nhieu tag cung mot commit (code khong doi) chi giu tag moi nhat
     Set-Step "Doc thong tin tung tag"
-    $items = @()
+    $items = @(); $seen = @{}
     foreach ($row in $rows) {
-        $p = $row -split '\|', 3
+        $p = $row -split '\|'
         $full = ""
         try { $full = (@(Invoke-Git rev-parse "$($p[0])^{commit}"))[0].Trim() }
         catch { throw "Tag '$($p[0])' khong tro toi commit hop le.`n$($_.Exception.Message)" }
-        $when = $p[1]; if ($when.Length -gt 16) { $when = $when.Substring(0, 16) }
-        $subj = ""; if ($p.Count -ge 3) { $subj = $p[2] }
-        # tag tu dong cua main co chu thich giong nhau -> hien tieu de commit de de phan biet
-        if ($isMain) { $subj = "$(@(Invoke-Git log -1 --format=%s $full)[0])" }
+        if ($seen.ContainsKey($full)) { continue }
+        $seen[$full] = $true
+        # thoi diem luu tag theo gio Viet Nam (UTC+7), khong phu thuoc mui gio cua may
+        $when = [DateTimeOffset]::FromUnixTimeSeconds([long]$p[1]).ToOffset([TimeSpan]::FromHours(7)).ToString("dd'/'MM'/'yyyy HH':'mm")
+        $subj = "$(@(Invoke-Git log -1 --format=%s $full)[0])"
         $items += [pscustomobject]@{ Name = $p[0]; Full = $full; When = $when; Subj = $subj; IsCur = ($full -eq $curRemote) }
+        if ($items.Count -eq 5) { break }
     }
 
-    # main duoc tag 4 lan/ngay: moi commit chi giu tag moi nhat
-    if ($isMain) {
-        $seen = @{}
-        $items = @($items | Where-Object { if ($seen.ContainsKey($_.Full)) { $false } else { $seen[$_.Full] = $true; $true } })
-    }
-
-    # Chi hien: tag hien tai (moi nhat) + 5 tag ngay sau no
-    $curIdx = -1
-    for ($i = 0; $i -lt $items.Count; $i++) { if ($items[$i].IsCur) { $curIdx = $i; break } }
-    $show = @(); $hiddenCur = 0
-    if ($curIdx -ge 0) {
-        $show += $items[$curIdx]
-        $hiddenCur = @($items | Where-Object { $_.IsCur }).Count - 1
-        if ($curIdx + 1 -lt $items.Count) {
-            $show += @($items[($curIdx + 1)..($items.Count - 1)] | Where-Object { -not $_.IsCur } | Select-Object -First 5)
-        }
-    } else {
-        $show = @($items | Select-Object -First 5)
-    }
-
-    $tags = @()
-    Write-Host ""
-    Write-Host "Chon tag de dua $Branch quay ve:" -ForegroundColor Cyan
-    if ($hidden -gt 0) { Write-Host "(Da an $hidden tag cua nhanh khac)" -ForegroundColor DarkGray }
-    if ($hiddenCur -gt 0) { Write-Host "(Da gop them $hiddenCur tag khac cung commit hien tai)" -ForegroundColor DarkGray }
-    if ($curIdx -lt 0) { Write-Host "(Khong co tag nao trung ban hien tai - hien 5 tag moi nhat)" -ForegroundColor Yellow }
-    for ($i = 0; $i -lt $show.Count; $i++) {
-        $t = $show[$i]
-        $tags += $t.Name
+    $lines = @(); $start = 0; $found = $false
+    for ($i = 0; $i -lt $items.Count; $i++) {
+        $t = $items[$i]
         $cur = ""
-        if ($t.IsCur) { $cur = "  <-- dang la ban hien tai" }
-        Write-Host ("  [{0}] {1}  ({2}, {3}) {4}{5}" -f ($i + 1), $t.Name, $t.Full.Substring(0, 7), $t.When, $t.Subj, $cur)
+        if ($t.IsCur) { $cur = "[BAN HIEN TAI] " }
+        elseif (-not $found) { $start = $i; $found = $true }   # con tro nam san o ban cu gan nhat
+        $lines += "{0} (gio VN)  {1}  {2}  {3}{4}" -f $t.When, $t.Name, $t.Full.Substring(0, 7), $cur, $t.Subj
     }
-    Write-Host ""
 
+    Write-Host ""
+    Write-Host "Chon tag de dua main quay ve (mui ten len/xuong, Enter = chon, Esc = huy):" -ForegroundColor Cyan
     $Step = "Chon tag"
     $pick = $null
     $Ok = $null
-    # main: mac dinh la tag gan nhat co commit KHAC ban hien tai
-    $def = $null
-    if ($isMain) { $def = @($show | Where-Object { -not $_.IsCur } | ForEach-Object { $_.Name })[0] }
-    $prompt = "Nhap so roi Enter (de trong = huy)"
-    if ($def) { $prompt = "Nhap so roi Enter (de trong = $def, q = huy)" }
-    while ($true) {
-        $in = Read-Host $prompt
-        if ($def -and [string]::IsNullOrWhiteSpace($in)) { $pick = $def; break }
-        if ([string]::IsNullOrWhiteSpace($in) -or $in.Trim() -eq "q") { Write-Host "Da huy, khong thay doi gi."; break }
-        $n = 0
-        if ([int]::TryParse($in.Trim(), [ref]$n) -and $n -ge 1 -and $n -le $tags.Count) { $pick = $tags[$n - 1]; break }
-        Write-Host "So khong hop le." -ForegroundColor Yellow
-    }
+    $sel = Select-FromMenu $lines $start
+    if ($sel -lt 0) { Write-Host "Da huy, khong thay doi gi." }
+    else { $pick = $items[$sel].Name }
+    Write-Host ""
 
     if ($pick) {
         Set-Step "Xac dinh commit cua tag $pick"
@@ -225,7 +210,7 @@ try {
             Write-Host "Tag '$pick' trung voi ban hien tai cua $Branch - khong co gi de rollback." -ForegroundColor Yellow
             $Ok = $null
         }
-        elseif ($isMain -and $(
+        elseif ($(
             Set-Step "Xac nhan rollback main"
             if (-not (@(Invoke-Git ls-tree --name-only $target .github/workflows/backup-tag.yml))) {
                 Write-Host "CANH BAO: ban '$pick' chua co backup-tag.yml -> rollback xong, tu dong sao luu tag se NGUNG." -ForegroundColor Yellow
@@ -276,8 +261,7 @@ try {
             Write-Host ""
             Write-Host "$Branch da ve tag '$pick' ($($target.Substring(0,7)))." -ForegroundColor Green
             Write-Host "Hoan tac (neu can): git reset --hard $BackupName ; git push --force-with-lease origin $Branch"
-            if ($isMain) { Write-Host "Kiem tra tien trinh deploy trong Render > Events." }
-            else { Write-Host "Neu package.json khac ban cu, chay lai npm install trong folder repo." }
+            Write-Host "Kiem tra tien trinh deploy trong Render > Events."
             $Ok = $true
         }
     }
