@@ -1,0 +1,33 @@
+name: Backup tag
+
+on:
+  schedule:
+    - cron: '0 11 * * *'  # 18:00 VN (1 lần/ngày)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [main]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.branch }}
+
+      - name: Tạo và push tag
+        run: |
+          TAG="backup-${{ matrix.branch }}-$(TZ='Asia/Ho_Chi_Minh' date +%Y-%m-%d-%H00)"
+          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+            echo "Tag $TAG đã tồn tại, bỏ qua."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Auto backup nhánh ${{ matrix.branch }}"
+          git push origin "$TAG"
