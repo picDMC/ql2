@@ -11,6 +11,8 @@ from slowapi.util import get_remote_address
 # ---- CORS: frontend là Render Static Site riêng; chỉ các web trong FRONTEND_URL (cách nhau dấu phẩy), không dùng regex/ký tự đại diện ----
 _frontend_url = os.getenv('FRONTEND_URL', 'https://hscl.io.vn,https://ql2.onrender.com').strip()
 ALLOWED_ORIGINS = [x.strip().rstrip('/') for x in _frontend_url.split(',') if x.strip()]
+# Domain chạy thật luôn được phép, dù biến FRONTEND_URL trên Render còn thiếu hoặc ghi sai.
+ALLOWED_ORIGINS += [o for o in ('https://hscl.io.vn', 'https://www.hscl.io.vn', 'https://ql2.onrender.com') if o not in ALLOWED_ORIGINS]
 if os.getenv('ALLOW_LOCAL_ORIGINS', '').strip() == '1':   # chạy thử trên máy
     ALLOWED_ORIGINS += ['http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:3000']
 
