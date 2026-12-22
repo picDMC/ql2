@@ -574,7 +574,7 @@
     const importBtn = btn(IC.xls, 'Nhập file Excel dự toán', () => (ME.guest ? ctx.needLogin() : fileIn.click()), 'Nhập');
     const wordBtn = btn(IC.doc, 'Xuất file Word (các biểu mẫu đã link ở sheet Thiết lập, cho các dòng đã tick Chọn)', () => (ME.guest ? ctx.needLogin() : exportWord()), 'Xuất');
     const provSel = h('select', { 'aria-label': 'Tỉnh/thành phố', title: owner ? 'Tỉnh/thành (ghi ở nơi lập biên bản)' : 'Chỉ quản trị viên được đổi tỉnh/thành', disabled: !owner, on: { change: (e) => { proj.data.tinh_thanh = e.target.value; changed(true); if (current === 'thongtin') draw(); } } },
-      [h('option', { value: '' }, 'Tỉnh/thành'), ...[...new Set([...(proj.data.tinh_thanh ? [proj.data.tinh_thanh] : []), ...PROVINCES])].map((p) => h('option', { value: p, selected: p === proj.data.tinh_thanh }, p))]);
+      [h('option', { value: '', hidden: true, disabled: true, selected: !proj.data.tinh_thanh }, 'Tỉnh/thành'), ...[...new Set([...(proj.data.tinh_thanh ? [proj.data.tinh_thanh] : []), ...PROVINCES])].map((p) => h('option', { value: p, selected: p === proj.data.tinh_thanh }, p))]);
     const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
     const row1 = h('header', { class: 'xl-row1' },
       h('a', { class: 'xl-btn logo', href: '#/projects', title: 'Danh sách dự án' }, ico(IC.logo)),
