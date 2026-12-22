@@ -526,7 +526,7 @@
           item(pin, 'Địa chỉ cơ sở 1', '45 Lê Quý Đôn – Đà Nẵng'),
           item(pin, 'Địa chỉ cơ sở 2', 'Kiệt 382/số 33 Núi Thành – Đà Nẵng'),
           item('M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z', 'Số điện thoại liên hệ', '0987 368 907', 'tel:0987368907', 'Gọi ngay'),
-          item('M21 11.5a8.5 8 0 0 1-12.5 7L3 20l1.5-4.5A8.500 8 0 1 1 21 11.5zM8 10h8M8 13h5', 'Zalo liên hệ', 'TT bồi dưỡng nghiệp vụ KSXD ĐN', 'https://zalo.me/0987368907', 'Mở Zalo')));
+          item('M21 11.5a8.5 8 0 0 1-12.5 7L3 20l1.5-4.5A8.500 8 0 1 1 21 11.5zM8 10h8M8 13h5', 'Zalo liên hệ', 'TT bồi dưỡng nghiệp vụ KSXD ĐN', 'https://zalo.me/1683540312005804068', 'Mở Zalo')));
       dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
       dlg.addEventListener('close', () => dlg.remove());
       document.body.append(dlg); dlg.showModal();
