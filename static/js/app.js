@@ -103,6 +103,27 @@
   const APP_TITLE = 'Hồ sơ chất lượng IO';
   const setTitle = (name) => { document.title = name ? `${name} - ${APP_TITLE}` : APP_TITLE; };
 
+  // ---------- cụm nút góc phải: sáng/tối · đám mây · tài khoản ----------
+  const svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const IC_MOON = svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>');
+  const IC_SUN = svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>');
+  const IC_CLOUD = svg('<path d="M17.5 19H7a5 5 0 1 1 .9-9.9 6 6 0 0 1 11.6 1.6A4.2 4.2 0 0 1 17.5 19z"/><path d="m9 14 2 2 4-4"/>');
+  const IC_USER = svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>');
+  const isDark = () => document.documentElement.dataset.theme === 'dark';
+  const setTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem('qlcl_theme', t); } catch (e) { /* bị chặn */ } };
+  try { if (localStorage.getItem('qlcl_theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) { /* bỏ qua */ }
+  function themeBtn() {
+    const b = h('button', { type: 'button', class: 'hd-ic', title: 'Giao diện sáng/tối', 'aria-label': 'Giao diện sáng/tối', html: isDark() ? IC_SUN : IC_MOON,
+      on: { click: () => { setTheme(isDark() ? 'light' : 'dark'); b.innerHTML = isDark() ? IC_SUN : IC_MOON; } } });
+    return b;
+  }
+  function userBox() {
+    if (ME.guest) return h('a', { class: 'hd-user', href: '#/login' }, h('span', { class: 'hd-btn', html: IC_USER + '<b>Đăng nhập</b>' }));
+    return h('div', { class: 'hd-user' },
+      h('button', { type: 'button', class: 'hd-btn' + (ME.pro ? ' pro' : ''), 'data-acct': '1', 'aria-haspopup': 'menu', title: 'Tài khoản', html: IC_USER + `<b>${ME.pro ? 'PRO' : 'FREE'}</b>`, on: { click: (e) => acctMenu(e.currentTarget) } }),
+      h('small', { title: ME.email }, ME.email));
+  }
+
   // ---------- khung trang ----------
   function shell(content, active) {
     const guest = !!ME.guest;
@@ -112,10 +133,10 @@
       h('a', { href: '#/account', class: active === 'account' ? 'on' : '' }, 'Tài khoản'));
     root.replaceChildren(
       h('header', { class: 'top' }, h('a', { class: 'brand', href: '#/projects' }, 'Hồ sơ chất lượng công trình'), nav,
-        h('button', { type: 'button', class: 'who', 'data-acct': '1', 'aria-haspopup': 'menu', on: { click: (e) => acctMenu(e.currentTarget) } }, ME.name + ' ▾'),
-        guest ? h('a', { class: 'btn sm', href: '#/login' }, 'Đăng nhập') : null),
+        h('div', { class: 'hd-tools' }, themeBtn(),
+          h('span', { class: 'hd-ic cloud', title: guest ? 'Đang lưu trên trình duyệt này' : 'Lưu trên đám mây', html: IC_CLOUD }), userBox())),
       guest ? h('div', { class: 'trial' }, 'Đang dùng thử (tối đa 2 dự án, 3 lần xuất/in mỗi ngày, 10 trang đầu): dữ liệu lưu ngay trên trình duyệt này (xóa dữ liệu duyệt web là mất). Muốn lưu đám mây, làm việc nhiều người và phân vai trò: ',
-        h('a', { href: '#/login' }, 'đăng nhập / đăng ký'), '.') : null,
+        h('a', { href: '#/login' }, 'đăng nhập / đăng ký'), '. ', h('a', { href: '#/account', on: { click: (e) => { e.preventDefault(); licenseModal(); } } }, 'Xem bản quyền'), '.') : null,
       h('main', { class: 'wrap' }, content));
   }
 
@@ -300,7 +321,7 @@
     const extra = tab === 'members' ? api('GET', `/projects/${id}/members`) : !['sheet', 'print', 'settings', 'comments'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
     const [proj, data] = await Promise.all([api('GET', '/projects/' + id), extra]);
     setTitle(proj.name); ownsCur = !!proj.can_edit;
-    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, canWrite: canWrite(), wordLimited }, proj); return; }
+    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, canWrite: canWrite(), wordLimited, themeBtn, userBox }, proj); return; }
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án'], ...(ME.guest ? [] : [['comments', 'Bình luận']])];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),

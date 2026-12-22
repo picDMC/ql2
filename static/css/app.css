@@ -211,3 +211,36 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 .pay-qr{display:flex;gap:12px;align-items:center;margin:8px 0}
 .pay-qr img{width:180px;height:auto;flex:none;background:#fff;border:1px solid #d5dce3;border-radius:4px}
 @media(max-width:420px){.pay-qr{flex-direction:column;text-align:center}}
+
+/* Cụm nút góc phải */
+.hd-tools{display:flex;align-items:center;gap:8px}
+.hd-ic{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:1px solid rgba(255,255,255,.18);border-radius:9px;background:transparent;color:#eaf1f8;cursor:pointer;flex:none}
+.hd-ic.cloud{border:0;cursor:default;color:#6fe3a5}
+.hd-user{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-decoration:none;flex:none}
+.hd-btn{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 14px;border:1px solid rgba(255,255,255,.28);border-radius:8px;background:rgba(255,255,255,.04);color:#fff;font-size:13px;cursor:pointer}
+.hd-btn.pro{background:#b26a08;border-color:#e59a22;color:#ffe9c2}
+.hd-user small{font-size:11px;line-height:1.1;color:#c7d3de;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xl-row1 .xl-cloud small{display:none}
+.xl-row1 .xl-cloud.fail small{display:inline}
+
+/* Giao diện tối (bảng tính và trang biên bản giữ nền trắng như giấy) */
+@media screen{
+:root[data-theme="dark"]{--paper:#171d25;--ground:#0f141a;--ink:#e6ebf0;--muted:#9aa8b6;--line:#2e3947;--steel:#4d8fce;--steel-d:#8cbdeb;color-scheme:dark}
+[data-theme="dark"] .top,[data-theme="dark"] .toast:not(.bad){background:#0a0f14;color:#fff}
+[data-theme="dark"] .btn:hover{background:#3b75aa;color:#fff}
+[data-theme="dark"] :is(input,select,textarea,.btn.alt,table.list,.gridedit,.save,.xl-dialog){background:#171d25;color:var(--ink)}
+[data-theme="dark"] :is(table.list th,.gridedit th,.gridedit td.crit,.tabs a.on,.tag,table.list tr.row:hover,.btn.alt:hover){background:#222b36;color:var(--ink)}
+[data-theme="dark"] :is(.fmtbar,.xl-tabs,.xl-tabs button){background:#171d25;border-color:#2e3947;color:var(--ink)}
+[data-theme="dark"] .xl-tabs button.on{background:#2a3644}
+[data-theme="dark"] .fmt-btn{color:var(--ink)}
+[data-theme="dark"] .fmt-btn:hover:not(:disabled),[data-theme="dark"] .fmt-btn[aria-pressed="true"]{background:#2a3644}
+[data-theme="dark"] :is(.trial,.pay){background:#2b2514;border-color:#6b5a22;color:#f1e3b0}
+[data-theme="dark"] .trial a{color:#ffd166}
+[data-theme="dark"] .xl-page{background:#0f141a}
+[data-theme="dark"] :is(table.xl,table.xl-form){background:#fff;color:#111;color-scheme:light}
+[data-theme="dark"] table.xl-form :is(input,select){background:#fff;color:#111}
+[data-theme="dark"] .xl-px{background:#fff;color:#111}
+}
+.xl-tools{position:sticky;right:-10px;margin-left:auto;padding:0 10px 0 8px;background:#17324d;align-self:stretch;z-index:2}
+[data-theme="dark"] .fmt-dec{color:#c9c0f0}
+.xl-row1>.xl-links{flex-shrink:1;min-width:170px;justify-content:center;row-gap:2px;column-gap:10px}

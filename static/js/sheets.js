@@ -585,8 +585,8 @@
       h('b', { class: 'xl-name', title: proj.name }, proj.name),
       h('nav', { class: 'xl-links' }, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}` }, l))),
       ME && !ME.guest ? h('a', { class: 'xl-btn lbl', href: `#/p/${proj.id}/comments`, title: 'Bình luận' }, h('span', {}, 'Bình luận')) : null,
-      fsBtn, badge,
-      h('button', { type: 'button', class: 'xl-acct', 'data-acct': '1', 'aria-haspopup': 'menu', title: 'Tài khoản', on: { click: (e) => acctMenu(e.currentTarget) } }, h('span', {}, (ME ? (ME.guest ? 'Dùng thử' : ME.name) : '') + ' ▾'), h('small', {}, ME && !ME.guest ? ME.email : '')), fileIn);
+      fsBtn, h('div', { class: 'hd-tools xl-tools' }, ctx.themeBtn(), badge, ctx.userBox()), fileIn);
+
 
     // ----- hàng menu 2: định dạng ô -----
     let lastFill = '#ffff00', lastFont = '#ff0000';
