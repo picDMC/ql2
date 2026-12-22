@@ -476,68 +476,59 @@
     // ----- Nhập Excel dự toán -----
     const fileIn = h('input', { type: 'file', accept: '.xlsx,.xlsm,.xls,.csv', hidden: true, on: { change: async () => {
       const file = fileIn.files[0]; fileIn.value = ''; if (!file) return;
-      try { await importDialog(await window.DtioExcel.open(file)); } catch (e) { fail(e); }
+      try { const wb = await window.DtioExcel.open(file); wb.fileName = file.name; await importDialog(wb); } catch (e) { fail(e); }
     } } });
     async function importDialog(wb) {
       const target = current;
-      const FIELDS = [['ma', 'Mã', /mã/], ['ten', 'Tên', /tên|danh mục|nội dung|diễn giải/], ['dv', 'Đơn vị', /đơn vị|đvt/], ['kl', 'Khối lượng', /khối lượng|số lượng/]];
       const want = target === 'vl' ? /vật liệu|vật tư/i : /công trình|dự toán|tiên lượng|khối lượng|tiến độ/i;
-      let sh, header = 0, map = {};
-      const sheetSel = h('select', {}, wb.names.map((n, i) => h('option', { value: i }, n)));
-      sheetSel.value = String(Math.max(0, wb.names.findIndex((n) => want.test(n.normalize('NFC')))));
-      const startIn = h('input', { type: 'number', min: 1 }), colBox = h('div', { class: 'grid2' }), prev = h('div', { class: 'gridedit' });
-      const tcvn = h('input', { type: 'checkbox' }), replace = h('input', { type: 'checkbox' });
-      const text = (c) => { if (!c || c.v == null) return ''; if (typeof c.v === 'number') return String(Math.round(c.v * 1e6) / 1e6).replace('.', ','); const s = String(c.v).trim(); return tcvn.checked ? window.DtioExcel.tcvn3(s) : s; };
-      const read = () => {
+      const FIELDS = [['ma', 'code'], ['ten', 'name'], ['dv', 'unit'], ['kl', 'qty']];
+      const read = ({ sheet: sh, opts: o }) => {
+        const text = (c) => { if (!c || c.v == null) return ''; if (typeof c.v === 'number') return String(Math.round(c.v * 1e6) / 1e6).replace('.', ','); const s = String(c.v).trim(); return o.tcvn ? window.DtioExcel.tcvn3(s) : s; };
         const out = []; let noQty = 0;
-        for (let r = Math.max(0, (+startIn.value || 1) - 1); r < sh.nrows; r++) {
+        for (let r = Math.max(0, o.start - 1), end = Math.min(sh.nrows, o.end || sh.nrows); r < end; r++) {
           const row = sh.rows[r]; if (!row) continue;
-          const o = {};
-          FIELDS.forEach(([k]) => { if (map[k] >= 0) { const v = text(row[map[k]]); if (v) o[k] = v; } });
-          if (!o.ten) continue;
-          if (/^\(?\d+\)?$/.test(o.ten)) continue;          // dòng đánh số cột
-          if (/^(hạng mục|hm)([\s:.\-]|$)/i.test(o.ten.normalize('NFC'))) { out.push({ ma: 'HM', ten: o.ten }); continue; }
-          if (!o.ma && !o.dv) continue;                        // diễn giải, tiêu đề, tổng cộng
-          if (!o.kl) noQty++;
-          out.push(o);
+          const x = {};
+          FIELDS.forEach(([k, f]) => { if (o.cols[f] >= 0) { const v = text(row[o.cols[f]]); if (v) x[k] = v; } });
+          if (!x.ten) continue;
+          if (/^\(?\d+\)?$/.test(x.ten)) continue;          // dòng đánh số cột
+          if (/^(hạng mục|hm)([\s:.\-]|$)/i.test(x.ten.normalize('NFC'))) { out.push({ ma: 'HM', ten: x.ten }); continue; }
+          if (!x.ma && !x.dv) continue;                        // diễn giải, tiêu đề, tổng cộng
+          if (!x.kl) noQty++;
+          out.push(x);
         }
-        let n = 0; out.forEach((o) => { if (!isHeading(o)) o.stt = String(++n); });
+        let n = 0; out.forEach((x) => { if (!isHeading(x)) x.stt = String(++n); });
         return { out, n, noQty };
       };
-      const info = h('p', { class: 'muted small' });
-      const preview = () => {
-        const { out, n, noQty } = read();
-        info.textContent = `${n} dòng sẽ được nhập.` + (noQty ? ` ${noQty} dòng trống khối lượng (nếu file có công thức: mở bằng Excel, lưu lại rồi nhập).` : '');
-        prev.replaceChildren(h('table', {}, h('tr', {}, FIELDS.map((f) => h('th', {}, f[1]))), out.slice(0, 6).map((o) => h('tr', {}, FIELDS.map((f) => h('td', { class: 'crit' }, o[f[0]] || ''))))));
-      };
-      const load = async () => {
-        sh = await wb.load(+sheetSel.value);
-        let best = 0; header = -1; map = {};
-        for (let r = 0; r < Math.min(sh.nrows, 30); r++) {
-          const found = {};
-          (sh.rows[r] || []).forEach((c, i) => { const s = text(c).normalize('NFC').toLowerCase(); const f = s && FIELDS.find(([k, , re]) => !(k in found) && re.test(s)); if (f) found[f[0]] = i; });
-          if (Object.keys(found).length > best) { best = Object.keys(found).length; header = r; map = found; }
-        }
-        startIn.value = header + 2;
-        const letters = (i) => (i >= 26 ? letters(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
-        colBox.replaceChildren(FIELDS.map(([k, label]) => {
-          const s = h('select', { on: { change: () => { map[k] = +s.value; preview(); } } }, h('option', { value: -1 }, '(không nhập)'),
-            Array.from({ length: sh.ncols }, (_, i) => h('option', { value: i }, `Cột ${letters(i)} ${text((sh.rows[header] || [])[i]).slice(0, 30)}`)));
-          s.value = String(k in map ? map[k] : -1);
-          return h('div', { class: 'fld' }, h('label', {}, label), s);
-        }));
-        preview();
-      };
-      sheetSel.addEventListener('change', () => load().catch(fail));
-      startIn.addEventListener('input', preview); tcvn.addEventListener('change', preview);
-      const dlg = h('dialog', { class: 'xl-dialog' },
-        h('h3', {}, 'Nhập Excel vào sheet ' + SHEETS.find((s) => s[0] === target)[1]),
-        h('div', { class: 'grid2' }, h('div', { class: 'fld' }, h('label', {}, 'Sheet trong file'), sheetSel), h('div', { class: 'fld' }, h('label', {}, 'Dữ liệu từ dòng'), startIn)),
-        colBox, h('div', { class: 'opts' }, h('label', {}, replace, 'Thay dữ liệu đang có'), h('label', {}, tcvn, 'File dùng font TCVN3')), info, prev,
-        h('div', { class: 'bar' }, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn alt', on: { click: () => dlg.close() } }, 'Hủy'),
-          h('button', { type: 'button', class: 'btn', on: { click: () => { const { out } = read(); if (!out.length) return toast('Không có dòng nào để nhập. Kiểm tra lại cột đã chọn.', true); dlg.close(); grid.add(out, replace.checked); toast(`Đã nhập ${out.length} dòng.`); } } }, 'Nhập')));
+      const res = await window.DtioExcel.mapDialog(wb, wb.fileName, {
+        title: 'Nhập Excel vào sheet ' + SHEETS.find((s) => s[0] === target)[1],
+        sheet: Math.max(0, wb.names.findIndex((n) => want.test(n.normalize('NFC')))),
+        noMeasure: true,
+        info: (st) => { const { n, noQty } = read(st); return `${n} dòng sẽ được nhập.` + (noQty ? ` ${noQty} dòng trống khối lượng.` : ''); }
+      });
+      if (!res) return;
+      const { out } = read(res);
+      if (!out.length) return toast('Không có dòng nào để nhập. Kiểm tra lại cột đã chọn.', true);
+      grid.add(out, res.replace); toast(`Đã nhập ${out.length} dòng.`);
+    }
+
+    // ----- Hộp thoại bản quyền (nút IO) -----
+    function aboutDialog() {
+      const svg = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+      const pin = 'M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z';
+      const item = (d, label, value, href, action) => h(href ? 'a' : 'div', { class: 'about-item', ...(href ? { href, target: href.startsWith('tel:') ? '_self' : '_blank', rel: 'noopener' } : {}) },
+        h('span', { class: 'about-ico' }, ico(svg(d))), h('span', { class: 'about-text' }, h('small', {}, label), h('b', {}, value)), action ? h('em', {}, action + ' →') : null);
+      const dlg = h('dialog', { class: 'about-dlg', 'aria-label': 'Bản quyền tác giả' },
+        h('div', { class: 'about-head' }, h('span', { class: 'about-mark' }, ico(svg('M5 21V4h10v17M15 9h4v12M3 21h18M8 8h4M8 12h4M8 16h4'))),
+          h('div', {}, h('small', {}, 'Bản quyền tác giả thuộc về:'), h('h3', {}, 'TT bồi dưỡng nghiệp vụ kỹ sư xây dựng Đà Nẵng')),
+          h('button', { type: 'button', class: 'about-x', 'aria-label': 'Đóng', on: { click: () => dlg.close() } }, '×')),
+        h('div', { class: 'about-body' },
+          item('M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6', 'Mã số thuế', '049086015941'),
+          item(pin, 'Địa chỉ cơ sở 1', '45 Lê Quý Đôn – Đà Nẵng'),
+          item(pin, 'Địa chỉ cơ sở 2', 'Kiệt 382/số 33 Núi Thành – Đà Nẵng'),
+          item('M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z', 'Số điện thoại liên hệ', '0987 368 907', 'tel:0987368907', 'Gọi ngay'),
+          item('M21 11.5a8.5 8 0 0 1-12.5 7L3 20l1.5-4.5A8.500 8 0 1 1 21 11.5zM8 10h8M8 13h5', 'Zalo liên hệ', 'TT bồi dưỡng nghiệp vụ KSXD ĐN', 'https://zalo.me/0987368907', 'Mở Zalo')));
+      dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
       dlg.addEventListener('close', () => dlg.remove());
-      await load();
       document.body.append(dlg); dlg.showModal();
     }
 
@@ -577,7 +568,7 @@
       [h('option', { value: '', hidden: true, disabled: true, selected: !proj.data.tinh_thanh }, 'Tỉnh/thành'), ...[...new Set([...(proj.data.tinh_thanh ? [proj.data.tinh_thanh] : []), ...PROVINCES])].map((p) => h('option', { value: p, selected: p === proj.data.tinh_thanh }, p))]);
     const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
     const row1 = h('header', { class: 'xl-row1' },
-      h('a', { class: 'xl-btn logo', href: '#/projects', title: 'Danh sách dự án' }, ico(IC.logo)),
+      h('button', { type: 'button', class: 'xl-btn logo', title: 'Bản quyền tác giả', 'aria-label': 'Bản quyền tác giả', on: { click: aboutDialog } }, ico(IC.logo)),
       btn(IC.open, 'Mở dự án cũ', openList), canEdit ? btn(IC.add, 'Dự án mới', newProject) : null,
       !canEdit ? null : btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', async () => { await save(); if (!blocked) toast('Đã lưu.'); refocus(); }),
       sep(), undoBtn, redoBtn, sep(),

@@ -289,3 +289,52 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 .acct-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .acct-actions .btn{text-align:center;text-decoration:none}
 
+
+/* Nhập Excel: xem trước nội dung file */
+.xi-overlay{position:fixed;inset:0;z-index:1000;background:#0008;display:flex;align-items:center;justify-content:center;padding:12px}
+.xi-box{display:flex;flex-direction:column;width:min(1600px,100%);height:min(820px,100%);background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:6px;overflow:hidden;font-size:13px}
+.xi-head{display:flex;gap:12px;align-items:baseline;padding:12px 16px;background:#17324d;color:#fff;font-size:16px}
+.xi-file{font-size:13px;color:#c7d3de}
+.xi-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px 16px;overflow:auto}
+.xi-row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.xi-box :is(input[type=number],select,button){padding:5px 8px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink)}
+.xi-box input[type=number]{width:90px}
+.xi-box button{cursor:pointer}
+.xi-map{display:flex;flex-wrap:wrap;gap:8px 16px}
+.xi-map label{display:flex;flex-direction:column;flex:1 1 150px;max-width:220px;font-weight:600}
+.xi-total,.xi-hint,.xi-info{color:var(--muted)}
+.xi-preview{flex:1;min-height:200px;overflow:auto;border:1px solid var(--line)}
+.xi-preview table{border-collapse:collapse;table-layout:fixed;width:max-content}
+.xi-preview :is(td,th){height:24px;line-height:20px;padding:1px 6px;border:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:110px;min-width:110px;max-width:260px}
+.xi-preview th{background:var(--ground);position:sticky;left:0}
+.xi-preview thead th{top:0;z-index:2}
+.xi-preview tr>th:first-child{width:44px;min-width:44px;cursor:pointer;z-index:1}
+.xi-preview thead th:first-child{z-index:3}
+.xi-preview .xi-pad td{padding:0;border:0}
+.xi-preview .xi-skip td{opacity:.45}
+.xi-preview .xi-start td{background:#1e7a4c40}
+.xi-preview .xi-end td{background:#9a6a0040}
+.xi-tabs{display:flex;flex:none;overflow-x:auto;border-bottom:1px solid var(--line)}
+.xi-box .xi-tab{flex:none;border:0;border-right:1px solid var(--line);border-radius:0;padding:6px 14px}
+.xi-box .xi-tab.active{font-weight:700;box-shadow:inset 0 3px var(--steel);background:var(--ground)}
+.xi-err{color:var(--warn)}
+.xi-foot{display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--line)}
+.xi-info{margin-right:auto}
+.xi-box .xi-foot .primary{background:var(--steel);color:#fff;border-color:var(--steel)}
+/* Hộp thoại bản quyền */
+button.xl-btn.logo{cursor:pointer}
+.about-dlg{width:min(800px,94vw);max-height:92vh;padding:0;border:1px solid #2c5575;border-radius:20px;background:#0d1a2b;color:#fff}
+.about-dlg::backdrop{background:#0009}
+.about-head{display:flex;gap:16px;align-items:center;padding:24px 26px;border-bottom:1px solid #ffffff1f}
+.about-head>div{flex:1}
+.about-head small{color:#7fd6ff;font-weight:700;font-size:14px}
+.about-head h3{margin:0;font-size:20px}
+.about-mark,.about-ico{display:inline-flex;flex:none;align-items:center;justify-content:center;border-radius:12px}
+.about-mark{width:62px;height:62px;background:linear-gradient(135deg,#1e90ff,#1fd1c6)}
+.about-x{align-self:flex-start;width:40px;height:40px;border:1px solid #ffffff33;border-radius:10px;background:#ffffff14;color:#fff;font-size:24px;line-height:1;cursor:pointer}
+.about-body{display:grid;gap:12px;padding:22px 26px}
+.about-item{display:flex;gap:14px;align-items:center;padding:14px 18px;border:1px solid #ffffff1f;border-radius:14px;background:#ffffff0a;color:#fff;text-decoration:none}
+.about-ico{width:44px;height:44px;background:#7fd6ff22;color:#7fd6ff}
+.about-text{display:flex;flex-direction:column;flex:1;min-width:0}
+.about-text small{text-transform:uppercase;font-weight:700;color:#8fa9c4;font-size:12px}
+.about-item em{font-style:normal;font-weight:700;color:#7fd6ff;white-space:nowrap}

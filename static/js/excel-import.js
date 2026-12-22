@@ -407,18 +407,19 @@
         for (const k of ['code', 'unit', 'qty', 'name']) if (cols[k] < 0 && KEYS[k].test(t) && !(k === 'name' && KEYS.code.test(t))) { cols[k] = i; break; }
       });
     }
+    if (best >= 0) { const i = (sh.rows[best] || []).findIndex(c => c && /khối lượng toàn bộ/.test(norm(txt(c, conv)))); if (i >= 0) cols.qty = i; }   // ưu tiên KL toàn bộ
     return { start: best >= 0 && bestScore >= 2 ? best + 2 : 1, cols };
   }
 
   // Dòng cuối thật sự có dữ liệu (bỏ các dòng trống định dạng ở cuối sheet)
   const lastUsed = sh => { for (let r = sh.nrows - 1; r >= 0; r--) if (sh.rows[r] && sh.rows[r].some(c => c)) return r + 1; return 0; };
 
-  function mapDialog(wb, fileName) {
+  function mapDialog(wb, fileName, cfg = {}) {
     return new Promise(async resolve => {
-      let sh = await wb.load(0);
+      const first0 = cfg.sheet || 0; let sh = await wb.load(first0);
       const ov = document.createElement('div'); ov.className = 'xi-overlay'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
       ov.innerHTML = `<div class="xi-box">
-        <div class="xi-head"><b>Nhập dữ liệu từ Excel</b><span class="xi-file">${esc(fileName)}</span></div>
+        <div class="xi-head"><b>${esc(cfg.title || 'Nhập dữ liệu từ Excel')}</b><span class="xi-file">${esc(fileName)}</span></div>
         <div class="xi-body">
           <div class="xi-row">
             <label>Bắt đầu lấy từ dòng <input id="xiStart" type="number" min="1" value="1"></label>
@@ -428,15 +429,16 @@
           </div>
           <div class="xi-row">
             <label class="xi-chk"><input type="checkbox" id="xiTcvn"> Font TCVN3 — chuyển mã sang Unicode</label>
-            <label class="xi-chk"><input type="checkbox" id="xiMeasure"> File có cột đo bóc (Số bộ phận / Dài / Rộng / Cao / Hệ số)</label>
+            <label class="xi-chk"><input type="checkbox" id="xiReplace"> Thay dữ liệu đang có</label>
+            <label class="xi-chk" ${cfg.noMeasure ? 'hidden' : ''}><input type="checkbox" id="xiMeasure"> File có cột đo bóc (Số bộ phận / Dài / Rộng / Cao / Hệ số)</label>
           </div>
           <div class="xi-map" id="xiMap"></div>
-          <div class="xi-hint">Bảng xem trước hiển thị toàn bộ file (cuộn để xem hết). Bấm số dòng = <b>bắt đầu</b> từ dòng đó · Shift+bấm số dòng = <b>kết thúc</b> ở dòng đó. Ở các ô chọn cột, gõ thẳng chữ cái (A, B, … AA) để chọn nhanh.</div>
+          <div class="xi-hint">Bảng xem trước hiển thị toàn bộ file (cuộn để xem hết). Bấm số dòng = <b>bắt đầu</b> từ dòng đó · Shift+bấm số dòng = <b>kết thúc</b> ở dòng đó. Lăn chuột trên ô "Bắt đầu" / "Đến dòng" để chọn dòng đầu/cuối (giữ Shift: 10 dòng). Ở các ô chọn cột, gõ thẳng chữ cái (A, B, … AA) để chọn nhanh.</div>
           <div class="xi-preview" id="xiPrev"></div>
-          <div class="xi-tabs" id="xiTabs" role="tablist" aria-label="Sheet">${wb.names.map((n, i) => `<button type="button" role="tab" class="xi-tab${i === 0 ? ' active' : ''}" data-i="${i}" aria-selected="${i === 0}" title="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+          <div class="xi-tabs" id="xiTabs" role="tablist" aria-label="Sheet">${wb.names.map((n, i) => `<button type="button" role="tab" class="xi-tab${i === first0 ? ' active' : ''}" data-i="${i}" aria-selected="${i === first0}" title="${esc(n)}">${esc(n)}</button>`).join('')}</div>
           <div class="xi-err" id="xiErr" hidden></div>
         </div>
-        <div class="xi-foot"><button type="button" id="xiCancel">Hủy</button><button type="button" id="xiOk" class="primary">Đồng ý</button></div>
+        <div class="xi-foot"><span class="xi-info" id="xiInfo"></span><button type="button" id="xiCancel">Hủy</button><button type="button" id="xiOk" class="primary">Đồng ý</button></div>
       </div>`;
       document.body.appendChild(ov);
       const $ = s => ov.querySelector(s), start = $('#xiStart'), end = $('#xiEnd'), tcv = $('#xiTcvn'), meas = $('#xiMeasure'), err = $('#xiErr');
@@ -448,7 +450,7 @@
         $('#xiMap').innerHTML = fields.map(([k, l, tip]) => `<label title="${esc(tip)}"><span>${esc(l)}</span><select data-k="${k}">${opts()}</select></label>`).join('');
         $('#xiMap').querySelectorAll('select').forEach(s => { sel[s.dataset.k] = s; if (prev[s.dataset.k] != null) s.value = prev[s.dataset.k]; });
       }
-      const RH = 22; let lastFirst = -1;
+      const RH = 24; let lastFirst = -1;
       function renderPrev(force = true) {
         const box = $('#xiPrev'), conv = tcv.checked, st = +start.value || 1, en = +end.value || 0, total = lastUsed(sh), nc = Math.min(sh.ncols, 60);
         $('#xiTotal').textContent = `File có ${total} dòng · ${sh.ncols} cột`;
@@ -475,10 +477,10 @@
       function autoGuess() {
         const g = guess(sh, tcv.checked); start.value = g.start;
         for (const k in g.cols) if (sel[k]) sel[k].value = g.cols[k];
-        renderPrev(); scrollToRow(g.start);
+        renderPrev(); scrollToRow(g.start); info();
       }
       buildMap(false); autoGuess();
-      let curSheet = 0, loading = false;   // thanh tab sheet kiểu Excel (thay cho droplist)
+      let curSheet = first0, loading = false;   // thanh tab sheet kiểu Excel (thay cho droplist)
       $('#xiTabs').onclick = async e => {
         const b = e.target.closest('.xi-tab'); if (!b || loading || +b.dataset.i === curSheet) return;
         loading = true; curSheet = +b.dataset.i;
@@ -486,14 +488,23 @@
         try { sh = await wb.load(curSheet); } finally { loading = false; }
         $('#xiPrev').scrollTop = 0; $('#xiPrev').scrollLeft = 0; end.value = ''; buildMap(false); autoGuess();
       };
+      const state = () => { const cols = {}; for (const k in sel) cols[k] = +sel[k].value; return { sheet: sh, replace: $('#xiReplace').checked, opts: { start: +start.value || 1, end: end.value ? +end.value : 0, cols, measure: meas.checked, tcvn: tcv.checked } }; };
+      function info() { if (cfg.info) $('#xiInfo').textContent = cfg.info(state()); }
+      [start, end].forEach(inp => inp.addEventListener('wheel', e => {
+        e.preventDefault(); if (!e.deltaY) return;
+        const total = Math.max(1, lastUsed(sh)), cur = +inp.value || (inp === end ? total : 1);
+        inp.value = Math.min(total, Math.max(1, cur + Math.sign(e.deltaY) * (e.shiftKey ? 10 : 1)));
+        inp.oninput(); info();
+      }, { passive: false }));
+      ov.addEventListener('input', info); ov.addEventListener('change', info);
       tcv.onchange = autoGuess;
       meas.onchange = () => buildMap(true);
       start.oninput = () => { renderPrev(); if (+start.value >= 1) scrollToRow(+start.value); };   // gõ dòng bắt đầu → bảng cuộn tới dòng đó
       end.oninput = () => { renderPrev(); if (+end.value >= 1) scrollToRow(+end.value); };       // gõ dòng kết thúc → bảng cuộn tới dòng đó
-      $('#xiLastBtn').onclick = () => { const t = lastUsed(sh); if (t) { end.value = t; scrollToRow(t); } };
+      $('#xiLastBtn').onclick = () => { const t = lastUsed(sh); if (t) { end.value = t; scrollToRow(t); info(); } };
       const onResize = () => renderPrev(true); window.addEventListener('resize', onResize);
       $('#xiPrev').addEventListener('scroll', () => renderPrev(false), { passive: true });
-      $('#xiPrev').onclick = e => { const th = e.target.closest('th[data-r]'); if (!th) return; (e.shiftKey || e.ctrlKey || e.metaKey ? end : start).value = th.dataset.r; renderPrev(); };
+      $('#xiPrev').onclick = e => { const th = e.target.closest('th[data-r]'); if (!th) return; (e.shiftKey || e.ctrlKey || e.metaKey ? end : start).value = th.dataset.r; renderPrev(); info(); };
       const close = v => { document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize); ov.remove(); resolve(v); };
       const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(null); } };
       document.addEventListener('keydown', onKey, true);
@@ -506,7 +517,7 @@
         if (new Set(used).size !== used.length) return fail('Mỗi cột Excel chỉ nên gán cho một mục — có cột bị chọn trùng.');
         const s = +start.value; if (!(s >= 1)) return fail('Dòng bắt đầu phải từ 1 trở lên.');
         const e = end.value ? +end.value : 0; if (e && e < s) return fail('"Đến dòng" phải lớn hơn hoặc bằng dòng bắt đầu.');
-        close({ sheet: sh, opts: { start: s, end: e, cols, measure: meas.checked, tcvn: tcv.checked } });
+        close(state());
       };
     });
   }
