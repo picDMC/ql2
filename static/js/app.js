@@ -29,9 +29,16 @@
   }
   const API = (window.QLCL_API_BASE || '').replace(/\/+$/, '');
   const Auth = window.QLAuth;
+  function deviceId() {   // mã ngẫu nhiên của trình duyệt này, để liệt kê "Các thiết bị của tôi"
+    try {
+      let c = localStorage.getItem('qlcl_cid') || '';
+      if (!/^[A-Za-z0-9_-]{8,64}$/.test(c)) { const a = new Uint8Array(12); crypto.getRandomValues(a); c = Array.from(a, (x) => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('qlcl_cid', c); }
+      return c;
+    } catch (e) { return ''; }
+  }
   async function call(method, url, body, token) {
     const headers = { 'Content-Type': 'application/json' };
-    if (token) headers.Authorization = 'Bearer ' + token;
+    if (token) { headers.Authorization = 'Bearer ' + token; const d = deviceId(); if (d) headers['X-Device-Id'] = d; }
     return fetch(API + '/api' + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
   }
   const isGuest = () => !Auth.session();
@@ -88,12 +95,67 @@
       h('a', { href: '#/account', class: active === 'account' ? 'on' : '' }, 'Tài khoản'));
     root.replaceChildren(
       h('header', { class: 'top' }, h('a', { class: 'brand', href: '#/projects' }, 'Hồ sơ chất lượng công trình'), nav,
-        h('span', { class: 'who' }, ME.name),
-        guest ? h('a', { class: 'btn sm', href: '#/login' }, 'Đăng nhập')
-          : h('button', { class: 'btn alt sm', on: { click: async () => { await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); } } }, 'Đăng xuất')),
+        h('button', { type: 'button', class: 'who', 'data-acct': '1', 'aria-haspopup': 'menu', on: { click: (e) => acctMenu(e.currentTarget) } }, ME.name + ' ▾'),
+        guest ? h('a', { class: 'btn sm', href: '#/login' }, 'Đăng nhập') : null),
       guest ? h('div', { class: 'trial' }, 'Đang dùng thử: dùng được đủ chức năng, dữ liệu lưu ngay trên trình duyệt này (xóa dữ liệu duyệt web là mất). Muốn lưu đám mây, làm việc nhiều người và phân vai trò: ',
         h('a', { href: '#/login' }, 'đăng nhập / đăng ký'), '.') : null,
       h('main', { class: 'wrap' }, content));
+  }
+
+  // ---------- menu khi bấm vào tên người dùng ----------
+  function closeAcct() { document.querySelectorAll('.acct-menu').forEach((m) => m.remove()); document.querySelectorAll('[data-acct]').forEach((b) => b.setAttribute('aria-expanded', 'false')); document.removeEventListener('mousedown', acctOutside, true); }
+  function acctOutside(e) { if (!e.target.closest('.acct-menu,[data-acct]')) closeAcct(); }
+  function modal(title, ...kids) {
+    const d = h('dialog', { class: 'xl-dialog' }, h('h3', {}, title), ...kids,
+      h('div', { class: 'bar' }, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn alt', on: { click: () => d.close() } }, 'Đóng')));
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d); d.showModal(); return d;
+  }
+  async function signOutNow() { await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
+  function accountModal() {
+    const d = modal('Tài khoản', h('p', {}, h('b', {}, ME.name), h('br'), ME.email), h('p', { class: 'muted small' }, ME.role === 'admin' ? 'Quản trị hệ thống' : 'Người dùng'),
+      h('div', { class: 'bar' }, h('a', { class: 'btn alt', href: '#/account', on: { click: () => d.close() } }, 'Đổi mật khẩu'),
+        h('button', { type: 'button', class: 'btn alt', on: { click: () => { d.close(); signOutNow(); } } }, 'Đăng xuất')));
+  }
+  const ago = (s) => (s < 90 ? 'vừa xong' : s < 3600 ? Math.round(s / 60) + ' phút trước' : s < 86400 ? Math.round(s / 3600) + ' giờ trước' : Math.round(s / 86400) + ' ngày trước');
+  async function devicesModal() {
+    const box = h('div', { class: 'small' }, h('span', { class: 'muted' }, 'Đang tải…'));
+    modal('Các thiết bị của tôi', box);
+    try {
+      const r = await api('GET', '/my-devices');
+      box.replaceChildren(r.devices.length ? [h('p', { class: 'muted' }, `Thiết bị nghỉ quá ${r.idle_min} phút được xem là không hoạt động.`), r.devices.map((x) => h('div', { class: 'dev' },
+        h('b', {}, x.label), x.current ? h('span', { class: 'okc' }, ' · thiết bị này') : null, h('br'),
+        h('span', { class: x.active ? 'okc' : 'muted' }, x.active ? '● Đang hoạt động' : '○ Đang nghỉ'), ` · dùng lần cuối ${x.idle_sec >= 1e9 ? 'không rõ' : ago(x.idle_sec)}`))]
+        : h('span', { class: 'muted' }, 'Chưa có thiết bị nào được ghi nhận.'));
+    } catch (e) { box.replaceChildren(h('span', { class: 'err' }, 'Không tải được danh sách thiết bị: ' + e.message)); }
+  }
+  async function promoModal() {
+    const box = h('div', {}, h('span', { class: 'muted' }, 'Đang tải…'));
+    modal('Thông tin khuyến mãi', box);
+    let j = {};
+    try { const r = await fetch('/data/khuyen-mai.json', { cache: 'no-store' }); if (r.ok) j = await r.json(); } catch (e) { /* dùng mặc định */ }
+    const items = Array.isArray(j.items) ? j.items.map(String).filter(Boolean) : [];
+    box.replaceChildren(items.length ? h('ul', {}, items.map((t) => h('li', {}, t))) : h('span', { class: 'muted' }, 'Hiện chưa có chương trình khuyến mãi nào. Thông tin mới sẽ được cập nhật tại đây.'));
+  }
+  function acctMenu(anchor) {
+    if (document.querySelector('.acct-menu')) return closeAcct();
+    const guest = !!ME.guest, go = (hash) => () => { location.hash = hash; };
+    const items = guest
+      ? [['Tài khoản', go('#/account')], ['Dự án trên trình duyệt', go('#/projects')], ['Đăng nhập / đăng ký', go('#/login')], ['Thông tin khuyến mãi', promoModal, 'promo']]
+      : [['Tài khoản', accountModal], ['Dự án trên Cloud', go('#/projects')], ['Các thiết bị của tôi', devicesModal], ['Thông tin khuyến mãi', promoModal, 'promo']];
+    const m = h('div', { class: 'acct-menu', role: 'menu' }, items.map(([t, fn, c]) => h('button', { type: 'button', role: 'menuitem', class: c || '', on: { click: (e) => { e.stopPropagation(); closeAcct(); fn(); } } }, t)));
+    m.addEventListener('keydown', (e) => {
+      const it = [...m.querySelectorAll('button')], i = it.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); it[(i + (e.key === 'ArrowDown' ? 1 : -1) + it.length) % it.length].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeAcct(); anchor.focus(); }
+    });
+    document.body.append(m);
+    const r = anchor.getBoundingClientRect();
+    m.style.left = Math.max(4, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 4)) + 'px';
+    m.style.top = r.bottom + 4 + 'px';
+    anchor.setAttribute('aria-expanded', 'true');
+    document.addEventListener('mousedown', acctOutside, true);
+    m.querySelector('button').focus({ preventScroll: true });
   }
 
   // ---------- đăng nhập (Supabase Auth) ----------
@@ -199,7 +261,7 @@
   // ---------- trang dự án ----------
   async function projectPage(id, tab) {
     const proj = await api('GET', '/projects/' + id);
-    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject }, proj); return; }
+    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu }, proj); return; }
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),
@@ -499,6 +561,7 @@
 
   // ---------- định tuyến ----------
   async function route() {
+    closeAcct();
     if (cleanup) { const done = cleanup; cleanup = null; await done(); }
     printRoot.innerHTML = '';
     const parts = (location.hash || '#/projects').slice(2).split('/');

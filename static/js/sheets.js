@@ -139,7 +139,7 @@
 
   // ---------- trang bảng tính ----------
   async function page(ctx, proj) {
-    const { h, api, toast, fail, CAT, root, slug, ME, blankProject } = ctx;
+    const { h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu } = ctx;
     H = h;
     const canEdit = proj.party !== 'xem', owner = proj.party === 'quan_tri';
     const templates = CAT.templates.filter((t) => t.kind !== 'chi_muc_danh_muc');
@@ -574,7 +574,7 @@
       h('b', { class: 'xl-name', title: proj.name }, proj.name),
       h('nav', { class: 'xl-links' }, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}` }, l))),
       fsBtn, badge,
-      h('a', { class: 'xl-acct', href: '#/account' }, h('span', {}, ME ? (ME.guest ? 'Dùng thử' : ME.name) : ''), h('small', {}, ME && !ME.guest ? ME.email : '')), fileIn);
+      h('button', { type: 'button', class: 'xl-acct', 'data-acct': '1', 'aria-haspopup': 'menu', title: 'Tài khoản', on: { click: (e) => acctMenu(e.currentTarget) } }, h('span', {}, (ME ? (ME.guest ? 'Dùng thử' : ME.name) : '') + ' ▾'), h('small', {}, ME && !ME.guest ? ME.email : '')), fileIn);
 
     // ----- hàng menu 2: định dạng ô -----
     let lastFill = '#ffff00', lastFont = '#ff0000';

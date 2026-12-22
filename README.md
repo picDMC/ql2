@@ -38,7 +38,7 @@ Trình duyệt đăng nhập trực tiếp với Supabase, rồi gọi API với
 ```
 app/        main.py · db.py (pool psycopg) · core/ (auth.py, config.py CORS+rate limit, security_headers.py) · routers/api.py · data/
 static/     index.html · css/app.css · data/ · js/ (auth.js đăng nhập, local.js chế độ dùng thử, app.js giao diện, render.js dựng biên bản) · config.template.js
-scripts/migrations/   001_init.sql (bảng + hồ sơ người dùng) · 002_migrate_from_node.sql (chỉ khi nâng cấp từ bản Node cũ)
+scripts/migrations/   001_init.sql (bảng + hồ sơ người dùng) · 003_devices.sql (các thiết bị của tôi, máy chủ cũng tự tạo) · 002_migrate_from_node.sql (chỉ khi nâng cấp từ bản Node cũ)
 tests/      pytest (cần PostgreSQL: TEST_DATABASE_URL)
 render.yaml · Dockerfile · generate-config.sh · .github/workflows/ci.yml
 ```

@@ -52,6 +52,12 @@ def me(u=Depends(current_user)):
     return {'user': user_out(u)}
 
 
+@router.get('/my-devices')
+def my_devices(request: Request, u=Depends(current_user)):
+    from ..core import devices
+    return JSONResponse(devices.listing(u['id'], devices.device_id(request)), headers={'Cache-Control': 'no-store'})
+
+
 # ---------- Người dùng (quản trị) ----------
 @router.get('/users')
 def users_list(_a=Depends(admin_user)):

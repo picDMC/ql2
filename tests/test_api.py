@@ -59,4 +59,8 @@ def test_toan_bo_luong(client):
     assert c.get('/api/projects', headers=tc).status_code == 403
     admin_id = me['id']
     assert c.patch(f'/api/users/{admin_id}', headers=admin, json={'active': False}).status_code == 400   # không tự khóa mình
+    dv = c.get('/api/my-devices', headers={**gs, 'X-Device-Id': 'abcdef123456', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537'})
+    assert dv.status_code == 200
+    again = c.get('/api/my-devices', headers={**gs, 'X-Device-Id': 'abcdef123456'}).json()['devices']
+    assert len(again) == 1 and again[0]['current'] and again[0]['label'].startswith('Chrome')   # thiết bị được ghi nhận
     assert c.get('/api/health').json()['ok'] is True

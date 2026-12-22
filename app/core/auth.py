@@ -124,6 +124,8 @@ def current_user(request: Request):
     p = ensure_profile(uid, email, name)
     if not p['active']:
         raise HTTPException(403, 'Tài khoản đã bị khóa.')
+    from . import devices
+    devices.touch(p['id'], request)
     return p
 
 
