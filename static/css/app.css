@@ -201,3 +201,13 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 .acct-menu button.promo{color:#4da3ff;border-top:1px solid #33404c}
 .dev{padding:6px 8px;margin:6px 0;border:1px solid var(--line);border-radius:8px}
 .okc{color:var(--stamp);font-weight:600}
+
+/* Khuyến mãi / nâng cấp Pro */
+.pay{margin:0 0 10px;padding:10px 12px;background:#fff7e6;border:1px solid #f5a524;border-radius:4px;max-width:520px}
+.pay-plans{width:100%;margin:8px 0;border-collapse:collapse}
+.pay-plans td{padding:4px 6px;border-bottom:1px solid #f1d9a8}
+.pay-plans s{color:#777;font-weight:700}
+.pay-off{color:#d33}
+.pay-qr{display:flex;gap:12px;align-items:center;margin:8px 0}
+.pay-qr img{width:180px;height:auto;flex:none;background:#fff;border:1px solid #d5dce3;border-radius:4px}
+@media(max-width:420px){.pay-qr{flex-direction:column;text-align:center}}

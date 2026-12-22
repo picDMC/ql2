@@ -88,6 +88,10 @@
   const blankProject = () => ({ du_an: '', dia_diem: '', goi_thau: '', hang_muc: '', tinh_thanh: '', chu_dau_tu: '', tvqlda: '', tvgs: '', tvtk: '', nttc: '', nttc_lien_danh: '',
     hop_dong_so: '', hop_dong_ngay: '', don_vi_thi_nghiem: '', coc_tong_so: '', coc_duong_kinh: '', coc_chieu_dai: '', coc_thi_nghiem: '', coc_dai_tra: '', nhan_su: [] });
 
+  // Tiêu đề tab trình duyệt: "Tên dự án - Hồ sơ chất lượng IO"
+  const APP_TITLE = 'Hồ sơ chất lượng IO';
+  const setTitle = (name) => { document.title = name ? `${name} - ${APP_TITLE}` : APP_TITLE; };
+
   // ---------- khung trang ----------
   function shell(content, active) {
     const guest = !!ME.guest;
@@ -131,13 +135,23 @@
         : h('span', { class: 'muted' }, 'Chưa có thiết bị nào được ghi nhận.'));
     } catch (e) { box.replaceChildren(h('span', { class: 'err' }, 'Không tải được danh sách thiết bị: ' + e.message)); }
   }
+  // Thông tin gói Pro (giống web dự toán)
+  const PAY_HTML = `<div class="pay"><b>Nâng cấp Pro</b> — không giới hạn công tác · xuất file không giới hạn · lưu Cloud không giới hạn số file
+    <table class="pay-plans">
+      <tr><td>Free</td><td><b>0 VNĐ</b></td><td><span class="muted small">(Chỉ đăng nhập)</span></td></tr>
+      <tr><td>Pro 3 tháng</td><td><b>0 VNĐ</b></td><td><code>3T</code></td></tr>
+      <tr><td>Doanh nghiệp</td><td><s>3.980.000 VNĐ</s><br><b class="pay-off">(-50%)</b><br><b>1.990.000 VNĐ</b></td><td><code>DN</code></td></tr>
+    </table>
+    <div class="pay-qr"><img src="/qr-techcombank.png" alt="QR chuyển khoản Techcombank"><div>Quét mã QR bằng app ngân hàng,<br>hoặc chuyển khoản thủ công:<br><b>Techcombank</b><br>STK: <b>2786 2786 2786</b><br>HKD BỒI DƯỠNG NGHIỆP VỤ KỸ SƯ XÂY DỰNG ĐÀ NẴNG</div></div>
+    Tin nhắn thanh toán như sau: <b>Email + mã gói</b> ➜ (Ví dụ: <b>QLCLIO@gmail.com 3T</b>)<br>
+    <span class="muted small">Liên hệ Zalo <a href="https://zalo.me/1683540312005804068" target="_blank" rel="noopener noreferrer"><b>TT bồi dưỡng nghiệp vụ KSXD ĐN</b></a> để được dùng bản PRO</span></div>`;
   async function promoModal() {
-    const box = h('div', {}, h('span', { class: 'muted' }, 'Đang tải…'));
-    modal('Thông tin khuyến mãi', box);
+    const box = h('div');
+    modal('Thông tin khuyến mãi', h('div', { html: PAY_HTML }), box);
     let j = {};
     try { const r = await fetch('/data/khuyen-mai.json', { cache: 'no-store' }); if (r.ok) j = await r.json(); } catch (e) { /* dùng mặc định */ }
     const items = Array.isArray(j.items) ? j.items.map(String).filter(Boolean) : [];
-    box.replaceChildren(items.length ? h('ul', {}, items.map((t) => h('li', {}, t))) : h('span', { class: 'muted' }, 'Hiện chưa có chương trình khuyến mãi nào. Thông tin mới sẽ được cập nhật tại đây.'));
+    if (items.length) box.replaceChildren(h('ul', {}, items.map((t) => h('li', {}, t))));
   }
   function acctMenu(anchor) {
     if (document.querySelector('.acct-menu')) return closeAcct();
@@ -265,6 +279,7 @@
     // Gọi song song thông tin dự án và dữ liệu của tab để giảm thời gian chờ
     const extra = tab === 'members' ? api('GET', `/projects/${id}/members`) : !['sheet', 'print', 'settings', 'comments'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
     const [proj, data] = await Promise.all([api('GET', '/projects/' + id), extra]);
+    setTitle(proj.name);
     if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, canWrite: canWrite() }, proj); return; }
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án'], ...(ME.guest ? [] : [['comments', 'Bình luận']])];
     const body = h('div');
@@ -374,7 +389,7 @@
       h('div', { class: 'card' }, h('h3', {}, 'Nhân sự ký biên bản'), h('p', { class: 'muted small' }, 'Biên bản mới tự điền sẵn người của từng bên.'), ns,
         owner ? h('button', { class: 'btn alt sm', on: { click: () => { d.nhan_su.push({ party: 'tvgs', ho_ten: '', chuc_vu: '' }); drawNS(); } } }, 'Thêm người') : null),
       owner ? h('div', { class: 'bar' },
-        h('button', { class: 'btn', on: { click: async () => { try { await api('PUT', `/projects/${proj.id}`, { name: name.value, data: d }); toast('Đã lưu thông tin dự án.'); } catch (e) { fail(e); } } } }, 'Lưu thông tin dự án'),
+        h('button', { class: 'btn', on: { click: async () => { try { await api('PUT', `/projects/${proj.id}`, { name: name.value, data: d }); setTitle(name.value.trim()); toast('Đã lưu thông tin dự án.'); } catch (e) { fail(e); } } } }, 'Lưu thông tin dự án'),
         h('button', { class: 'btn alt', on: { click: () => download(`/projects/${proj.id}/export`, 'sao-luu.json').catch(fail) } }, 'Tải bản sao lưu (JSON)'),
         h('button', { class: 'btn bad', on: { click: async () => { if (!confirm('Xóa dự án này? Biên bản bên trong không còn truy cập được.')) return; try { await api('DELETE', '/projects/' + proj.id); location.hash = '#/projects'; } catch (e) { fail(e); } } } }, 'Xóa dự án'))
         : h('button', { class: 'btn alt', on: { click: () => download(`/projects/${proj.id}/export`, 'sao-luu.json').catch(fail) } }, 'Tải bản sao lưu (JSON)'));
@@ -408,6 +423,7 @@
     let doc = await api('GET', '/documents/' + id);
     const proj = await api('GET', '/projects/' + doc.project_id);
     const tpl = tplByCode(doc.template_code);
+    setTitle(proj.name);
     const key = 'draft:' + id;
     const base = R.defaultData(tpl, proj);
     doc.data = { ...base, ...doc.data, f: { ...base.f, ...(doc.data.f || {}) }, t: { ...base.t, ...(doc.data.t || {}) }, parties: { ...base.parties, ...(doc.data.parties || {}) } };
@@ -594,6 +610,7 @@
     closeAcct();
     if (cleanup) { const done = cleanup; cleanup = null; await done(); }
     printRoot.innerHTML = '';
+    setTitle();
     const parts = (location.hash || '#/projects').slice(2).split('/');
     try {
       await Auth.ready;
