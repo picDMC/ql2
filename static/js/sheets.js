@@ -582,7 +582,7 @@
       sep(), undoBtn, redoBtn, sep(),
       btn(IC.info, 'Nhập thông tin dự án (sheet Thông tin)', () => { current = 'thongtin'; draw(); }, 'Thông tin'),
       importBtn, wordBtn, h('label', { class: 'xl-prov' }, provSel),
-      h('b', { class: 'xl-name', title: proj.name }, proj.name),
+      h('span', { class: 'xl-grow' }),
       h('nav', { class: 'xl-links' }, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}` }, l))),
       ME && !ME.guest ? h('a', { class: 'xl-btn lbl', href: `#/p/${proj.id}/comments`, title: 'Bình luận' }, h('span', {}, 'Bình luận')) : null,
       fsBtn, h('div', { class: 'hd-tools xl-tools' }, ctx.themeBtn(), badge, ctx.userBox()), fileIn);

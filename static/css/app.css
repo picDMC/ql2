@@ -139,7 +139,7 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 /* Hàng menu 1 (nền tối) + hàng menu 2 (định dạng ô) */
 .xl-top{flex:none;position:relative;z-index:6}
 .xl-row1{display:flex;align-items:center;gap:6px;padding:6px 10px;background:#17324d;color:#fff;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-height:55px}
-.xl-row1>*{flex-shrink:0}.xl-row1>.xl-name{flex-shrink:1}
+.xl-row1>*{flex-shrink:0}
 .xl-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;min-width:38px;height:38px;padding:0;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#eaf1f8;border-radius:9px;cursor:pointer;text-decoration:none;flex:none}
 .xl-btn.lbl{padding:0 12px 0 10px;font:600 13px/1 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 .xl-btn:hover:not(:disabled){background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.3)}
@@ -151,7 +151,7 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 .xl-prov select{height:38px;max-width:170px;padding:0 10px;border:1px solid rgba(255,255,255,.16);border-radius:9px;background:rgba(255,255,255,.08);color:#fff;font:600 13px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;cursor:pointer}
 .xl-prov select:disabled{opacity:.7;cursor:default}
 .xl-prov select option{background:#fff;color:#111}
-.xl-name{flex:1 1 120px;min-width:0;margin:0 8px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.xl-grow{flex:1 1 0}
 .xl-links{display:flex;gap:12px;font-size:12.5px;flex-wrap:wrap}
 .xl-links a,.xl-acct{color:#b8d4ee;text-decoration:none}
 .xl-links a:hover{color:#fff;text-decoration:underline}
@@ -265,3 +265,21 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 .xl-row1>.xl-links{flex-shrink:1;min-width:170px;justify-content:center;row-gap:2px;column-gap:10px}
 .hd-user{background:none;border:0;padding:0;cursor:pointer}
 .top .hd-tools{margin-left:auto}
+
+/* Hộp thoại tài khoản */
+.acct-dlg{width:min(420px,94vw);padding:0;border-radius:14px;background:var(--paper);color:var(--ink);box-shadow:0 18px 50px #0006;overflow:auto}
+.acct-dlg>h3{margin:0;padding:14px 20px;font-size:16px;border-bottom:1px solid var(--line)}
+.acct-dlg>.bar{margin:0;padding:12px 20px;border-top:1px solid var(--line)}
+.acct-body{padding:20px;display:flex;flex-direction:column;gap:16px}
+.acct-user{display:flex;align-items:center;gap:14px}
+.acct-ava{flex:none;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#17324d,#2b5c8a);color:#fff;font-weight:700;font-size:19px}
+.acct-info{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;overflow-wrap:anywhere}
+.acct-info b{font-size:17px}
+.acct-plan{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.acct-plan.pro{border-color:#e59a22}
+.acct-row{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-size:13px}
+.acct-row span{color:var(--muted)}
+.acct-plan .btn{width:100%;margin-top:10px}
+.acct-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acct-actions .btn{text-align:center;text-decoration:none}
+

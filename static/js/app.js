@@ -159,10 +159,21 @@
   }
   async function signOutNow() { await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
   function accountModal() {
-    const d = modal('Tài khoản', h('p', {}, h('b', {}, ME.name), h('br'), ME.email), h('p', { class: 'muted small' }, ME.role === 'admin' ? 'Quản trị hệ thống' : 'Người dùng'),
-      h('p', { class: 'small' }, ME.role === 'admin' ? 'Quản trị: không giới hạn, không cần bản quyền' : ME.pro ? 'Bản quyền Pro' + (ME.pro_until ? ' đến ' + new Date(ME.pro_until).toLocaleDateString('vi-VN') : '') : 'Bản miễn phí'),
-      h('div', { class: 'bar' }, h('a', { class: 'btn alt', href: '#/account', on: { click: () => d.close() } }, 'Đổi mật khẩu'),
-        h('button', { type: 'button', class: 'btn alt', on: { click: () => { d.close(); signOutNow(); } } }, 'Đăng xuất')));
+    const admin = ME.role === 'admin', pro = admin || !!ME.pro;
+    const words = String(ME.name || ME.email || '?').trim().split(/\s+/);
+    const initials = (words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0].slice(0, 2)).toUpperCase();
+    const row = (k, v) => h('div', { class: 'acct-row' }, h('span', {}, k), h('b', {}, v));
+    const plan = admin ? [row('Gói', 'Quản trị'), row('Giới hạn', 'Không giới hạn')]
+      : pro ? [row('Gói', 'Bản quyền Pro'), row('Hiệu lực đến', ME.pro_until ? new Date(ME.pro_until).toLocaleDateString('vi-VN') : 'Không thời hạn'), row('Giới hạn', 'Không giới hạn')]
+        : [row('Gói', 'Miễn phí'), row('Dự án', 'Tối đa 2'), row('Xuất/in', '3 lần/ngày, 10 trang/lần')];
+    const d = modal('Tài khoản', h('div', { class: 'acct-body' },
+      h('div', { class: 'acct-user' }, h('span', { class: 'acct-ava', 'aria-hidden': 'true' }, initials),
+        h('div', { class: 'acct-info' }, h('b', {}, ME.name), h('span', { class: 'muted small' }, ME.email), h('span', { class: 'tag' }, admin ? 'Quản trị hệ thống' : 'Người dùng'))),
+      h('div', { class: 'acct-plan' + (pro ? ' pro' : '') }, plan,
+        pro ? null : h('button', { type: 'button', class: 'btn', on: { click: () => { d.close(); promoModal(); } } }, 'Nâng cấp Pro')),
+      h('div', { class: 'acct-actions' }, h('a', { class: 'btn alt', href: '#/account', on: { click: () => d.close() } }, 'Đổi mật khẩu'),
+        h('button', { type: 'button', class: 'btn alt', on: { click: () => { d.close(); signOutNow(); } } }, 'Đăng xuất'))));
+    d.classList.add('acct-dlg');
   }
   const ago = (s) => (s < 90 ? 'vừa xong' : s < 3600 ? Math.round(s / 60) + ' phút trước' : s < 86400 ? Math.round(s / 3600) + ' giờ trước' : Math.round(s / 86400) + ' ngày trước');
   async function devicesModal() {

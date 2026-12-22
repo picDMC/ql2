@@ -24,3 +24,9 @@ def test_ban_quyen(client):
     assert c.get('/api/projects', headers=dev[2]).status_code == 403
     rows = c.get('/api/projects', headers=dev[0]).json()
     assert rows and all(r['can_edit'] for r in rows)
+
+
+def test_xuat_khi_thieu_cot_dem(client):
+    _, u = make_user('thieucot@test.vn')
+    db.run('alter table public.profiles drop column export_on, drop column export_count')
+    assert client.post('/api/export-slot', headers=u).json() == {'max_pages': 10, 'left': 2}

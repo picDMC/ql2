@@ -40,8 +40,16 @@ def export_slot(user):
     """Giữ 1 lượt xuất/in trong ngày (nguyên tử). max_pages = None là không giới hạn."""
     if is_pro(user):
         return {'max_pages': None, 'left': None}
-    row = db.one(f'UPDATE public.profiles SET export_count = CASE WHEN export_on = {_TODAY} THEN export_count + 1 ELSE 1 END, export_on = {_TODAY} '
-                 f'WHERE id=%s AND (export_on IS DISTINCT FROM {_TODAY} OR export_count < %s) RETURNING export_count', (user['id'], FREE_EXPORTS))
+    try:
+        row = _count_export(user['id'])
+    except UndefinedColumn:   # thiếu cột đếm lượt (chưa chạy migration 005): tự thêm rồi đếm lại
+        db.run('ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS export_on date, ADD COLUMN IF NOT EXISTS export_count integer NOT NULL DEFAULT 0')
+        row = _count_export(user['id'])
     if not row:
         raise HTTPException(402, f'Bản miễn phí chỉ được xuất/in {FREE_EXPORTS} lần mỗi ngày (đã hết lượt hôm nay).')
     return {'max_pages': FREE_PAGES, 'left': FREE_EXPORTS - row['export_count']}
+
+
+def _count_export(uid):
+    return db.one(f'UPDATE public.profiles SET export_count = CASE WHEN export_on = {_TODAY} THEN export_count + 1 ELSE 1 END, export_on = {_TODAY} '
+                 f'WHERE id=%s AND (export_on IS DISTINCT FROM {_TODAY} OR export_count < %s) RETURNING export_count', (uid, FREE_EXPORTS))
