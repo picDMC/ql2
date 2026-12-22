@@ -21,6 +21,72 @@
     ['hop_dong_so', 'Số hợp đồng thi công'], ['hop_dong_ngay', 'Ngày ký hợp đồng', 'd'], ['don_vi_thi_nghiem', 'Đơn vị thí nghiệm']];
   const DEFAULT_LINKS = { PYC: { td: 'ngay_phieu' }, 'BBNT-CV': { td: 'ngay_nt' }, 'BBNT-VL-A': { vl: 'ngay_nt' }, 'BBLM-VL': { vl: 'ngay_lm' } };
 
+  const PROVINCES = ['An Giang', 'Bắc Ninh', 'Cà Mau', 'Cần Thơ', 'Cao Bằng', 'Đà Nẵng', 'Đắk Lắk', 'Điện Biên', 'Đồng Nai', 'Đồng Tháp', 'Gia Lai', 'Hà Nội', 'Hà Tĩnh', 'Hải Phòng', 'TP. Hồ Chí Minh', 'Huế', 'Hưng Yên',
+    'Khánh Hòa', 'Lai Châu', 'Lâm Đồng', 'Lạng Sơn', 'Lào Cai', 'Nghệ An', 'Ninh Bình', 'Phú Thọ', 'Quảng Ngãi', 'Quảng Ninh', 'Quảng Trị', 'Sơn La', 'Tây Ninh', 'Thái Nguyên', 'Thanh Hóa', 'Tuyên Quang', 'Vĩnh Long'];
+  const FONTS = ['Times New Roman', 'Arial', 'Calibri', 'Tahoma', 'Verdana', 'Cambria', 'Courier New', 'Segoe UI', 'Be Vietnam Pro'];
+  const SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28];
+  const PALETTE = ['#000000', '#7f7f7f', '#c00000', '#ff0000', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0', '#ffffff', '#d9d9d9', '#fce4d6', '#fff2cc', '#e2efda', '#ddebf7', '#d9e1f2', '#ededed', '#f8cbad', '#ffe699', '#c6e0b4', '#bdd7ee'];
+  const SVG = (body, w = 20) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+  const IC = {
+    logo: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="40 40 432 432" aria-hidden="true"><rect x="73" y="132" width="52" height="248" rx="26" fill="currentColor"/><g stroke="#F5A524" stroke-width="10" stroke-linecap="round"><line x1="139" y1="168" x2="169" y2="168"/><line x1="139" y1="212" x2="157" y2="212"/><line x1="139" y1="256" x2="169" y2="256"/><line x1="139" y1="300" x2="157" y2="300"/><line x1="139" y1="344" x2="169" y2="344"/></g><circle cx="317" cy="256" r="98" fill="none" stroke="currentColor" stroke-width="48"/><rect x="292" y="231" width="50" height="50" rx="13" fill="#F5A524"/></svg>',
+    open: SVG('<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>'),
+    add: SVG('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>'),
+    save: SVG('<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>'),
+    undo: SVG('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>'),
+    redo: SVG('<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/>'),
+    info: SVG('<path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M14 6a6 6 0 0 1 6 6v3"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><rect x="2" y="15" width="20" height="4" rx="1"/>', 24),
+    xls: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2.5" width="14.5" height="19" rx="2.2" fill="#fff"/><g stroke="#21a366" stroke-width="1.5"><path d="M12.5 8.2H22.5M12.5 12H22.5M12.5 15.8H22.5M17.4 2.5V21.5"/></g><rect x="1.5" y="6" width="12" height="12" rx="2.2" fill="#0b5a30"/><path d="M4.6 9.4 10.4 14.6M10.4 9.4 4.6 14.6" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/></svg>',
+    doc: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2.5" width="14.5" height="19" rx="2.2" fill="#fff"/><g stroke="#2b579a" stroke-width="1.5"><path d="M12.5 8.2H22.5M12.5 12H22.5M12.5 15.8H22.5"/></g><rect x="1.5" y="6" width="12" height="12" rx="2.2" fill="#2b579a"/><path d="M3.9 9.6 5.6 14.4 7.5 10.8 9.4 14.4 11.1 9.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
+    full: SVG('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'),
+    cloud: SVG('<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>', 24),
+    al: SVG('<path d="M3 5h18M3 10h12M3 15h18M3 20h14"/>', 18), ac: SVG('<path d="M3 5h18M6 10h12M3 15h18M5 20h14"/>', 18), ar: SVG('<path d="M3 5h18M9 10h12M3 15h18M7 20h14"/>', 18),
+    vt: SVG('<rect x="3" y="3" width="18" height="18" stroke-width="1"/><path d="M6.5 6.5h11M8.5 9.5h7M6.5 12.5h11"/>', 18), vm: SVG('<rect x="3" y="3" width="18" height="18" stroke-width="1"/><path d="M6.5 9h11M8.5 12h7M6.5 15h11"/>', 18), vb: SVG('<rect x="3" y="3" width="18" height="18" stroke-width="1"/><path d="M6.5 11.5h11M8.5 14.5h7M6.5 17.5h11"/>', 18),
+    fill: SVG('<path d="m5 11 6-6 7 7-6 6z"/><path d="M19 15c1.2 1.6 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .8-2 2-3.6Z"/>', 18),
+    border: SVG('<rect x="4" y="4" width="16" height="16"/><path d="M12 4v16M4 12h16" stroke-dasharray="2 2"/>', 18),
+    arrow: SVG('<path d="m6 9 6 6 6-6"/>', 10),
+  };
+  const ico = (svg) => { const t = document.createElement('template'); t.innerHTML = svg; return t.content.firstChild; };
+
+  let H = null, menuEl = null;   // H: hàm dựng phần tử của app.js
+  const closeMenu = () => { if (menuEl) menuEl.remove(); menuEl = null; };
+  function popup(x, y, ...kids) {
+    closeMenu();
+    menuEl = H('div', { class: 'xl-menu', on: { mousedown: (e) => e.stopPropagation() } }, kids);
+    document.body.append(menuEl);
+    menuEl.style.left = Math.max(4, Math.min(x, innerWidth - menuEl.offsetWidth - 4)) + 'px';
+    menuEl.style.top = Math.max(4, Math.min(y, innerHeight - menuEl.offsetHeight - 4)) + 'px';
+    return menuEl;
+  }
+
+  // ---------- định dạng ô (lưu ở row._f[cột]) ----------
+  const HEX = /^#[0-9a-f]{6}$/i;
+  function cellStyle(f) {
+    if (!f) return '';
+    let s = '';
+    if (FONTS.includes(f.ff)) s += `font-family:"${f.ff}",serif;`;
+    if (SIZES.includes(f.fs)) s += `font-size:${f.fs}pt;`;
+    if (f.b) s += 'font-weight:700;';
+    if (f.i) s += 'font-style:italic;';
+    if (f.u) s += 'text-decoration:underline;';
+    if (['left', 'center', 'right'].includes(f.al)) s += `text-align:${f.al};`;
+    if (['top', 'middle', 'bottom'].includes(f.va)) s += `vertical-align:${f.va};`;
+    if (HEX.test(f.bg || '')) s += `background-color:${f.bg};`;
+    if (HEX.test(f.fg || '')) s += `color:${f.fg};`;
+    for (const [k, side] of [['t', 'top'], ['r', 'right'], ['b', 'bottom'], ['l', 'left']]) if (f.bd && f.bd[k]) s += `border-${side}:1px solid ${f.bd[k] === 's' ? '#000' : 'transparent'};`;
+    return s;
+  }
+  function toNum(s) {
+    const t = String(s).trim().replace(/\s/g, '');
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) return parseFloat(t.replace(/\./g, '').replace(',', '.'));
+    return /^-?\d+([.,]\d+)?$/.test(t) ? Number(t.replace(',', '.')) : null;
+  }
+  const decimalsOf = (v) => { const m = /[.,](\d+)$/.exec(String(v == null ? '' : v).trim()); return m && toNum(v) != null && !/^-?\d{1,3}(\.\d{3})+$/.test(String(v).trim()) ? m[1].length : 0; };
+  function display(type, v, f) {
+    const t = show(type, v);
+    if (f && f.dec != null && type !== 'd' && type !== 't') { const n = toNum(t); if (n != null) return n.toLocaleString('vi-VN', { minimumFractionDigits: f.dec, maximumFractionDigits: f.dec }); }
+    return t;
+  }
+
   // ---------- định dạng giá trị ----------
   const p2 = (n) => String(n).padStart(2, '0');
   const isoOf = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? `${y}-${p2(m)}-${p2(d)}` : ''; };
@@ -73,7 +139,8 @@
 
   // ---------- trang bảng tính ----------
   async function page(ctx, proj) {
-    const { h, api, toast, fail, CAT, root, slug } = ctx;
+    const { h, api, toast, fail, CAT, root, slug, ME, blankProject } = ctx;
+    H = h;
     const canEdit = proj.party !== 'xem', owner = proj.party === 'quan_tri';
     const templates = CAT.templates.filter((t) => t.kind !== 'chi_muc_danh_muc');
     const saved = proj.data.bang || {};
@@ -81,8 +148,9 @@
     let current = sessionStorage.getItem('sheet:' + proj.id) || 'td';
     let dirty = false, timer = null, chain = Promise.resolve(), blocked = false, infoDirty = false;
 
-    const badge = h('span', { class: 'save saved', role: 'status' }, canEdit ? 'Đã lưu' : 'Chỉ đọc');
-    const setBadge = (cls, txt) => { badge.className = 'save ' + cls; badge.textContent = txt; };
+    const badgeTxt = h('small', {}, canEdit ? 'Đã lưu' : 'Chỉ đọc');
+    const badge = h('span', { class: 'xl-cloud saved', role: 'status', title: canEdit ? 'Đã lưu' : 'Chỉ đọc' }, ico(IC.cloud), badgeTxt);
+    const setBadge = (cls, txt) => { badge.className = 'xl-cloud ' + cls; badgeTxt.textContent = txt; badge.title = txt; };
     function changed(info) {
       if (info) infoDirty = true; else dirty = true;
       setBadge('saving', 'Chờ lưu…'); clearTimeout(timer); timer = setTimeout(save, 1200);
@@ -119,6 +187,7 @@
       tabs.replaceChildren(SHEETS.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current), class: k === current ? 'on' : '', on: { click: () => { current = k; try { sessionStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
       if (COLS[current]) { grid = makeGrid(current); stage.replaceChildren(grid.el); }
       else stage.replaceChildren(current === 'thongtin' ? infoSheet() : linkSheet());
+      syncFmt();
     }
 
     // ----- Thông tin -----
@@ -153,16 +222,18 @@
     function makeGrid(sheet) {
       const cols = COLS[sheet], rows = bang[ROWKEY[sheet]];
       const MIN = 30, checked = new Set(), filters = {}, undo = [];
-      let anchor = { r: 0, c: 0 }, focus = { r: 0, c: 0 }, menu = null, dragging = false, view = [];
+      let anchor = { r: 0, c: 0 }, focus = { r: 0, c: 0 }, dragging = false, view = [];
       const blank = (row) => !row || !cols.some(([k]) => row[k]);
       const table = h('table', { class: 'xl', 'aria-label': 'Bảng dữ liệu' });
       const px = h('input', { type: 'text', class: 'xl-px', autocomplete: 'off', 'aria-label': 'Ô đang chọn' });
       const scroll = h('div', { class: 'xl-scroll rel' }, table, px);
       let editing = false;
-      const snapshot = () => { undo.push(JSON.stringify(rows)); if (undo.length > 50) undo.shift(); };
+      const redoSt = [];
+      const snapshot = () => { undo.push(JSON.stringify(rows)); redoSt.length = 0; if (undo.length > 50) undo.shift(); };
       const restore = (s) => { rows.splice(0, rows.length, ...JSON.parse(s)); };
+      const doUndo = () => { if (!canEdit || !undo.length) return; redoSt.push(JSON.stringify(rows)); restore(undo.pop()); checked.clear(); commit(); };
+      const doRedo = () => { if (!canEdit || !redoSt.length) return; undo.push(JSON.stringify(rows)); restore(redoSt.pop()); checked.clear(); commit(); };
       const td = (r, c) => table.querySelector(`td[data-r="${r}"][data-c="${c}"]`);
-      const closeMenu = () => { if (menu) menu.remove(); menu = null; };
       const passes = (row) => Object.entries(filters).every(([k, set]) => !set.has(show((cols.find((c) => c[0] === k) || [])[4], row && row[k])));
 
       function render() {
@@ -180,7 +251,7 @@
           const row = rows[i];
           return h('tr', { class: row && isHeading(row) ? 'hm' : '' },
             h('td', { class: 'sel' }, h('input', { type: 'checkbox', 'aria-label': 'Chọn dòng ' + (i + 1), checked: !!row && checked.has(row), disabled: blank(row), on: { change: (e) => (e.target.checked ? checked.add(row) : checked.delete(row)) } })),
-            cols.map((c, ci) => h('td', { 'data-r': i, 'data-c': ci, class: c[4] ? 'num' : '' }, row ? show(c[4], row[c[0]]) : '')));
+            cols.map((c, ci) => { const f = row && row._f && row._f[c[0]]; return h('td', { 'data-r': i, 'data-c': ci, class: c[4] ? 'num' : '', style: cellStyle(f) }, row ? display(c[4], row[c[0]], f) : ''); }));
         });
         table.style.width = width + 'px';
         table.replaceChildren(h('colgroup', {}, colEls), h('thead', {}, head, frow), h('tbody', {}, body));
@@ -205,6 +276,7 @@
         const b = box();
         b.rs.forEach((r) => { for (let c = b.c1; c <= b.c2; c++) { const x = td(r, c); if (x) x.classList.add('in'); } });
         const x = td(focus.r, focus.c); if (x) { x.classList.add('cur'); place(x); }
+        syncFmt();
       }
       function place(x) {
         px.style.left = x.offsetLeft + 'px'; px.style.top = x.offsetTop + 'px';
@@ -228,7 +300,7 @@
         derive(rows[r]);
       }
       function commit() { // gọi sau mỗi đợt sửa
-        while (rows.length && blank(rows[rows.length - 1])) rows.pop();
+        while (rows.length && blank(rows[rows.length - 1]) && !rows[rows.length - 1]._f) rows.pop();
         changed(); render();
       }
       function edit(initial) {
@@ -287,7 +359,8 @@
           return;
         }
         const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Enter: [1, 0], Tab: [0, e.shiftKey ? -1 : 1] }[e.key];
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (canEdit && undo.length) { restore(undo.pop()); checked.clear(); commit(); } }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); }
         else if (e.ctrlKey || e.metaKey) return;
         else if (move) { e.preventDefault(); step(move[0], move[1], e.shiftKey && e.key.startsWith('Arrow')); }
         else if (e.key === 'F2') { e.preventDefault(); edit(); }
@@ -310,13 +383,6 @@
       px.addEventListener('cut', (e) => { if (editing) return; e.preventDefault(); e.clipboardData.setData('text/plain', copyText()); clearSel(); });
       px.addEventListener('paste', (e) => { if (editing) return; e.preventDefault(); paste(e.clipboardData.getData('text/plain')); });
 
-      function popup(x, y, ...kids) {
-        closeMenu();
-        menu = h('div', { class: 'xl-menu', on: { mousedown: (e) => e.stopPropagation() } }, kids);
-        document.body.append(menu);
-        menu.style.left = Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 4)) + 'px';
-        menu.style.top = Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 4)) + 'px';
-      }
       table.addEventListener('contextmenu', (e) => {
         if (!canEdit || !e.target.closest('td[data-c]')) return;
         e.preventDefault();
@@ -339,10 +405,53 @@
           } } }, 'Lọc'), h('button', { type: 'button', class: 'btn alt sm', on: { click: () => { delete filters[k]; closeMenu(); render(); } } }, 'Bỏ lọc')));
       }
 
+      function applyFmt(fn) {
+        if (!canEdit) return;
+        const b = box(); snapshot();
+        b.rs.forEach((r) => {
+          while (rows.length <= r) rows.push({});
+          const row = rows[r], F = row._f || (row._f = {});
+          for (let c = b.c1; c <= b.c2; c++) { const k = cols[c][0], f = F[k] || {}; fn(f, row, k); if (Object.keys(f).length) F[k] = f; else delete F[k]; }
+          if (!Object.keys(F).length) delete row._f;
+        });
+        commit();
+      }
+      const fmtOf = () => { const r = rows[focus.r]; return (r && r._f && r._f[cols[focus.c][0]]) || {}; };
+      function border(mode) {
+        if (!canEdit) return;
+        const b = box(); snapshot();
+        const last = b.rs[b.rs.length - 1], first = b.rs[0];
+        const put = (r, c, side, v) => {
+          if (r < 0 || c < 0 || c >= cols.length) return;
+          while (rows.length <= r) rows.push({});
+          const row = rows[r], F = row._f || (row._f = {}), k = cols[c][0], f = F[k] || (F[k] = {}), bd = f.bd || (f.bd = {});
+          bd[side] = v;
+          if (!Object.keys(f).length) delete F[k]; if (!Object.keys(F).length) delete row._f;
+        };
+        const both = (r, c, side, v) => { put(r, c, side, v); const m = { t: [-1, 0, 'b'], b: [1, 0, 't'], l: [0, -1, 'r'], r: [0, 1, 'l'] }[side]; put(r + m[0], c + m[1], m[2], v); };
+        b.rs.forEach((r) => {
+          for (let c = b.c1; c <= b.c2; c++) {
+            const T = r === first, B = r === last, L = c === b.c1, Rt = c === b.c2;
+            if (mode === 'default') { const row = rows[r], F = row && row._f; if (F && F[cols[c][0]]) { delete F[cols[c][0]].bd; if (!Object.keys(F[cols[c][0]]).length) delete F[cols[c][0]]; if (!Object.keys(F).length) delete row._f; } continue; }
+            const v = mode === 'none' ? 'n' : 's', every = mode === 'all' || mode === 'none';
+            if (every || (['outer', 'top'].includes(mode) && T)) both(r, c, 't', v);
+            if (every || (['outer', 'bottom'].includes(mode) && B)) both(r, c, 'b', v);
+            if (every || (['outer', 'left'].includes(mode) && L)) both(r, c, 'l', v);
+            if (every || (['outer', 'right'].includes(mode) && Rt)) both(r, c, 'r', v);
+          }
+        });
+        commit();
+      }
+
       render(); setTimeout(() => px.focus({ preventScroll: true }));
       return {
         el: scroll,
         selected: () => rows.filter((r) => checked.has(r) && !isHeading(r)),
+        fmtOf, border, undo: doUndo, redo: doRedo, canUndo: () => canEdit && undo.length > 0, canRedo: () => canEdit && redoSt.length > 0,
+        focus: () => px.focus({ preventScroll: true }),
+        set: (patch) => applyFmt((f) => { for (const k in patch) { if (patch[k] == null || patch[k] === false) delete f[k]; else f[k] = patch[k]; } }),
+        toggle: (k) => { const on = !fmtOf()[k]; applyFmt((f) => { if (on) f[k] = true; else delete f[k]; }); },
+        decimals: (d) => applyFmt((f, row, k) => { if (d === null) delete f.dec; else f.dec = Math.max(0, Math.min(8, (f.dec != null ? f.dec : decimalsOf(row[k])) + d)); }),
         add(list, replace) {
           snapshot();
           if (replace) rows.splice(0, rows.length);
@@ -431,17 +540,100 @@
       toast(`Đã xuất ${list.length * linked.length} biên bản.`);
     }
 
-    const importBtn = h('button', { type: 'button', class: 'xl-cmd', on: { click: () => fileIn.click() } }, 'Nhập excel');
-    const wordBtn = h('button', { type: 'button', class: 'xl-cmd', on: { click: exportWord } }, 'Xuất Word');
-    const drawAll = () => { draw(); importBtn.hidden = !grid || !canEdit; wordBtn.hidden = !grid; };
-    tabs.addEventListener('click', () => { importBtn.hidden = !grid || !canEdit; wordBtn.hidden = !grid; });
-    root.replaceChildren(h('div', { class: 'xl-page' },
-      h('header', { class: 'xl-top' }, importBtn, wordBtn, fileIn, h('b', { class: 'name' }, proj.name), badge,
-        h('nav', {}, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}` }, l)), h('a', { href: '#/projects' }, 'Dự án'))),
-      stage, tabs));
+    // ----- hàng menu 1 -----
+    const tip = { mousedown: (e) => e.preventDefault() };   // bấm nút không làm mất ô đang chọn
+    const btn = (icon, label, fn, text, cls) => h('button', { type: 'button', class: 'xl-btn' + (text ? ' lbl' : '') + (cls ? ' ' + cls : ''), title: label, 'aria-label': label, on: { ...tip, click: fn } }, ico(icon), text ? h('span', {}, text) : null);
+    const sep = () => h('span', { class: 'xl-sep', 'aria-hidden': 'true' });
+    const refocus = () => { if (grid) grid.focus(); };
+    const openList = async (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      try {
+        const list = await api('GET', '/projects');
+        popup(r.left, r.bottom + 4, h('div', { class: 'vals' }, list.length ? list.map((p) => h('button', { type: 'button', class: p.id === proj.id ? 'cur' : '', on: { click: () => { closeMenu(); location.hash = `#/p/${p.id}/sheet`; } } }, p.name)) : h('span', { class: 'muted' }, 'Chưa có dự án.')),
+          h('button', { type: 'button', on: { click: () => { closeMenu(); location.hash = '#/projects'; } } }, 'Danh sách dự án…'));
+      } catch (x) { fail(x); }
+    };
+    const newProject = async () => {
+      const name = (prompt('Tên dự án mới:') || '').trim(); if (!name) return;
+      try { const p = await api('POST', '/projects', { name, data: blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (x) { fail(x); }
+    };
+    const undoBtn = btn(IC.undo, 'Hoàn tác (Ctrl+Z)', () => { grid && grid.undo(); });
+    const redoBtn = btn(IC.redo, 'Làm lại (Ctrl+Y)', () => { grid && grid.redo(); });
+    const importBtn = btn(IC.xls, 'Nhập file Excel dự toán', () => fileIn.click(), 'Nhập');
+    const wordBtn = btn(IC.doc, 'Xuất file Word (các biểu mẫu đã link ở sheet Thiết lập, cho các dòng đã tick Chọn)', exportWord, 'Xuất');
+    const provSel = h('select', { 'aria-label': 'Tỉnh/thành phố', title: owner ? 'Tỉnh/thành (ghi ở nơi lập biên bản)' : 'Chỉ Quản trị dự án được đổi tỉnh/thành', disabled: !owner, on: { change: (e) => { proj.data.tinh_thanh = e.target.value; changed(true); if (current === 'thongtin') draw(); } } },
+      [h('option', { value: '' }, 'Tỉnh/thành'), ...[...new Set([...(proj.data.tinh_thanh ? [proj.data.tinh_thanh] : []), ...PROVINCES])].map((p) => h('option', { value: p, selected: p === proj.data.tinh_thanh }, p))]);
+    const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
+    const row1 = h('header', { class: 'xl-row1' },
+      h('a', { class: 'xl-btn logo', href: '#/projects', title: 'Danh sách dự án' }, ico(IC.logo)),
+      btn(IC.open, 'Mở dự án cũ', openList), btn(IC.add, 'Dự án mới', newProject),
+      btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', async () => { await save(); if (!blocked) toast('Đã lưu.'); refocus(); }),
+      sep(), undoBtn, redoBtn, sep(),
+      btn(IC.info, 'Nhập thông tin dự án (sheet Thông tin)', () => { current = 'thongtin'; draw(); }, 'Thông tin'),
+      importBtn, wordBtn, h('label', { class: 'xl-prov' }, provSel),
+      h('b', { class: 'xl-name', title: proj.name }, proj.name),
+      h('nav', { class: 'xl-links' }, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}` }, l))),
+      fsBtn, badge,
+      h('a', { class: 'xl-acct', href: '#/account' }, h('span', {}, ME ? (ME.guest ? 'Dùng thử' : ME.name) : ''), h('small', {}, ME && !ME.guest ? ME.email : '')), fileIn);
+
+    // ----- hàng menu 2: định dạng ô -----
+    let lastFill = '#ffff00', lastFont = '#ff0000';
+    const fb = (icon, label, fn, node) => h('button', { type: 'button', class: 'fmt-btn', title: label, 'aria-label': label, 'aria-pressed': 'false', on: { ...tip, click: fn } }, node || ico(icon));
+    const bar = (id, clr) => { const b = h('span', { class: 'fmt-bar' }); b.style.background = clr; return b; };
+    const fontSel = h('select', { class: 'fmt-sel fmt-font', 'aria-label': 'Phông chữ', title: 'Phông chữ', on: { change: (e) => { grid.set({ ff: e.target.value === 'Times New Roman' ? null : e.target.value }); refocus(); } } }, FONTS.map((x) => h('option', { value: x }, x)));
+    const sizeSel = h('select', { class: 'fmt-sel fmt-size', 'aria-label': 'Cỡ chữ', title: 'Cỡ chữ', on: { change: (e) => { grid.set({ fs: +e.target.value === 11 ? null : +e.target.value }); refocus(); } } }, SIZES.map((x) => h('option', { value: x }, x)));
+    const bB = fb(null, 'Đậm (Ctrl+B)', () => grid.toggle('b'), h('b', { class: 'fmt-tx' }, 'B'));
+    const bI = fb(null, 'Nghiêng', () => grid.toggle('i'), h('i', { class: 'fmt-tx' }, 'I'));
+    const bU = fb(null, 'Gạch chân', () => grid.toggle('u'), h('u', { class: 'fmt-tx' }, 'U'));
+    const alignBtn = (k, icon, label) => fb(icon, label, () => grid.set({ al: grid.fmtOf().al === k ? null : k }));
+    const vBtn = (k, icon, label) => fb(icon, label, () => grid.set({ va: grid.fmtOf().va === k ? null : k }));
+    const bAL = alignBtn('left', IC.al, 'Căn trái'), bAC = alignBtn('center', IC.ac, 'Căn giữa'), bAR = alignBtn('right', IC.ar, 'Căn phải');
+    const bVT = vBtn('top', IC.vt, 'Căn trên'), bVM = vBtn('middle', IC.vm, 'Căn giữa theo chiều dọc'), bVB = vBtn('bottom', IC.vb, 'Căn dưới');
+    const fillBar = bar('fill', lastFill), fontBar = bar('font', lastFont);
+    const palette = (key, label, onPick) => (e) => {
+      const r = e.currentTarget.parentNode.getBoundingClientRect(), cur = grid.fmtOf()[key];
+      popup(r.left, r.bottom + 2, h('div', { class: 'fmt-sw' }, PALETTE.map((c) => h('button', { type: 'button', class: 'fmt-swb' + (c === cur ? ' on' : ''), style: `background:${c}`, title: c, 'aria-label': c, on: { click: () => { closeMenu(); onPick(c); refocus(); } } }))),
+        h('button', { type: 'button', on: { click: () => { closeMenu(); grid.set({ [key]: null }); refocus(); } } }, label));
+    };
+    const pickFill = (c) => { lastFill = c; fillBar.style.background = c; grid.set({ bg: c }); };
+    const pickFont = (c) => { lastFont = c; fontBar.style.background = c; grid.set({ fg: c }); };
+    const split = (main, arrow) => h('span', { class: 'fmt-split' }, main, arrow);
+    const bFill = fb(null, 'Màu nền ô', () => pickFill(lastFill), h('span', { class: 'fmt-ic' }, ico(IC.fill), fillBar));
+    const bFillArr = fb(IC.arrow, 'Chọn màu nền', palette('bg', 'Không tô màu', pickFill));
+    const bFont = fb(null, 'Màu chữ', () => pickFont(lastFont), h('span', { class: 'fmt-ic' }, h('b', { class: 'fmt-tx fmt-a' }, 'A'), fontBar));
+    const bFontArr = fb(IC.arrow, 'Chọn màu chữ', palette('fg', 'Màu chữ mặc định', pickFont));
+    bFill.classList.add('fmt-main'); bFont.classList.add('fmt-main'); bFillArr.classList.add('fmt-arr'); bFontArr.classList.add('fmt-arr');
+    const bBd = fb(IC.border, 'Đường viền: tất cả', () => grid.border('all')); bBd.classList.add('fmt-main');
+    const bBdArr = fb(IC.arrow, 'Chọn kiểu viền', (e) => {
+      const r = e.currentTarget.parentNode.getBoundingClientRect();
+      popup(r.left, r.bottom + 2, [['all', 'Tất cả đường viền'], ['outer', 'Viền ngoài'], ['top', 'Viền trên'], ['bottom', 'Viền dưới'], ['left', 'Viền trái'], ['right', 'Viền phải'], ['none', 'Không viền'], ['default', 'Về viền mặc định']]
+        .map(([m, l]) => h('button', { type: 'button', on: { click: () => { closeMenu(); grid.border(m); refocus(); } } }, l)));
+    }); bBdArr.classList.add('fmt-arr');
+    const dec = (top, bottom) => h('span', { class: 'fmt-dec' }, h('span', {}, ...top), h('span', {}, ...bottom));
+    const bDU = fb(null, 'Tăng số chữ số thập phân', () => grid.decimals(1), dec([h('i', {}, '←'), '.0'], ['.00']));
+    const bDD = fb(null, 'Giảm số chữ số thập phân', () => grid.decimals(-1), dec(['.00'], [h('i', {}, '→'), '.0']));
+    const bDX = fb(null, 'Bỏ định dạng thập phân (về mặc định)', () => grid.decimals(null), dec(['.00'], [h('i', { class: 'x' }, '✕')]));
+    const fmtSep = () => h('span', { class: 'fmt-sep', 'aria-hidden': 'true' });
+    const fmtbar = h('div', { class: 'fmtbar', role: 'toolbar', 'aria-label': 'Định dạng ô' }, fontSel, sizeSel, fmtSep(), bB, bI, bU, fmtSep(), bAL, bAC, bAR, fmtSep(), bVT, bVM, bVB, fmtSep(),
+      split(bFill, bFillArr), split(bFont, bFontArr), split(bBd, bBdArr), fmtSep(), bDU, bDD, bDX);
+    function syncFmt() {
+      const on = !!grid, edit = on && canEdit;
+      fmtbar.classList.toggle('fmt-off', !edit);
+      fmtbar.querySelectorAll('button,select').forEach((x) => { x.disabled = !edit; });
+      undoBtn.disabled = !(on && grid.canUndo()); redoBtn.disabled = !(on && grid.canRedo());
+      importBtn.hidden = !edit; wordBtn.hidden = !on;
+      if (!on) return;
+      const f = grid.fmtOf();
+      fontSel.value = FONTS.includes(f.ff) ? f.ff : 'Times New Roman'; sizeSel.value = String(SIZES.includes(f.fs) ? f.fs : 11);
+      [[bB, f.b], [bI, f.i], [bU, f.u], [bAL, f.al === 'left'], [bAC, f.al === 'center'], [bAR, f.al === 'right'], [bVT, f.va === 'top'], [bVM, f.va === 'middle'], [bVB, f.va === 'bottom']]
+        .forEach(([b, v]) => b.setAttribute('aria-pressed', String(!!v)));
+    }
+    document.addEventListener('mousedown', closeMenu);
+    const drawAll = () => { draw(); syncFmt(); };
+    root.replaceChildren(h('div', { class: 'xl-page' }, h('div', { class: 'xl-top' }, row1, fmtbar), stage, tabs));
     drawAll();
 
-    return async () => { if (grid) grid.destroy(); window.removeEventListener('beforeunload', onUnload); await save(); };
+    return async () => { if (grid) grid.destroy(); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); await save(); };
   }
 
   window.QLSheets = { page, parseValue, docFromRow };

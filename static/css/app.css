@@ -96,10 +96,6 @@ table.list tr.row{cursor:pointer} table.list tr.row:hover{background:#f7fafc}
 
 /* Bảng tính kiểu Excel */
 .xl-page{display:flex;flex-direction:column;height:100vh;height:100dvh;background:#fff}
-.xl-top{display:flex;align-items:center;gap:12px;padding:8px 10px;flex-wrap:wrap;border-bottom:1px solid #b5c0cb}
-.xl-top nav{margin-left:auto;display:flex;gap:14px;flex-wrap:wrap;font-size:13px}
-.xl-cmd{background:#fff;color:#000;border:3px solid #000;font-weight:700;padding:4px 18px;cursor:pointer}
-.xl-cmd:hover{background:#eef2f6}
 .xl-stage{flex:1;min-height:0}
 .xl-scroll{height:100%;overflow:auto}
 table.xl{table-layout:fixed;border-collapse:separate;border-spacing:0;user-select:none;outline:0}
@@ -115,7 +111,6 @@ table.xl{table-layout:fixed;border-collapse:separate;border-spacing:0;user-selec
 .xl td.num,.xl td.sel{text-align:center}
 .xl td.sel input{vertical-align:middle;margin:0}
 .xl tr.hm td{font-weight:700}
-.xl td.in{background:#dbe8f8}
 .xl td.cur{background:#fff;box-shadow:inset 0 0 0 2px #217346}
 .xl-scroll.rel{position:relative}
 .xl-px{position:absolute;z-index:3;opacity:0;border:0;padding:0 3px;margin:0;outline:0;font:14px/18px "Times New Roman",serif;background:#fff;box-sizing:border-box;border-radius:0}
@@ -140,3 +135,57 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 .xl-dialog .gridedit{margin:8px 0 12px}
 .xl-dialog::backdrop{background:#0006}
 @media print{.xl-page{display:none}}
+
+/* Hàng menu 1 (nền tối) + hàng menu 2 (định dạng ô) */
+.xl-top{flex:none;position:relative;z-index:6}
+.xl-row1{display:flex;align-items:center;gap:6px;padding:6px 10px;background:#17324d;color:#fff;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-height:55px}
+.xl-row1>*{flex-shrink:0}.xl-row1>.xl-name{flex-shrink:1}
+.xl-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;min-width:38px;height:38px;padding:0;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#eaf1f8;border-radius:9px;cursor:pointer;text-decoration:none;flex:none}
+.xl-btn.lbl{padding:0 12px 0 10px;font:600 13px/1 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.xl-btn:hover:not(:disabled){background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.3)}
+.xl-btn:focus-visible{outline:2px solid #8cc8ff;outline-offset:2px}
+.xl-btn:disabled{opacity:.35;cursor:default}
+.xl-btn[hidden]{display:none}
+.xl-btn.logo{border-color:rgba(127,214,255,.35);background:rgba(127,214,255,.10);color:#7fd6ff}
+.xl-sep{width:1px;height:26px;background:rgba(255,255,255,.2);margin:0 2px;flex:none}
+.xl-prov select{height:38px;max-width:170px;padding:0 10px;border:1px solid rgba(255,255,255,.16);border-radius:9px;background:rgba(255,255,255,.08);color:#fff;font:600 13px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;cursor:pointer}
+.xl-prov select:disabled{opacity:.7;cursor:default}
+.xl-prov select option{background:#fff;color:#111}
+.xl-name{flex:1 1 120px;min-width:0;margin:0 8px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.xl-links{display:flex;gap:12px;font-size:12.5px;flex-wrap:wrap}
+.xl-links a,.xl-acct{color:#b8d4ee;text-decoration:none}
+.xl-links a:hover{color:#fff;text-decoration:underline}
+.xl-acct{display:flex;flex-direction:column;align-items:flex-end;font:600 12px/1.2 system-ui,Arial,sans-serif;max-width:200px}
+.xl-acct small{font:500 10px/1.2 system-ui,Arial,sans-serif;color:#b8c7d6;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.xl-cloud{display:inline-flex;align-items:center;gap:5px;color:#4cd08b}
+.xl-cloud small{font-size:11px;color:#c7d3de}
+.xl-cloud.saving{color:#ffc857}.xl-cloud.fail{color:#ff7b72}
+@media (max-width:900px){.xl-cloud small,.xl-links{display:none}}
+.fmtbar{display:flex;align-items:center;gap:3px;padding:4px 10px;background:#f3f6f9;border-bottom:1px solid #c5ced8;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+.fmtbar::-webkit-scrollbar{display:none}
+.fmtbar>*{flex:0 0 auto}
+.fmtbar.fmt-off{opacity:.45}
+.fmt-sel{height:28px;border:1px solid #b6c1cc;border-radius:3px;background:#fff;color:#111;font-size:12.5px;padding:0 4px;width:auto}
+.fmt-font{width:150px}.fmt-size{width:58px}
+.fmt-sep{width:1px;height:22px;background:#c5ced8;margin:0 5px}
+.fmt-btn{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:28px;padding:0 4px;border:1px solid transparent;border-radius:3px;background:transparent;color:#1d2b3a;cursor:pointer;position:relative}
+.fmt-btn:hover:not(:disabled){background:#dbe6f1;border-color:#b6c9dc}
+.fmt-btn[aria-pressed="true"]{background:#cfe0f3;border-color:#7ea6d0}
+.fmt-btn:disabled{cursor:default}
+.fmt-tx{font:700 15px "Times New Roman",serif}.fmt-tx.fmt-a{font-size:16px}
+.fmt-split{display:inline-flex}
+.fmt-split .fmt-main{border-top-right-radius:0;border-bottom-right-radius:0;min-width:32px}
+.fmt-split .fmt-arr{min-width:15px;width:15px;padding:0;border-top-left-radius:0;border-bottom-left-radius:0}
+.fmt-ic{position:relative;display:inline-flex;flex-direction:column;align-items:center;padding-bottom:4px}
+.fmt-bar{position:absolute;left:0;right:0;bottom:-1px;height:3px;border-radius:1px}
+.fmt-dec{display:inline-flex;flex-direction:column;align-items:flex-end;font:700 11px/10px "Times New Roman",serif;color:#413a6e}
+.fmt-dec>span{display:flex;align-items:center;white-space:nowrap}
+.fmt-dec i{font-style:normal;margin-right:1px}.fmt-dec i.x{color:#d32f2f;margin:0;font-size:12px}
+.fmt-sw{display:grid;grid-template-columns:repeat(8,20px);gap:3px;margin-bottom:6px}
+.fmt-swb{width:20px;height:20px;border:1px solid #9aa7b4;border-radius:2px;padding:0;cursor:pointer}
+.fmt-swb:hover,.fmt-swb.on{outline:2px solid #2f7cc4;outline-offset:1px}
+.xl-menu .vals button{border:0;background:none;text-align:left;padding:5px 8px;cursor:pointer}
+.xl-menu .vals button:hover{background:#e8eef5}.xl-menu .vals button.cur{font-weight:700}
+.xl td{font-size:11pt}
+.xl td.in{background-image:linear-gradient(#2b6fbf30,#2b6fbf30)}
+.xl td.cur{background-image:none}

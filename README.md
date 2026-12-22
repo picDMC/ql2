@@ -14,6 +14,8 @@ Mở dự án là vào bảng tính, sheet ở thanh dưới: **Thiết lập** 
 - **Nhập excel**: đọc file dự toán bất kỳ (.xlsx, .xls, .csv), tự đoán cột, cho chỉnh trước khi nhập (`static/js/excel-import.js`, chép từ Dự toán IO).
 - **Xuất Word**: mỗi dòng được tick "Chọn" xuất đủ các biểu mẫu đã link, gộp một file `.doc`.
 - Phím tắt: mũi tên, Enter, Tab, F2, Delete, Insert (chèn hàng), Ctrl+C/X/V (dán từ Excel được), Ctrl+Z; chuột phải để chèn/xóa hàng.
+- **Hàng menu 1**: mở dự án cũ, dự án mới, lưu, hoàn tác/làm lại, Thông tin, Nhập Excel, Xuất Word, chọn tỉnh/thành (ghi vào nơi lập biên bản; chỉ quản trị dự án đổi được).
+- **Hàng menu 2 (định dạng ô)**: phông, cỡ chữ, đậm/nghiêng/gạch chân, căn ngang/dọc, màu nền, màu chữ, đường viền, tăng/giảm/bỏ số thập phân. Áp dụng cho vùng đang chọn, lưu cùng dữ liệu (`_f` trong từng dòng).
 - Dữ liệu nằm trong `projects.data.bang` (không cần chạy thêm SQL), lưu qua `PUT /api/projects/{id}/sheets`.
 
 ## Dùng thử không cần đăng nhập
