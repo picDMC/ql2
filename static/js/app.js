@@ -138,9 +138,7 @@
   function shell(content, active) {
     const guest = !!ME.guest;
     const nav = h('nav', {},
-      h('a', { href: '#/projects', class: active === 'projects' ? 'on' : '' }, 'Dự án'),
-      !guest && ME.role === 'admin' ? h('a', { href: '#/users', class: active === 'users' ? 'on' : '' }, 'Người dùng') : null,
-      h('a', { href: '#/account', class: active === 'account' ? 'on' : '' }, 'Tài khoản'));
+      h('a', { href: '#/projects', class: active === 'projects' ? 'on' : '' }, 'Dự án'));
     root.replaceChildren(
       h('header', { class: 'top' }, h('a', { class: 'brand', href: '#/projects' }, 'Hồ sơ chất lượng công trình'), nav,
         h('div', { class: 'hd-tools' }, themeBtn(),
@@ -204,6 +202,7 @@
     const items = guest
       ? [['Tài khoản', go('#/account')], ['Dự án trên trình duyệt', go('#/projects')], ['Đăng nhập / đăng ký', go('#/login')], ['Thông tin khuyến mãi', promoModal, 'promo']]
       : [['Tài khoản', accountModal], ['Dự án trên Cloud', go('#/projects')], ['Các thiết bị của tôi', devicesModal], ['Thông tin khuyến mãi', promoModal, 'promo']];
+    if (!guest && ME.role === 'admin') items.splice(1, 0, ['Người dùng', go('#/users')]);
     const m = h('div', { class: 'acct-menu', role: 'menu' }, items.map(([t, fn, c]) => h('button', { type: 'button', role: 'menuitem', class: c || '', on: { click: (e) => { e.stopPropagation(); closeAcct(); fn(); } } }, t)));
     m.addEventListener('keydown', (e) => {
       const it = [...m.querySelectorAll('button')], i = it.indexOf(document.activeElement);
