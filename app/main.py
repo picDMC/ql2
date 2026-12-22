@@ -10,9 +10,9 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .core.auth import flush_audit
 from .core.config import ALLOWED_ORIGINS, limiter, rate_limit_handler
 from .core.security_headers import SecurityHeadersMiddleware
-from .core.auth import flush_audit
 from .db import close_pool, warm_pool
 from .routers import api as api_router
 
