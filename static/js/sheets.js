@@ -71,7 +71,8 @@
     if (['left', 'center', 'right'].includes(f.al)) s += `text-align:${f.al};`;
     if (['top', 'middle', 'bottom'].includes(f.va)) s += `vertical-align:${f.va};`;
     if (HEX.test(f.bg || '')) s += `background-color:${f.bg};`;
-    if (HEX.test(f.fg || '')) s += `color:${f.fg};`;
+    if (HEX.test(f.fg || '') && (f.bg || f.fg !== '#000000')) s += `color:${f.fg};`;
+    else if (HEX.test(f.bg || '')) s += 'color:#111;';
     for (const [k, side] of [['t', 'top'], ['r', 'right'], ['b', 'bottom'], ['l', 'left']]) if (f.bd && f.bd[k]) s += `border-${side}:1px solid ${f.bd[k] === 's' ? '#000' : 'transparent'};`;
     return s;
   }
@@ -633,7 +634,8 @@
       fmtbar.classList.toggle('fmt-off', !edit);
       fmtbar.querySelectorAll('button,select').forEach((x) => { x.disabled = !edit; });
       undoBtn.disabled = !(on && grid.canUndo()); redoBtn.disabled = !(on && grid.canRedo());
-      importBtn.hidden = !edit; wordBtn.hidden = !on;
+      const admin = ME.role === 'admin';   // Nhập Excel, Xuất Word: chỉ quản trị hệ thống
+      importBtn.hidden = !edit || !admin; wordBtn.hidden = !on || !admin;
       if (!on) return;
       const f = grid.fmtOf();
       fontSel.value = FONTS.includes(f.ff) ? f.ff : 'Times New Roman'; sizeSel.value = String(SIZES.includes(f.fs) ? f.fs : 11);

@@ -423,8 +423,8 @@
     body.append(h('div', { class: 'card' },
       h('div', { class: 'grid2' }, h('div', { class: 'fld' }, h('label', {}, 'Cập nhật từ ngày'), from), h('div', { class: 'fld' }, h('label', {}, 'Đến ngày'), to))),
       h('h3', {}, 'Biểu mẫu cần in'), tplBox,
-      h('div', { class: 'bar' }, h('button', { class: 'btn', on: { click: run } }, 'Gom biên bản'), wordBtn, printBtn,
-        h('span', { class: 'muted small' }, 'File Word gồm mọi biên bản đã gom, mỗi biên bản một trang; mở bằng Word để chỉnh sửa rồi in.')),
+      h('div', { class: 'bar' }, h('button', { class: 'btn', on: { click: run } }, 'Gom biên bản'), ME.role === 'admin' ? wordBtn : null, printBtn,
+        ME.role !== 'admin' ? null : h('span', { class: 'muted small' }, 'File Word gồm mọi biên bản đã gom, mỗi biên bản một trang; mở bằng Word để chỉnh sửa rồi in.')),
       info, prev);
   }
 
@@ -646,8 +646,9 @@
     let showPrev = false;
     const togglePrev = () => { showPrev = !showPrev; if (showPrev) preview.innerHTML = R.renderDoc(tpl, doc, proj, CAT); form.hidden = showPrev; preview.hidden = !showPrev; pvBtn.textContent = showPrev ? 'Quay lại nhập liệu' : 'Xem trước'; };
     const pvBtn = h('button', { class: 'btn alt', on: { click: togglePrev } }, 'Xem trước');
-    const acts = [pvBtn, h('button', { class: 'btn', on: { click: () => wordLimited(R.renderDoc(tpl, doc, proj, CAT), `${slug(tpl.code + '-' + (doc.number || ''))}.doc`) } }, 'Tải file Word'),
+    const acts = [pvBtn,
       h('button', { class: 'btn alt', on: { click: () => printLimited(R.renderDoc(tpl, doc, proj, CAT)) } }, 'In / Lưu PDF')];
+    if (ME.role === 'admin') acts.splice(1, 0, h('button', { class: 'btn', on: { click: () => wordLimited(R.renderDoc(tpl, doc, proj, CAT), `${slug(tpl.code + '-' + (doc.number || ''))}.doc`) } }, 'Tải file Word'));
     if (editable) acts.push(h('button', { class: 'btn alt', on: { click: async () => { if (!confirm('Xóa biên bản này?')) return; try { dirty = false; await api('DELETE', '/documents/' + id); location.hash = `#/p/${proj.id}/docs`; } catch (e) { fail(e); } } } }, 'Xóa'));
 
     shell(h('div', {},

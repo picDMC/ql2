@@ -256,9 +256,19 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 [data-theme="dark"] .pay-hot .pay-price b{color:#ff8a80}
 [data-theme="dark"] .trial a{color:#ffd166}
 [data-theme="dark"] .xl-page{background:#0f141a}
-[data-theme="dark"] :is(table.xl,table.xl-form){background:#fff;color:#111;color-scheme:light}
-[data-theme="dark"] table.xl-form :is(input,select){background:#fff;color:#111}
-[data-theme="dark"] .xl-px{background:#fff;color:#111}
+[data-theme="dark"] :is(table.xl,table.xl-form){background:#171d25;color:var(--ink)}
+[data-theme="dark"] :is(.xl th,.xl td,.xl-form th,.xl-form td){border-color:#3a4756}
+[data-theme="dark"] :is(.xl thead th,.xl-form th){background:#222b36}
+[data-theme="dark"] .xl th.r{color:#ff8a80}
+[data-theme="dark"] .xl th.b{color:#5cc8f5}
+[data-theme="dark"] .xl th.p{color:#c9a0f5}
+[data-theme="dark"] .xl tr.filt th{background:#1d252f}
+[data-theme="dark"] .xl tr.filt button{background:#2a3644;border-color:#4a5a6c;color:var(--ink)}
+[data-theme="dark"] .xl tr.filt button.on{background:#8a6d1d}
+[data-theme="dark"] .xl td.cur{background-color:#1d2733}
+[data-theme="dark"] .xl-px{background:#1d2733;color:var(--ink)}
+[data-theme="dark"] .xl-menu{background:#1c2530;border-color:#33404c;color:var(--ink)}
+[data-theme="dark"] .xl-menu button:hover{background:#2a3644}
 }
 .xl-tools{position:sticky;right:-10px;margin-left:auto;padding:0 10px 0 8px;background:#17324d;align-self:stretch;z-index:2}
 [data-theme="dark"] .fmt-dec{color:#c9c0f0}
