@@ -54,8 +54,7 @@
   // Người tạo dự án (và admin) được sửa; thành viên được mời chỉ xem và bình luận. ownsCur đặt khi mở dự án/biên bản.
   let ownsCur = false;
   const canWrite = () => !!ME && (!!ME.guest || ME.role === 'admin' || ownsCur);
-  // Admin và bản quyền Pro dùng đủ chức năng (Nhập Excel, Xuất Word). Quản trị hệ thống (người dùng, dự án người khác) vẫn chỉ admin.
-  const hasFull = () => !!ME && (ME.role === 'admin' || !!ME.pro);
+  // Mọi tài khoản (kể cả Free) thấy đủ nút Nhập Excel, Xuất Word; Free vẫn bị giới hạn số dự án, lượt xuất/in và số trang. Quản trị hệ thống (người dùng, dự án người khác) vẫn chỉ admin.
   // Khách (chưa đăng nhập) thấy đủ nút như admin, bấm vào thì nhắc đăng nhập.
   function needLogin() {
     const d = modal('Yêu cầu đăng nhập', h('p', {}, 'Bạn cần đăng nhập mới sử dụng được đầy đủ tất cả các chức năng.'),
@@ -428,8 +427,8 @@
     body.append(h('div', { class: 'card' },
       h('div', { class: 'grid2' }, h('div', { class: 'fld' }, h('label', {}, 'Cập nhật từ ngày'), from), h('div', { class: 'fld' }, h('label', {}, 'Đến ngày'), to))),
       h('h3', {}, 'Biểu mẫu cần in'), tplBox,
-      h('div', { class: 'bar' }, h('button', { class: 'btn', on: { click: run } }, 'Gom biên bản'), hasFull() || ME.guest ? wordBtn : null, printBtn,
-        !(hasFull() || ME.guest) ? null : h('span', { class: 'muted small' }, 'File Word gồm mọi biên bản đã gom, mỗi biên bản một trang; mở bằng Word để chỉnh sửa rồi in.')),
+      h('div', { class: 'bar' }, h('button', { class: 'btn', on: { click: run } }, 'Gom biên bản'), wordBtn, printBtn,
+        h('span', { class: 'muted small' }, 'File Word gồm mọi biên bản đã gom, mỗi biên bản một trang; mở bằng Word để chỉnh sửa rồi in.')),
       info, prev);
   }
 
@@ -653,7 +652,7 @@
     const pvBtn = h('button', { class: 'btn alt', on: { click: togglePrev } }, 'Xem trước');
     const acts = [pvBtn,
       h('button', { class: 'btn alt', on: { click: () => printLimited(R.renderDoc(tpl, doc, proj, CAT)) } }, 'In / Lưu PDF')];
-    if (hasFull() || ME.guest) acts.splice(1, 0, h('button', { class: 'btn', on: { click: () => ME.guest ? needLogin() : wordLimited(R.renderDoc(tpl, doc, proj, CAT), `${slug(tpl.code + '-' + (doc.number || ''))}.doc`) } }, 'Tải file Word'));
+    acts.splice(1, 0, h('button', { class: 'btn', on: { click: () => ME.guest ? needLogin() : wordLimited(R.renderDoc(tpl, doc, proj, CAT), `${slug(tpl.code + '-' + (doc.number || ''))}.doc`) } }, 'Tải file Word'));
     if (editable) acts.push(h('button', { class: 'btn alt', on: { click: async () => { if (!confirm('Xóa biên bản này?')) return; try { dirty = false; await api('DELETE', '/documents/' + id); location.hash = `#/p/${proj.id}/docs`; } catch (e) { fail(e); } } } }, 'Xóa'));
 
     shell(h('div', {},
