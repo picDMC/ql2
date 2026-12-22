@@ -118,10 +118,10 @@
     return b;
   }
   function userBox() {
-    if (ME.guest) return h('a', { class: 'hd-user', href: '#/login' }, h('span', { class: 'hd-btn', html: IC_USER + '<b>Đăng nhập</b>' }));
-    return h('div', { class: 'hd-user' },
-      h('button', { type: 'button', class: 'hd-btn' + (ME.pro ? ' pro' : ''), 'data-acct': '1', 'aria-haspopup': 'menu', title: 'Tài khoản', html: IC_USER + `<b>${ME.pro ? 'PRO' : 'FREE'}</b>`, on: { click: (e) => acctMenu(e.currentTarget) } }),
-      h('small', { title: ME.email }, ME.email));
+    const guest = !!ME.guest;
+    return h('button', { type: 'button', class: 'hd-user', 'data-acct': '1', 'aria-haspopup': 'menu', title: 'Tài khoản', on: { click: (e) => acctMenu(e.currentTarget) } },
+      h('span', { class: 'hd-btn' + (ME.pro ? ' pro' : ''), html: IC_USER + `<b>${guest ? 'Đăng nhập' : ME.pro ? 'PRO' : 'FREE'}</b>` }),
+      guest ? null : h('small', {}, ME.email));
   }
 
   // ---------- khung trang ----------
@@ -136,7 +136,7 @@
         h('div', { class: 'hd-tools' }, themeBtn(),
           h('span', { class: 'hd-ic cloud', title: guest ? 'Đang lưu trên trình duyệt này' : 'Lưu trên đám mây', html: IC_CLOUD }), userBox())),
       guest ? h('div', { class: 'trial' }, 'Đang dùng thử (tối đa 2 dự án, 3 lần xuất/in mỗi ngày, 10 trang đầu): dữ liệu lưu ngay trên trình duyệt này (xóa dữ liệu duyệt web là mất). Muốn lưu đám mây, làm việc nhiều người và phân vai trò: ',
-        h('a', { href: '#/login' }, 'đăng nhập / đăng ký'), '. ', h('a', { href: '#/account', on: { click: (e) => { e.preventDefault(); licenseModal(); } } }, 'Xem bản quyền'), '.') : null,
+        h('a', { href: '#/login' }, 'đăng nhập / đăng ký'), '. ', h('a', { href: '#/account', on: { click: (e) => { e.preventDefault(); promoModal(); } } }, 'Xem bảng giá'), '.') : null,
       h('main', { class: 'wrap' }, content));
   }
 
@@ -152,6 +152,7 @@
   async function signOutNow() { await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
   function accountModal() {
     const d = modal('Tài khoản', h('p', {}, h('b', {}, ME.name), h('br'), ME.email), h('p', { class: 'muted small' }, ME.role === 'admin' ? 'Quản trị hệ thống' : 'Người dùng'),
+      h('p', { class: 'small' }, ME.pro ? 'Bản quyền Pro' + (ME.pro_until ? ' đến ' + new Date(ME.pro_until).toLocaleDateString('vi-VN') : '') : 'Bản miễn phí'),
       h('div', { class: 'bar' }, h('a', { class: 'btn alt', href: '#/account', on: { click: () => d.close() } }, 'Đổi mật khẩu'),
         h('button', { type: 'button', class: 'btn alt', on: { click: () => { d.close(); signOutNow(); } } }, 'Đăng xuất')));
   }
@@ -179,23 +180,18 @@
     <span class="muted small">Liên hệ Zalo <a href="https://zalo.me/1683540312005804068" target="_blank" rel="noopener noreferrer"><b>TT bồi dưỡng nghiệp vụ KSXD ĐN</b></a> để được dùng bản PRO</span></div>`;
   async function promoModal() {
     const box = h('div');
-    modal('Thông tin khuyến mãi', h('div', { html: PAY_HTML }), box);
+    modal('Thông tin khuyến mãi', h('div', { html: PAY_HTML }), h('p', { class: 'small' }, 'Nội dung chuyển khoản: ', h('b', {}, (ME.email || 'email đăng ký') + ' + mã gói'), '. Sau khi được kích hoạt, tải lại trang.'), box);
     let j = {};
     try { const r = await fetch('/data/khuyen-mai.json', { cache: 'no-store' }); if (r.ok) j = await r.json(); } catch (e) { /* dùng mặc định */ }
     const items = Array.isArray(j.items) ? j.items.map(String).filter(Boolean) : [];
     if (items.length) box.replaceChildren(h('ul', {}, items.map((t) => h('li', {}, t))));
   }
-  function licenseModal() {
-    const until = ME.pro_until ? ' đến ' + new Date(ME.pro_until).toLocaleDateString('vi-VN') : '';
-    modal('Bản quyền', h('p', {}, h('b', {}, ME.pro ? 'Đã kích hoạt' + until : 'Bản miễn phí')),
-      h('div', { html: PAY_HTML }), h('p', { class: 'small' }, 'Nội dung chuyển khoản: ', h('b', {}, (ME.email || 'email đăng ký') + ' + mã gói'), '. Sau khi được kích hoạt, tải lại trang.'));
-  }
   function acctMenu(anchor) {
     if (document.querySelector('.acct-menu')) return closeAcct();
     const guest = !!ME.guest, go = (hash) => () => { location.hash = hash; };
     const items = guest
-      ? [['Tài khoản', go('#/account')], ['Dự án trên trình duyệt', go('#/projects')], ['Đăng nhập / đăng ký', go('#/login')], ['Bản quyền', licenseModal], ['Thông tin khuyến mãi', promoModal, 'promo']]
-      : [['Tài khoản', accountModal], ['Dự án trên Cloud', go('#/projects')], ['Các thiết bị của tôi', devicesModal], ['Bản quyền', licenseModal], ['Thông tin khuyến mãi', promoModal, 'promo']];
+      ? [['Tài khoản', go('#/account')], ['Dự án trên trình duyệt', go('#/projects')], ['Đăng nhập / đăng ký', go('#/login')], ['Thông tin khuyến mãi', promoModal, 'promo']]
+      : [['Tài khoản', accountModal], ['Dự án trên Cloud', go('#/projects')], ['Các thiết bị của tôi', devicesModal], ['Thông tin khuyến mãi', promoModal, 'promo']];
     const m = h('div', { class: 'acct-menu', role: 'menu' }, items.map(([t, fn, c]) => h('button', { type: 'button', role: 'menuitem', class: c || '', on: { click: (e) => { e.stopPropagation(); closeAcct(); fn(); } } }, t)));
     m.addEventListener('keydown', (e) => {
       const it = [...m.querySelectorAll('button')], i = it.indexOf(document.activeElement);
@@ -684,6 +680,10 @@
     }
   }
   window.addEventListener('hashchange', route);
-  Auth.onChange((ev) => { if (ev === 'PASSWORD_RECOVERY') location.hash = '#/reset'; if (ev === 'SIGNED_OUT' || ev === 'SIGNED_IN') ME = null; });
+  Auth.onChange((ev, ses) => {
+    if (ev === 'PASSWORD_RECOVERY') location.hash = '#/reset';
+    // SIGNED_IN được phát lại mỗi lần quay về tab: chỉ đặt lại khi đăng xuất hoặc đổi người dùng, và vẽ lại ngay
+    if (ME && !ME.guest && (ev === 'SIGNED_OUT' || (ev === 'SIGNED_IN' && ses && ses.user && ses.user.id !== ME.id))) { ME = null; setTimeout(() => { if (!ME) route(); }, 0); }
+  });
   route();
 })();

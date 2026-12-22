@@ -244,3 +244,5 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 .xl-tools{position:sticky;right:-10px;margin-left:auto;padding:0 10px 0 8px;background:#17324d;align-self:stretch;z-index:2}
 [data-theme="dark"] .fmt-dec{color:#c9c0f0}
 .xl-row1>.xl-links{flex-shrink:1;min-width:170px;justify-content:center;row-gap:2px;column-gap:10px}
+.hd-user{background:none;border:0;padding:0;cursor:pointer}
+.top .hd-tools{margin-left:auto}
