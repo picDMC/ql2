@@ -119,7 +119,8 @@
   }
   function userBox() {
     const guest = !!ME.guest, admin = ME.role === 'admin';
-    return h('button', { type: 'button', class: 'hd-user', 'data-acct': '1', 'aria-haspopup': 'menu', title: 'Tài khoản', on: { click: (e) => acctMenu(e.currentTarget) } },
+    return h('button', { type: 'button', class: 'hd-user', 'data-acct': '1', 'aria-haspopup': guest ? null : 'menu', title: guest ? 'Đăng nhập' : 'Tài khoản',
+      on: { click: (e) => { if (guest) { closeAcct(); location.hash = '#/login'; } else acctMenu(e.currentTarget); } } },
       h('span', { class: 'hd-btn' + (!admin && ME.pro ? ' pro' : ''), html: IC_USER + `<b>${guest ? 'Đăng nhập' : admin ? 'ADMIN' : ME.pro ? 'PRO' : 'FREE'}</b>` }),
       guest ? null : h('small', {}, ME.email));
   }
@@ -169,18 +170,20 @@
     } catch (e) { box.replaceChildren(h('span', { class: 'err' }, 'Không tải được danh sách thiết bị: ' + e.message)); }
   }
   // Thông tin gói Pro (giống web dự toán)
-  const PAY_HTML = `<div class="pay"><b>Nâng cấp Pro</b> — không giới hạn dự án · xuất/in không giới hạn số lần và số trang
+  const PAY_HTML = `<div class="pay">
+    <div class="pay-head"><b>Nâng cấp Pro</b><span>Không giới hạn dự án · xuất/in không giới hạn số lần và số trang</span></div>
     <table class="pay-plans">
-      <tr><td>Free</td><td><b>0 VNĐ</b></td><td><span class="muted small">(2 dự án, 3 lần xuất/ngày, 10 trang)</span></td></tr>
-      <tr><td>Pro 3 tháng</td><td><b>0 VNĐ</b></td><td><code>3T</code></td></tr>
-      <tr><td>Doanh nghiệp</td><td><s>3.980.000 VNĐ</s><br><b class="pay-off">(-50%)</b><br><b>1.990.000 VNĐ</b></td><td><code>DN</code></td></tr>
+      <tr><td><b>Free</b><small>2 dự án, 3 lần xuất/ngày, 10 trang</small></td><td class="pay-price"><b>0 VNĐ</b></td><td></td></tr>
+      <tr><td><b>Pro 3 tháng</b></td><td class="pay-price"><b>0 VNĐ</b></td><td><code>3T</code></td></tr>
+      <tr class="pay-hot"><td><b>Doanh nghiệp</b><span class="pay-off">-50%</span></td><td class="pay-price"><s>3.980.000 VNĐ</s><b>1.990.000 VNĐ</b></td><td><code>DN</code></td></tr>
     </table>
-    <div class="pay-qr"><img src="/qr-techcombank.png" alt="QR chuyển khoản Techcombank"><div>Quét mã QR bằng app ngân hàng,<br>hoặc chuyển khoản thủ công:<br><b>Techcombank</b><br>STK: <b>2786 2786 2786</b><br>HKD BỒI DƯỠNG NGHIỆP VỤ KỸ SƯ XÂY DỰNG ĐÀ NẴNG</div></div>
-    Tin nhắn thanh toán như sau: <b>Email + mã gói</b> ➜ (Ví dụ: <b>QLCLIO@gmail.com 3T</b>)<br>
-    <span class="muted small">Liên hệ Zalo <a href="https://zalo.me/1683540312005804068" target="_blank" rel="noopener noreferrer"><b>TT bồi dưỡng nghiệp vụ KSXD ĐN</b></a> để được dùng bản PRO</span></div>`;
+    <div class="pay-qr"><img src="/qr-techcombank.png" alt="QR chuyển khoản Techcombank"><div><span>Quét mã QR bằng app ngân hàng, hoặc chuyển khoản thủ công:</span><b>Techcombank</b><span class="pay-stk">2786 2786 2786</span><span>HKD BỒI DƯỠNG NGHIỆP VỤ KỸ SƯ XÂY DỰNG ĐÀ NẴNG</span></div></div>
+    <div class="pay-msg">Tin nhắn thanh toán như sau: <b>Email + mã gói</b> ➜ (Ví dụ: <b>QLCLIO@gmail.com 3T</b>)</div>
+    <div class="pay-zalo">Liên hệ Zalo <a href="https://zalo.me/1683540312005804068" target="_blank" rel="noopener noreferrer"><b>TT bồi dưỡng nghiệp vụ KSXD ĐN</b></a> để được dùng bản PRO</div></div>`;
   async function promoModal() {
     const box = h('div');
-    modal('Thông tin khuyến mãi', h('div', { html: PAY_HTML }), h('p', { class: 'small' }, 'Nội dung chuyển khoản: ', h('b', {}, (ME.email || 'email đăng ký') + ' + mã gói'), '. Sau khi được kích hoạt, tải lại trang.'), box);
+    const dlg = modal('Thông tin khuyến mãi', h('div', { html: PAY_HTML }), h('p', { class: 'small' }, 'Nội dung chuyển khoản: ', h('b', {}, (ME.email || 'email đăng ký') + ' + mã gói'), '. Sau khi được kích hoạt, tải lại trang.'), box);
+    dlg.classList.add('promo-dlg');
     let j = {};
     try { const r = await fetch('/data/khuyen-mai.json', { cache: 'no-store' }); if (r.ok) j = await r.json(); } catch (e) { /* dùng mặc định */ }
     const items = Array.isArray(j.items) ? j.items.map(String).filter(Boolean) : [];

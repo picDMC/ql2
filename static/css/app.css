@@ -203,14 +203,31 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 .okc{color:var(--stamp);font-weight:600}
 
 /* Khuyến mãi / nâng cấp Pro */
-.pay{margin:0 0 10px;padding:10px 12px;background:#fff7e6;border:1px solid #f5a524;border-radius:4px;max-width:520px}
-.pay-plans{width:100%;margin:8px 0;border-collapse:collapse}
-.pay-plans td{padding:4px 6px;border-bottom:1px solid #f1d9a8}
-.pay-plans s{color:#777;font-weight:700}
-.pay-off{color:#d33}
-.pay-qr{display:flex;gap:12px;align-items:center;margin:8px 0}
-.pay-qr img{width:180px;height:auto;flex:none;background:#fff;border:1px solid #d5dce3;border-radius:4px}
-@media(max-width:420px){.pay-qr{flex-direction:column;text-align:center}}
+.promo-dlg{width:min(560px,94vw);max-height:96vh;padding:16px;border-radius:14px;background:var(--paper);color:var(--ink);box-shadow:0 18px 50px #0004}
+.promo-dlg h3{margin:0 0 10px;font-size:18px}
+.promo-dlg .bar{margin:0}
+.pay{margin:0 0 10px;border:1px solid #efb54a;border-radius:12px;background:#fffaf0;overflow:hidden}
+.pay-head{display:flex;flex-direction:column;gap:2px;padding:12px 16px;background:linear-gradient(135deg,#17324d,#2b5c8a);color:#fff;border-bottom:3px solid #f5a524}
+.pay-head b{font-size:18px;color:#ffd27a}
+.pay-head span{font-size:13px}
+.pay-plans{width:calc(100% - 24px);margin:4px 12px;border-collapse:separate;border-spacing:0 5px}
+.pay-plans td{padding:5px 10px;background:var(--paper);border-block:1px solid #f1d9a8;vertical-align:middle}
+.pay-plans td:first-child{border-left:1px solid #f1d9a8;border-radius:8px 0 0 8px}
+.pay-plans td:last-child{border-right:1px solid #f1d9a8;border-radius:0 8px 8px 0;width:52px;text-align:center}
+.pay-plans small{display:block;color:var(--muted);font-size:12px}
+.pay-plans code{display:inline-block;min-width:32px;padding:2px 6px;border-radius:5px;background:#17324d;color:#fff;font-weight:700}
+.pay-price{text-align:right;white-space:nowrap}
+.pay-price s{display:block;color:var(--muted);font-size:12px}
+.pay-plans .pay-hot td{background:#fff0cc;border-color:#f5a524}
+.pay-hot .pay-price b{font-size:17px;color:#c4271d}
+.pay-off{display:inline-block;margin-left:8px;padding:0 7px;border-radius:10px;background:#d33;color:#fff;font-size:12px;font-weight:700}
+.pay-qr{display:flex;gap:16px;align-items:center;margin:0 12px 10px;padding:10px;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+.pay-qr img{width:160px;height:auto;flex:none;background:#fff;border:1px solid #d5dce3;border-radius:8px}
+.pay-qr div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pay-stk{font-size:21px;font-weight:700;letter-spacing:1px;color:var(--steel);user-select:all}
+.pay-msg{margin:0 12px;padding:8px 12px;border:1px dashed #d99a2b;border-radius:8px;background:var(--paper);overflow-wrap:anywhere}
+.pay-zalo{padding:8px 14px 12px;font-size:13px;color:var(--muted)}
+@media(max-width:480px){.pay-qr{flex-direction:column;text-align:center}.pay-plans td{padding:6px}.pay-off{margin-left:4px}}
 
 /* Cụm nút góc phải */
 .hd-tools{display:flex;align-items:center;gap:8px}
@@ -235,6 +252,8 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 [data-theme="dark"] .fmt-btn{color:var(--ink)}
 [data-theme="dark"] .fmt-btn:hover:not(:disabled),[data-theme="dark"] .fmt-btn[aria-pressed="true"]{background:#2a3644}
 [data-theme="dark"] :is(.trial,.pay){background:#2b2514;border-color:#6b5a22;color:#f1e3b0}
+[data-theme="dark"] .pay-plans .pay-hot td{background:#3a2f12}
+[data-theme="dark"] .pay-hot .pay-price b{color:#ff8a80}
 [data-theme="dark"] .trial a{color:#ffd166}
 [data-theme="dark"] .xl-page{background:#0f141a}
 [data-theme="dark"] :is(table.xl,table.xl-form){background:#fff;color:#111;color-scheme:light}
