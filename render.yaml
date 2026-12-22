@@ -51,7 +51,7 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: FRONTEND_URL
-        value: https://qlcl-frontend.onrender.com
+        value: https://hscl.io.vn,https://qlcl-frontend.onrender.com
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY
