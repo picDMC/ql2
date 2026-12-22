@@ -541,14 +541,14 @@
     }
 
     // ----- Xuất Word -----
-    function exportWord() {
+    async function exportWord() {
       const sheet = current, list = grid.selected();
       if (!list.length) return toast('Tick cột "Chọn" ở ít nhất một dòng (không tính dòng hạng mục).', true);
       const linked = templates.filter((t) => (bang.links[t.code] || {})[sheet]);
       if (!linked.length) return toast('Chưa có biểu mẫu nào được link. Vào sheet Thiết lập để chọn.', true);
       const html = list.map((row, i) => linked.map((t) => R.renderDoc(t, docFromRow(t, row, sheet, bang.links[t.code][sheet], proj, row.stt || String(i + 1)), proj, CAT)).join('\n')).join('\n');
-      window.QLWord.save(html, `${slug(proj.name)}-${sheet === 'vl' ? 'vat-lieu' : 'tien-do'}-${new Date().toISOString().slice(0, 10)}.doc`);
-      toast(`Đã xuất ${list.length * linked.length} biên bản.`);
+      if (!await ctx.wordLimited(html, `${slug(proj.name)}-${sheet === 'vl' ? 'vat-lieu' : 'tien-do'}-${new Date().toISOString().slice(0, 10)}.doc`)) return;
+      if (ME.pro) toast(`Đã xuất ${list.length * linked.length} biên bản.`);
     }
 
     // ----- hàng menu 1 -----

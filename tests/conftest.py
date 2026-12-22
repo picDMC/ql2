@@ -29,6 +29,8 @@ def dbready():
         c.execute(STUB_AUTH)
         c.execute('truncate auth.users')
         c.execute(sql)
+        c.execute('do $$ begin create role anon; exception when duplicate_object then null; end $$; do $$ begin create role authenticated; exception when duplicate_object then null; end $$')
+        c.execute((pathlib.Path(__file__).resolve().parent.parent / 'scripts' / 'migrations' / '005_license.sql').read_text(encoding='utf-8'))
     return True
 
 

@@ -1,0 +1,47 @@
+"""Bản quyền: cột plan/pro_until của public.profiles (migration 005), kích hoạt bằng select public.activate_pro(...) trong Supabase.
+
+Bản miễn phí: tối đa FREE_PROJECTS dự án, FREE_EXPORTS lần xuất/in mỗi ngày (giờ VN), mỗi lần FREE_PAGES trang đầu.
+"""
+import os
+
+from fastapi import HTTPException
+from psycopg.errors import UndefinedColumn
+
+from .. import db
+
+FREE_PROJECTS = int(os.getenv('FREE_PROJECTS', '2'))
+FREE_PAGES = int(os.getenv('FREE_PAGES', '10'))
+FREE_EXPORTS = int(os.getenv('FREE_EXPORTS_PER_DAY', '3'))
+_TODAY = "(now() at time zone 'Asia/Ho_Chi_Minh')::date"
+
+
+def load(uid):
+    try:
+        r = db.one("SELECT (plan='pro' AND (pro_until IS NULL OR pro_until>now())) AS pro, pro_until, plan_type FROM public.profiles WHERE id=%s", (uid,))
+    except UndefinedColumn:   # chưa chạy migration 005: mọi người là bản miễn phí
+        r = None
+    until = r and r['pro_until']
+    return {'pro': bool(r and r['pro']), 'pro_until': until.isoformat() if until else None, 'plan_type': r and r['plan_type']}
+
+
+def is_pro(user):
+    return user['role'] == 'admin' or bool(user.get('pro'))
+
+
+def check_new_project(user):
+    if is_pro(user):
+        return
+    n = db.one('SELECT count(*) AS n FROM public.projects WHERE created_by=%s AND deleted=0', (user['id'],))['n']
+    if n >= FREE_PROJECTS:
+        raise HTTPException(402, f'Bản miễn phí chỉ được {FREE_PROJECTS} dự án. Mua bản quyền để không giới hạn.')
+
+
+def export_slot(user):
+    """Giữ 1 lượt xuất/in trong ngày (nguyên tử). max_pages = None là không giới hạn."""
+    if is_pro(user):
+        return {'max_pages': None, 'left': None}
+    row = db.one(f'UPDATE public.profiles SET export_count = CASE WHEN export_on = {_TODAY} THEN export_count + 1 ELSE 1 END, export_on = {_TODAY} '
+                 f'WHERE id=%s AND (export_on IS DISTINCT FROM {_TODAY} OR export_count < %s) RETURNING export_count', (user['id'], FREE_EXPORTS))
+    if not row:
+        raise HTTPException(402, f'Bản miễn phí chỉ được xuất/in {FREE_EXPORTS} lần mỗi ngày (đã hết lượt hôm nay).')
+    return {'max_pages': FREE_PAGES, 'left': FREE_EXPORTS - row['export_count']}

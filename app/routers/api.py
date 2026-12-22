@@ -8,6 +8,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from .. import db
+from ..core import license
 from ..core.auth import admin_user, audit, current_user, forget_profile, new_id, now_iso
 
 router = APIRouter(prefix='/api')
@@ -32,7 +33,8 @@ def parse(s):
 
 
 def user_out(u):
-    return {'id': u['id'], 'email': u['email'], 'name': u['name'], 'role': u['role'], 'active': bool(u['active'])}
+    return {'id': u['id'], 'email': u['email'], 'name': u['name'], 'role': u['role'], 'active': bool(u['active']),
+            'pro': u['role'] == 'admin' or bool(u.get('pro')), 'pro_until': u.get('pro_until'), 'plan_type': u.get('plan_type')}
 
 
 # ---------- Hệ thống ----------
@@ -66,6 +68,11 @@ def my_devices(request: Request, u=Depends(current_user)):
     return JSONResponse(devices.listing(u['id'], devices.device_id(request)), headers={'Cache-Control': 'no-store'})
 
 
+@router.post('/export-slot')
+def export_slot(u=Depends(current_user)):
+    return license.export_slot(u)
+
+
 # ---------- Người dùng (quản trị) ----------
 @router.get('/users')
 def users_list(_a=Depends(admin_user)):
@@ -97,14 +104,18 @@ def party_of(user, project_id):
     return True, ('quan_tri' if user['role'] == 'admin' else m['party'])
 
 
+def is_creator(user, project_id):
+    return bool(db.one('SELECT 1 AS x FROM public.projects WHERE id = %s AND created_by = %s', (project_id, user['id'])))
+
+
 def guard(user, project_id, need=None):
     exists, party = party_of(user, project_id)
     if not exists:
         raise HTTPException(404, 'Không tìm thấy dự án.')
     if not party:
         raise HTTPException(403, 'Bạn chưa được thêm vào dự án này.')
-    if need and user['role'] != 'admin':   # 'edit' / 'owner': mọi thao tác ghi hồ sơ chỉ dành cho admin
-        raise HTTPException(403, 'Chỉ quản trị viên được tạo, sửa hồ sơ. Tài khoản của bạn chỉ được xem và bình luận.')
+    if need and user['role'] != 'admin' and not is_creator(user, project_id):   # 'edit' / 'owner': chỉ người tạo dự án hoặc admin
+        raise HTTPException(403, 'Chỉ người tạo dự án được sửa hồ sơ. Bạn chỉ được xem và bình luận.')
     return party
 
 
@@ -123,22 +134,24 @@ def projects_list(u=Depends(current_user)):
 
 
 @router.post('/projects')
-def projects_create(body: dict = Body(...), u=Depends(admin_user)):
+def projects_create(body: dict = Body(...), u=Depends(current_user)):
     name = str(body.get('name') or '').strip()
     if not name:
         return err(400, 'Nhập tên dự án.')
+    license.check_new_project(u)
     pid, t = new_id(), now_iso()
     raw = json.dumps(body.get('data') or {}, ensure_ascii=False)
     db.run('INSERT INTO public.projects (id,name,data,created_by,created_at,updated_at) VALUES (%s,%s,%s,%s,%s,%s)', (pid, name, raw, u['id'], t, t))
     db.run('INSERT INTO public.project_members (project_id,user_id,party) VALUES (%s,%s,%s)', (pid, u['id'], 'quan_tri'))
     audit(u['id'], 'project_create', pid)
-    return project_out({'id': pid, 'name': name, 'data': raw, 'updated_at': t}, 'quan_tri')
+    return {**project_out({'id': pid, 'name': name, 'data': raw, 'updated_at': t}, 'quan_tri'), 'can_edit': True}
 
 
 @router.get('/projects/{pid}')
 def projects_get(pid: str, u=Depends(current_user)):
     party = guard(u, pid)
-    return project_out(db.one('SELECT * FROM public.projects WHERE id = %s', (pid,)), party)
+    p = db.one('SELECT * FROM public.projects WHERE id = %s', (pid,))
+    return {**project_out(p, party), 'can_edit': u['role'] == 'admin' or p['created_by'] == u['id']}
 
 
 @router.put('/projects/{pid}')
@@ -155,7 +168,7 @@ def projects_update(pid: str, body: dict = Body(...), u=Depends(current_user)):
     row = db.one('UPDATE public.projects SET name=%s, data=%s, updated_at=%s WHERE id=%s RETURNING id, name, data, updated_at',
                  (name, json.dumps(data, ensure_ascii=False), now_iso(), pid))
     audit(u['id'], 'project_update', pid)
-    return project_out(row, party)
+    return {**project_out(row, party), 'can_edit': True}
 
 
 @router.put('/projects/{pid}/sheets')
@@ -325,7 +338,8 @@ def docs_get(did: str, include: str = '', u=Depends(current_user)):
     d, party = load_doc(did, u)
     out = {**doc_out(d, True), 'party': party}
     if include == 'project':   # trình soạn lấy luôn dự án, bớt 1 lượt gọi
-        out['project'] = project_out(db.one('SELECT * FROM public.projects WHERE id = %s', (d['project_id'],)), party)
+        p = db.one('SELECT * FROM public.projects WHERE id = %s', (d['project_id'],))
+        out['project'] = {**project_out(p, party), 'can_edit': u['role'] == 'admin' or p['created_by'] == u['id']}
     return out
 
 

@@ -125,6 +125,8 @@ def ensure_profile(uid, email, name):
     elif want_admin and p['role'] != 'admin':
         db.run("UPDATE public.profiles SET role = 'admin' WHERE id = %s", (uid,))
         p['role'] = 'admin'
+    from . import license
+    p.update(license.load(uid))   # bản quyền (nhớ cùng hồ sơ PROFILE_TTL giây)
     if len(_profiles) > _CACHE_MAX:
         _profiles.clear()
     _profiles[key] = (time.monotonic() + _PROFILE_TTL, dict(p))
@@ -142,6 +144,8 @@ def current_user(request: Request):
         raise HTTPException(403, 'Tài khoản đã bị khóa.')
     from . import devices
     devices.touch(p['id'], request)
+    if p['pro'] and p['role'] != 'admin':
+        devices.enforce(p['id'], request)
     return p
 
 

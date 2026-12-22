@@ -55,7 +55,7 @@ def test_toan_bo_luong(client):
     assert c.get('/api/documents/' + d1['id'], headers=gs).json()['updated_by_name'] == 'admin'
 
     # tài khoản không phải admin: không tạo/sửa được, chỉ xem và bình luận theo vai trò
-    assert c.post('/api/projects', headers=gs, json={'name': 'X'}).status_code == 403
+    assert c.post('/api/projects', headers=gs, json={'name': 'X'}).status_code == 200
     assert c.post(f'/api/projects/{p["id"]}/documents', headers=gs, json={'template_code': 'NT-CKN-01'}).status_code == 403
     assert c.put(url, headers=gs, json={'version': 1, 'bang': bang}).status_code == 403
     assert c.delete(f'/api/documents/{d1["id"]}', headers=gs).status_code == 403

@@ -42,8 +42,19 @@
     return fetch(API + '/api' + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
   }
   const isGuest = () => !Auth.session();
-  // Chỉ admin được tạo/sửa hồ sơ; tài khoản khác chỉ xem và bình luận (dùng thử: dữ liệu riêng trên trình duyệt nên giữ đủ quyền)
-  const canWrite = () => !!ME && (!!ME.guest || ME.role === 'admin');
+  // Người tạo dự án (và admin) được sửa; thành viên được mời chỉ xem và bình luận. ownsCur đặt khi mở dự án/biên bản.
+  let ownsCur = false;
+  const canWrite = () => !!ME && (!!ME.guest || ME.role === 'admin' || ownsCur);
+  // Lấy 1 lượt xuất/in rồi cắt theo giới hạn bản quyền. Trả null nếu không được xuất.
+  async function takeExport(html) {
+    try {
+      const s = await api('POST', '/export-slot'), r = QLWord.limit(html, s.max_pages);
+      if (s.max_pages) toast(`Bản miễn phí: ${r.cut ? `chỉ xuất ${s.max_pages}/${r.total} trang đầu, ` : ''}còn ${s.left} lượt hôm nay.`);
+      return r.html;
+    } catch (e) { fail(e); return null; }
+  }
+  const printLimited = async (html) => { const x = await takeExport(html); if (x == null) return; printRoot.innerHTML = x; window.print(); };
+  const wordLimited = async (html, file) => { const x = await takeExport(html); if (x != null) QLWord.save(x, file); return x != null; };
   async function api(method, url, body) {
     if (isGuest()) return QLLocal.handle(method, url, body);   // chế độ dùng thử: không cần máy chủ
     let r = await call(method, url, body, await Auth.token());
@@ -103,7 +114,7 @@
       h('header', { class: 'top' }, h('a', { class: 'brand', href: '#/projects' }, 'Hồ sơ chất lượng công trình'), nav,
         h('button', { type: 'button', class: 'who', 'data-acct': '1', 'aria-haspopup': 'menu', on: { click: (e) => acctMenu(e.currentTarget) } }, ME.name + ' ▾'),
         guest ? h('a', { class: 'btn sm', href: '#/login' }, 'Đăng nhập') : null),
-      guest ? h('div', { class: 'trial' }, 'Đang dùng thử: dùng được đủ chức năng, dữ liệu lưu ngay trên trình duyệt này (xóa dữ liệu duyệt web là mất). Muốn lưu đám mây, làm việc nhiều người và phân vai trò: ',
+      guest ? h('div', { class: 'trial' }, 'Đang dùng thử (tối đa 2 dự án, 3 lần xuất/in mỗi ngày, 10 trang đầu): dữ liệu lưu ngay trên trình duyệt này (xóa dữ liệu duyệt web là mất). Muốn lưu đám mây, làm việc nhiều người và phân vai trò: ',
         h('a', { href: '#/login' }, 'đăng nhập / đăng ký'), '.') : null,
       h('main', { class: 'wrap' }, content));
   }
@@ -136,9 +147,9 @@
     } catch (e) { box.replaceChildren(h('span', { class: 'err' }, 'Không tải được danh sách thiết bị: ' + e.message)); }
   }
   // Thông tin gói Pro (giống web dự toán)
-  const PAY_HTML = `<div class="pay"><b>Nâng cấp Pro</b> — không giới hạn công tác · xuất file không giới hạn · lưu Cloud không giới hạn số file
+  const PAY_HTML = `<div class="pay"><b>Nâng cấp Pro</b> — không giới hạn dự án · xuất/in không giới hạn số lần và số trang
     <table class="pay-plans">
-      <tr><td>Free</td><td><b>0 VNĐ</b></td><td><span class="muted small">(Chỉ đăng nhập)</span></td></tr>
+      <tr><td>Free</td><td><b>0 VNĐ</b></td><td><span class="muted small">(2 dự án, 3 lần xuất/ngày, 10 trang)</span></td></tr>
       <tr><td>Pro 3 tháng</td><td><b>0 VNĐ</b></td><td><code>3T</code></td></tr>
       <tr><td>Doanh nghiệp</td><td><s>3.980.000 VNĐ</s><br><b class="pay-off">(-50%)</b><br><b>1.990.000 VNĐ</b></td><td><code>DN</code></td></tr>
     </table>
@@ -153,12 +164,17 @@
     const items = Array.isArray(j.items) ? j.items.map(String).filter(Boolean) : [];
     if (items.length) box.replaceChildren(h('ul', {}, items.map((t) => h('li', {}, t))));
   }
+  function licenseModal() {
+    const until = ME.pro_until ? ' đến ' + new Date(ME.pro_until).toLocaleDateString('vi-VN') : '';
+    modal('Bản quyền', h('p', {}, h('b', {}, ME.pro ? 'Đã kích hoạt' + until : 'Bản miễn phí')),
+      h('div', { html: PAY_HTML }), h('p', { class: 'small' }, 'Nội dung chuyển khoản: ', h('b', {}, (ME.email || 'email đăng ký') + ' + mã gói'), '. Sau khi được kích hoạt, tải lại trang.'));
+  }
   function acctMenu(anchor) {
     if (document.querySelector('.acct-menu')) return closeAcct();
     const guest = !!ME.guest, go = (hash) => () => { location.hash = hash; };
     const items = guest
-      ? [['Tài khoản', go('#/account')], ['Dự án trên trình duyệt', go('#/projects')], ['Đăng nhập / đăng ký', go('#/login')], ['Thông tin khuyến mãi', promoModal, 'promo']]
-      : [['Tài khoản', accountModal], ['Dự án trên Cloud', go('#/projects')], ['Các thiết bị của tôi', devicesModal], ['Thông tin khuyến mãi', promoModal, 'promo']];
+      ? [['Tài khoản', go('#/account')], ['Dự án trên trình duyệt', go('#/projects')], ['Đăng nhập / đăng ký', go('#/login')], ['Bản quyền', licenseModal], ['Thông tin khuyến mãi', promoModal, 'promo']]
+      : [['Tài khoản', accountModal], ['Dự án trên Cloud', go('#/projects')], ['Các thiết bị của tôi', devicesModal], ['Bản quyền', licenseModal], ['Thông tin khuyến mãi', promoModal, 'promo']];
     const m = h('div', { class: 'acct-menu', role: 'menu' }, items.map(([t, fn, c]) => h('button', { type: 'button', role: 'menuitem', class: c || '', on: { click: (e) => { e.stopPropagation(); closeAcct(); fn(); } } }, t)));
     m.addEventListener('keydown', (e) => {
       const it = [...m.querySelectorAll('button')], i = it.indexOf(document.activeElement);
@@ -238,6 +254,10 @@
   async function importLocal() {
     const order = CAT.templates.map((t) => t.code);
     let np = 0, nd = 0, bad = 0;
+    if (!ME.pro && ME.role !== 'admin') {
+      const have = (await api('GET', '/projects')).filter((p) => p.party === 'quan_tri').length;
+      if (have + QLLocal.count() > 2) throw new Error('Bản miễn phí chỉ được 2 dự án, không đủ chỗ để chuyển. Mua bản quyền rồi chuyển.');
+    }
     for (const x of QLLocal.dump()) {
       const p = await api('POST', '/projects', { name: x.project.name, data: x.project.data }); np++;
       const docs = x.documents.slice().sort((a, b) => order.indexOf(a.template_code) - order.indexOf(b.template_code));
@@ -258,20 +278,20 @@
     const list = await api('GET', '/projects');
     const name = h('input', { type: 'text', placeholder: 'Tên dự án mới' });
     const kind = h('select', {}, h('option', { value: 'blank' }, 'Dự án trống'), h('option', { value: 'sample' }, 'Nạp thông tin dự án mẫu (LĐLĐ Đà Nẵng)'));
-    const n = !ME.guest && canWrite() ? QLLocal.count() : 0;
+    const n = !ME.guest ? QLLocal.count() : 0;
     shell(h('div', {},
       h('h2', {}, 'Dự án'),
       n ? h('div', { class: 'card' }, h('p', {}, `Trình duyệt này còn ${n} dự án làm lúc dùng thử. Chuyển lên tài khoản để lưu đám mây?`), h('div', { class: 'bar' },
         h('button', { class: 'btn', on: { click: async (e) => { e.target.disabled = true; try { await importLocal(); projectsPage(); } catch (x) { fail(x); e.target.disabled = false; } } } }, 'Chuyển lên tài khoản'),
         h('button', { class: 'btn alt', on: { click: () => { if (confirm('Bỏ dữ liệu dùng thử? (Vẫn còn một bản lưu dự phòng trong trình duyệt.)')) { QLLocal.clear(); projectsPage(); } } } }, 'Bỏ dữ liệu dùng thử'))) : null,
-      !canWrite() ? null : h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, name), kind,
+      h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, name), kind,
         h('button', { class: 'btn', on: { click: async () => {
           if (!name.value.trim()) return toast('Nhập tên dự án.', true);
           try { const p = await api('POST', '/projects', { name: name.value, data: kind.value === 'sample' ? sampleProject() : blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (e) { fail(e); }
         } } }, 'Tạo dự án'))),
       list.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Dự án'), h('th', {}, 'Vai trò của bạn'), h('th', {}, 'Cập nhật')),
         list.map((p) => h('tr', { class: 'row', on: { click: () => (location.hash = `#/p/${p.id}/sheet`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)))))
-        : h('p', { class: 'muted' }, canWrite() ? 'Chưa có dự án nào. Tạo dự án ở trên.' : 'Chưa có dự án nào. Nhờ quản trị viên thêm bạn vào dự án.')), 'projects');
+        : h('p', { class: 'muted' }, 'Chưa có dự án nào. Tạo dự án ở trên.')), 'projects');
   }
 
   // ---------- trang dự án ----------
@@ -279,8 +299,8 @@
     // Gọi song song thông tin dự án và dữ liệu của tab để giảm thời gian chờ
     const extra = tab === 'members' ? api('GET', `/projects/${id}/members`) : !['sheet', 'print', 'settings', 'comments'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
     const [proj, data] = await Promise.all([api('GET', '/projects/' + id), extra]);
-    setTitle(proj.name);
-    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, canWrite: canWrite() }, proj); return; }
+    setTitle(proj.name); ownsCur = !!proj.can_edit;
+    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, canWrite: canWrite(), wordLimited }, proj); return; }
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án'], ...(ME.guest ? [] : [['comments', 'Bình luận']])];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),
@@ -330,6 +350,7 @@
       const all = h('input', { type: 'checkbox', checked: true, on: { change: (e) => items.forEach((t) => (checks[t.code].checked = e.target.checked)) } });
       return h('div', { class: 'card' }, h('label', { class: 'group-head' }, all, ' ' + g), h('div', { class: 'stdbox' }, boxes));
     }));
+    let pages = '';
     const run = async () => {
       const codes = Object.keys(checks).filter((c) => checks[c].checked);
       if (!codes.length) return toast('Chọn ít nhất một biểu mẫu.', true);
@@ -338,13 +359,13 @@
         if (from.value) q.set('from', from.value); if (to.value) q.set('to', to.value);
         const docs = await api('GET', `/projects/${proj.id}/print?` + q);
         const html = docs.map((d) => R.renderDoc(tplByCode(d.template_code), d, proj, CAT)).join('\n');
-        printRoot.innerHTML = html; prev.innerHTML = html; prev.hidden = !docs.length;
+        printRoot.innerHTML = ''; pages = html; prev.innerHTML = html; prev.hidden = !docs.length;
         info.textContent = docs.length ? `${docs.length} biên bản sẵn sàng, xếp theo nhóm và số biên bản.` : 'Không có biên bản nào khớp lựa chọn.';
         printBtn.disabled = wordBtn.disabled = !docs.length;
       } catch (e) { fail(e); }
     };
-    printBtn = h('button', { class: 'btn alt', disabled: true, on: { click: () => window.print() } }, 'In tất cả / Lưu PDF');
-    wordBtn = h('button', { class: 'btn ok', disabled: true, on: { click: () => QLWord.save(printRoot.innerHTML, `${slug(proj.name)}-${new Date().toISOString().slice(0, 10)}.doc`) } }, 'Tải file Word');
+    printBtn = h('button', { class: 'btn alt', disabled: true, on: { click: () => printLimited(pages) } }, 'In tất cả / Lưu PDF');
+    wordBtn = h('button', { class: 'btn ok', disabled: true, on: { click: () => wordLimited(pages, `${slug(proj.name)}-${new Date().toISOString().slice(0, 10)}.doc`) } }, 'Tải file Word');
     body.append(h('div', { class: 'card' },
       h('div', { class: 'grid2' }, h('div', { class: 'fld' }, h('label', {}, 'Cập nhật từ ngày'), from), h('div', { class: 'fld' }, h('label', {}, 'Đến ngày'), to))),
       h('h3', {}, 'Biểu mẫu cần in'), tplBox,
@@ -571,8 +592,8 @@
     let showPrev = false;
     const togglePrev = () => { showPrev = !showPrev; if (showPrev) preview.innerHTML = R.renderDoc(tpl, doc, proj, CAT); form.hidden = showPrev; preview.hidden = !showPrev; pvBtn.textContent = showPrev ? 'Quay lại nhập liệu' : 'Xem trước'; };
     const pvBtn = h('button', { class: 'btn alt', on: { click: togglePrev } }, 'Xem trước');
-    const acts = [pvBtn, h('button', { class: 'btn', on: { click: () => QLWord.save(R.renderDoc(tpl, doc, proj, CAT), `${slug(tpl.code + '-' + (doc.number || ''))}.doc`) } }, 'Tải file Word'),
-      h('button', { class: 'btn alt', on: { click: () => { printRoot.innerHTML = R.renderDoc(tpl, doc, proj, CAT); window.print(); } } }, 'In / Lưu PDF')];
+    const acts = [pvBtn, h('button', { class: 'btn', on: { click: () => wordLimited(R.renderDoc(tpl, doc, proj, CAT), `${slug(tpl.code + '-' + (doc.number || ''))}.doc`) } }, 'Tải file Word'),
+      h('button', { class: 'btn alt', on: { click: () => printLimited(R.renderDoc(tpl, doc, proj, CAT)) } }, 'In / Lưu PDF')];
     if (editable) acts.push(h('button', { class: 'btn alt', on: { click: async () => { if (!confirm('Xóa biên bản này?')) return; try { dirty = false; await api('DELETE', '/documents/' + id); location.hash = `#/p/${proj.id}/docs`; } catch (e) { fail(e); } } } }, 'Xóa'));
 
     shell(h('div', {},

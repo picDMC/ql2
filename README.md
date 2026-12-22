@@ -59,6 +59,14 @@ Tải bản sao lưu JSON của một dự án ở tab Thông tin dự án.
 
 Giữ nguyên `DATABASE_URL`, chạy `001_init.sql`. Mỗi người dùng cũ đăng ký tài khoản Supabase **cùng email** (quản trị dùng email trong `ADMIN_EMAILS`), rồi chạy `002_migrate_from_node.sql` (chạy lại nhiều lần vẫn an toàn): id người dùng cũ được đổi sang id Supabase, dự án, thành viên và biên bản giữ nguyên.
 
+## Bản quyền
+
+Chạy thêm `scripts/migrations/005_license.sql` **trước khi deploy**. Kích hoạt sau khi nhận chuyển khoản, trong Supabase → SQL Editor:
+`select public.activate_pro('khach@example.com', 'biz', 'ghi chú');` (gói 1m, 3m, 6m, 1y, biz).
+
+Miễn phí: 2 dự án, 3 lần xuất/in mỗi ngày, 10 trang (biên bản) đầu. Bản quyền: không giới hạn, dùng cùng lúc 2 thiết bị (`DEVICE_LIMIT`).
+Người tạo dự án được sửa; người được mời chỉ xem, bình luận. Các giới hạn xuất/dùng thử thực hiện ở trình duyệt nên người rành kỹ thuật có thể vượt qua.
+
 ## Chạy trên máy
 
 ```bash

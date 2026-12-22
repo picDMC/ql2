@@ -4,17 +4,20 @@ Trình duyệt gửi header X-Device-Id (mã ngẫu nhiên tự sinh, lưu trong
 Bảng public.user_devices tự tạo ở lần dùng đầu (hoặc chạy scripts/migrations/003_devices.sql). Mọi lỗi ở đây đều bị bỏ qua để không chặn API chính.
 """
 import logging
+import os
 import re
 import threading
 import time
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 
 from .. import db
 from .auth import now_iso
 
 log = logging.getLogger('devices')
 IDLE_MIN = 10            # quá số phút này không hoạt động thì coi là "đang nghỉ"
+DEVICE_LIMIT = int(os.getenv('DEVICE_LIMIT', '2'))   # tài khoản bản quyền: số thiết bị dùng cùng lúc (0 = tắt)
+DEVICE_IDLE_MIN = int(os.getenv('DEVICE_IDLE_MIN', '15'))
 KEEP = 20                # mỗi người giữ tối đa số thiết bị gần nhất
 _ID = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
 _ready, _lock, _seen = False, threading.Lock(), {}
@@ -65,6 +68,25 @@ def touch(uid, request: Request):
         _seen[(uid, did)] = now
     except Exception:  # noqa: BLE001
         log.warning('Không ghi nhận được thiết bị', exc_info=True)
+
+
+def enforce(uid, request: Request):
+    """Trong các thiết bị hoạt động DEVICE_IDLE_MIN phút gần đây, chỉ DEVICE_LIMIT thiết bị vào sớm nhất được dùng. Lỗi CSDL => không chặn."""
+    from datetime import datetime, timedelta, timezone
+    if DEVICE_LIMIT <= 0 or request.url.path.endswith(('/auth/me', '/my-devices')):
+        return
+    did = device_id(request)
+    if did:
+        try:
+            _ensure()
+            since = (datetime.now(timezone.utc) - timedelta(minutes=DEVICE_IDLE_MIN)).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+            ids = [r['device_id'] for r in db.all_('select device_id from public.user_devices where user_id = %s and last_seen >= %s order by first_seen', (uid, since))]
+        except Exception:  # noqa: BLE001
+            log.warning('Không kiểm tra được số thiết bị', exc_info=True)
+            return
+        if did not in ids[DEVICE_LIMIT:]:
+            return
+    raise HTTPException(403, f'Tài khoản chỉ dùng cùng lúc trên {DEVICE_LIMIT} thiết bị. Ngừng dùng thiết bị khác {DEVICE_IDLE_MIN} phút rồi thử lại.')
 
 
 def listing(uid, current):

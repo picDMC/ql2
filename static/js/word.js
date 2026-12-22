@@ -34,5 +34,12 @@ table.sign td { text-align: center; vertical-align: top; padding: 3pt; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
-  window.QLWord = { build, save };
+  // Giữ n trang đầu (mỗi biên bản = 1 trang). n rỗng = không giới hạn.
+  function limit(sheetsHtml, n) {
+    const box = document.createElement('div'); box.innerHTML = sheetsHtml;
+    const all = [...box.querySelectorAll('section.sheet')], cut = !!n && all.length > n;
+    if (cut) all.slice(n).forEach((s) => s.remove());
+    return { html: cut ? box.innerHTML : sheetsHtml, total: all.length, cut };
+  }
+  window.QLWord = { build, save, limit };
 })();
