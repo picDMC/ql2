@@ -50,7 +50,32 @@ async def _any_exc(_request, exc):
     return JSONResponse(status_code=500, content={'error': 'Lỗi máy chủ.', 'detail': 'Lỗi máy chủ.'})
 
 
+# Lỗi chưa bắt (vd. mất kết nối CSDL) phải trả 500 TRONG lớp CORS; nếu để lọt ra ngoài, phản hồi thiếu header CORS
+# và trình duyệt chỉ báo "Failed to fetch". Đăng ký đầu tiên để nằm trong cùng.
+class CatchErrorsMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http':
+            return await self.app(scope, receive, send)
+        started = False
+
+        async def send_wrapper(message):
+            nonlocal started
+            started = started or message['type'] == 'http.response.start'
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except Exception as exc:   # noqa: BLE001
+            if started:
+                raise
+            await (await _any_exc(None, exc))(scope, receive, send)
+
+
 # CORS: chỉ các web trong FRONTEND_URL (core/config.py). Xác thực bằng header Bearer nên không cần cookie.
+app.add_middleware(CatchErrorsMiddleware)
 app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(
     CORSMiddleware,

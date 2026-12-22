@@ -39,7 +39,16 @@
   async function call(method, url, body, token) {
     const headers = { 'Content-Type': 'application/json' };
     if (token) { headers.Authorization = 'Bearer ' + token; const d = deviceId(); if (d) headers['X-Device-Id'] = d; }
-    return fetch(API + '/api' + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const opts = { method, headers, body: body ? JSON.stringify(body) : undefined };
+    // Máy chủ free đang thức dậy hoặc mạng chập chờn: chỉ tự thử lại lệnh đọc (GET), tránh ghi trùng.
+    const waits = method === 'GET' ? [2000, 5000, 10000, 20000] : [];
+    for (let i = 0; ; i++) {
+      try { return await fetch(API + '/api' + url, opts); }
+      catch (e) {
+        if (i >= waits.length) throw new Error(`Không kết nối được máy chủ API (${API || location.origin}). Đợi khoảng 1 phút rồi thử lại.`);
+        await new Promise((ok) => setTimeout(ok, waits[i]));
+      }
+    }
   }
   const isGuest = () => !Auth.session();
   // Người tạo dự án (và admin) được sửa; thành viên được mời chỉ xem và bình luận. ownsCur đặt khi mở dự án/biên bản.
@@ -682,7 +691,11 @@
       } else {
         if (!ME || ME.guest) {
           try { ME = (await api('GET', '/auth/me')).user; }
-          catch (x) { ME = null; await Auth.signOut(); return authCard('Không đăng nhập được', h('p', { class: 'err' }, x.message), h('a', { href: '#/login' }, 'Về đăng nhập')); }
+          catch (x) {   // giữ phiên đăng nhập để bấm "Thử lại" không phải nhập lại mật khẩu (401 đã được api() đăng xuất)
+            ME = null;
+            return authCard('Không đăng nhập được', h('div', {}, h('p', { class: 'err' }, x.message), h('button', { type: 'button', class: 'btn', on: { click: () => route() } }, 'Thử lại')),
+              h('a', { href: '#/login', on: { click: async (e) => { e.preventDefault(); await Auth.signOut(); location.hash = '#/login'; route(); } } }, 'Về đăng nhập'));
+          }
         }
         if (parts[0] === 'login' || parts[0] === 'signup') { location.hash = '#/projects'; return; }
       }
