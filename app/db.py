@@ -11,7 +11,7 @@ from psycopg_pool import ConnectionPool
 _pool = None
 _pool_lock = threading.Lock()
 _log = logging.getLogger(__name__)
-_FRESH = float(os.getenv("DB_CHECK_FRESH", "20"))   # kết nối vừa dùng trong 20 giây thì khỏi SELECT 1 kiểm tra
+_FRESH = float(os.getenv("DB_CHECK_FRESH", "45"))   # kết nối vừa dùng trong 45 giây thì khỏi SELECT 1 kiểm tra
 
 
 def _check(conn):
@@ -32,16 +32,25 @@ def _get_pool():
                 raise RuntimeError("DATABASE_URL chưa được cấu hình. Thêm connection string PostgreSQL của Supabase vào Render → Environment Variables.")
             _pool = ConnectionPool(
                 conninfo=url,
-                min_size=int(os.getenv("DB_POOL_MIN", "1")),
+                min_size=int(os.getenv("DB_POOL_MIN", "2")),
                 max_size=int(os.getenv("DB_POOL_MAX", "5")),
                 kwargs={"row_factory": dict_row, "prepare_threshold": None, "autocommit": True},   # pooler của Supabase (pgbouncer) không hỗ trợ prepared statement
-                max_idle=float(os.getenv("DB_POOL_MAX_IDLE", "60")),
+                max_idle=float(os.getenv("DB_POOL_MAX_IDLE", "300")),
                 max_lifetime=float(os.getenv("DB_POOL_MAX_LIFETIME", "1800")),
                 check=_check,
                 open=False,
             )
             _pool.open(wait=False)
     return _pool
+
+
+def warm_pool():
+    """Mở sẵn kết nối khi khởi động để request đầu tiên không phải chờ bắt tay TLS tới CSDL."""
+    if os.getenv("DATABASE_URL", "").strip():
+        try:
+            _get_pool()
+        except Exception:   # noqa: BLE001
+            _log.warning("Chưa mở sẵn được kết nối CSDL", exc_info=True)
 
 
 @contextmanager

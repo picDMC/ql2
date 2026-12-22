@@ -12,14 +12,17 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .core.config import ALLOWED_ORIGINS, limiter, rate_limit_handler
 from .core.security_headers import SecurityHeadersMiddleware
-from .db import close_pool
+from .core.auth import flush_audit
+from .db import close_pool, warm_pool
 from .routers import api as api_router
 
 
 @asynccontextmanager
 async def lifespan(_app):
+    warm_pool()
     yield
     try:
+        flush_audit()
         close_pool()
     except Exception:   # noqa: BLE001
         logging.getLogger(__name__).info('close_pool', exc_info=True)

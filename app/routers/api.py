@@ -1,4 +1,5 @@
 """API hồ sơ chất lượng: người dùng, dự án, thành viên, biên bản (không có luồng gửi duyệt: người lập tự điền và in). Đăng nhập bằng Supabase (xem core/auth.py)."""
+import hashlib
 import json
 import os
 import re
@@ -7,13 +8,14 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from .. import db
-from ..core.auth import admin_user, audit, current_user, new_id, now_iso
+from ..core.auth import admin_user, audit, current_user, forget_profile, new_id, now_iso
 
 router = APIRouter(prefix='/api')
 
 with open(os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data', 'bieu-mau-nghiem-thu.json'), encoding='utf-8') as _f:
     CATALOG = json.load(_f)
 TPL = {t['code']: t for t in CATALOG['templates']}
+ORDER = {t['code']: i for i, t in enumerate(CATALOG['templates'])}
 
 PARTIES = ['quan_tri', 'cdt', 'tvqlda', 'tvtk', 'tvgs', 'nttc', 'tn', 'xem']
 
@@ -81,6 +83,7 @@ def users_patch(uid: str, body: dict = Body(...), a=Depends(admin_user)):
     if u['id'] == a['id'] and (not active or role != 'admin'):
         return err(400, 'Không thể tự khóa hoặc hạ quyền chính mình.')
     db.run('UPDATE public.profiles SET name=%s, role=%s, active=%s WHERE id::text=%s', (name, role, active, uid))
+    forget_profile(u['id'])
     audit(a['id'], 'user_update', uid)
     return user_out(db.one('SELECT id::text AS id, email, name, role, active FROM public.profiles WHERE id::text = %s', (uid,)))
 
@@ -112,9 +115,9 @@ def project_out(p, party):
 @router.get('/projects')
 def projects_list(u=Depends(current_user)):
     if u['role'] == 'admin':
-        rows = db.all_("SELECT p.*, 'quan_tri' AS party FROM public.projects p WHERE p.deleted = 0 ORDER BY p.updated_at DESC")
+        rows = db.all_("SELECT p.id, p.name, '{}' AS data, p.updated_at, 'quan_tri' AS party FROM public.projects p WHERE p.deleted = 0 ORDER BY p.updated_at DESC")
     else:
-        rows = db.all_('SELECT p.*, m.party AS party FROM public.projects p JOIN public.project_members m ON m.project_id = p.id '
+        rows = db.all_("SELECT p.id, p.name, '{}' AS data, p.updated_at, m.party AS party FROM public.projects p JOIN public.project_members m ON m.project_id = p.id "
                        'WHERE p.deleted = 0 AND m.user_id = %s ORDER BY p.updated_at DESC', (u['id'],))
     return [project_out(p, p['party']) for p in rows]
 
@@ -125,11 +128,11 @@ def projects_create(body: dict = Body(...), u=Depends(admin_user)):
     if not name:
         return err(400, 'Nhập tên dự án.')
     pid, t = new_id(), now_iso()
-    db.run('INSERT INTO public.projects (id,name,data,created_by,created_at,updated_at) VALUES (%s,%s,%s,%s,%s,%s)',
-           (pid, name, json.dumps(body.get('data') or {}, ensure_ascii=False), u['id'], t, t))
+    raw = json.dumps(body.get('data') or {}, ensure_ascii=False)
+    db.run('INSERT INTO public.projects (id,name,data,created_by,created_at,updated_at) VALUES (%s,%s,%s,%s,%s,%s)', (pid, name, raw, u['id'], t, t))
     db.run('INSERT INTO public.project_members (project_id,user_id,party) VALUES (%s,%s,%s)', (pid, u['id'], 'quan_tri'))
     audit(u['id'], 'project_create', pid)
-    return project_out(db.one('SELECT * FROM public.projects WHERE id = %s', (pid,)), 'quan_tri')
+    return project_out({'id': pid, 'name': name, 'data': raw, 'updated_at': t}, 'quan_tri')
 
 
 @router.get('/projects/{pid}')
@@ -149,9 +152,10 @@ def projects_update(pid: str, body: dict = Body(...), u=Depends(current_user)):
     data.pop('bang', None)          # bảng tính chỉ lưu qua /sheets, không để bản cũ ở trình duyệt ghi đè
     if 'bang' in old:
         data['bang'] = old['bang']
-    db.run('UPDATE public.projects SET name=%s, data=%s, updated_at=%s WHERE id=%s', (name, json.dumps(data, ensure_ascii=False), now_iso(), pid))
+    row = db.one('UPDATE public.projects SET name=%s, data=%s, updated_at=%s WHERE id=%s RETURNING id, name, data, updated_at',
+                 (name, json.dumps(data, ensure_ascii=False), now_iso(), pid))
     audit(u['id'], 'project_update', pid)
-    return project_out(db.one('SELECT * FROM public.projects WHERE id = %s', (pid,)), party)
+    return project_out(row, party)
 
 
 @router.put('/projects/{pid}/sheets')
@@ -168,7 +172,9 @@ def sheets_save(pid: str, body: dict = Body(...), u=Depends(current_user)):
     if body.get('version') != ver:
         return err(409, conflict)
     data['bang'] = {**bang, 'v': ver + 1}
-    if not db.run('UPDATE public.projects SET data=%s, updated_at=%s WHERE id=%s AND data=%s', (json.dumps(data, ensure_ascii=False), now_iso(), pid, raw)):
+    # so bằng md5 để không phải gửi ngược toàn bộ dữ liệu cũ sang CSDL
+    if not db.run('UPDATE public.projects SET data=%s, updated_at=%s WHERE id=%s AND md5(data)=%s',
+                  (json.dumps(data, ensure_ascii=False), now_iso(), pid, hashlib.md5(raw.encode('utf-8'), usedforsecurity=False).hexdigest())):
         return err(409, conflict)
     return {'version': ver + 1}
 
@@ -189,10 +195,8 @@ def members_list(pid: str, u=Depends(current_user)):
 
 
 def _set_member(pid, user_id, party):
-    if db.one('SELECT party FROM public.project_members WHERE project_id = %s AND user_id = %s', (pid, user_id)):
-        db.run('UPDATE public.project_members SET party = %s WHERE project_id = %s AND user_id = %s', (party, pid, user_id))
-    else:
-        db.run('INSERT INTO public.project_members (project_id,user_id,party) VALUES (%s,%s,%s)', (pid, user_id, party))
+    db.run('INSERT INTO public.project_members (project_id,user_id,party) VALUES (%s,%s,%s) '
+           'ON CONFLICT (project_id,user_id) DO UPDATE SET party = excluded.party', (pid, user_id, party))
 
 
 @router.post('/projects/{pid}/members')
@@ -262,15 +266,15 @@ def docs_print(pid: str, request: Request, u=Depends(current_user)):
     guard(u, pid)
     q = request.query_params
     codes = q['templates'].split(',') if q.get('templates') else None
-    rows = db.all_(DOC_SELECT + ' WHERE d.project_id = %s AND d.deleted = 0', (pid,))
+    sql, args = DOC_SELECT + ' WHERE d.project_id = %s AND d.deleted = 0', [pid]
     if codes:
-        rows = [d for d in rows if d['template_code'] in codes]
+        sql, args = sql + ' AND d.template_code = ANY(%s)', args + [codes]
+    rows = db.all_(sql, args)
     if q.get('from'):
         rows = [d for d in rows if d['updated_at'] >= q['from']]
     if q.get('to'):
         rows = [d for d in rows if d['updated_at'] <= q['to'] + 'T23:59:59.999Z']
-    order = [t['code'] for t in CATALOG['templates']]
-    rows.sort(key=lambda d: (order.index(d['template_code']) if d['template_code'] in order else -1, _nat(d['number']), _nat(d['created_at'])))
+    rows.sort(key=lambda d: (ORDER.get(d['template_code'], -1), _nat(d['number']), _nat(d['created_at'])))
     return [doc_out(d, True) for d in rows]
 
 
@@ -291,11 +295,13 @@ def docs_create(pid: str, body: dict = Body(...), u=Depends(current_user)):
     if not tpl or tpl.get('kind') == 'chi_muc_danh_muc':
         return err(400, 'Biểu mẫu không hợp lệ hoặc chưa có thân biểu.')
     did, t = new_id(), now_iso()
+    number, raw = str(body.get('number') or '')[:80], json.dumps(body.get('data') or {}, ensure_ascii=False)
     db.run('INSERT INTO public.documents (id,project_id,template_code,number,status,data,version,created_by,updated_by,created_at,updated_at) '
            'VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
-           (did, pid, tpl['code'], str(body.get('number') or '')[:80], 'nhap', json.dumps(body.get('data') or {}, ensure_ascii=False), 1, u['id'], u['id'], t, t))
+           (did, pid, tpl['code'], number, 'nhap', raw, 1, u['id'], u['id'], t, t))
     audit(u['id'], 'doc_create', did, {'template': tpl['code']})
-    return doc_out(db.one(DOC_SELECT + ' WHERE d.id = %s', (did,)), True)
+    return doc_out({'id': did, 'project_id': pid, 'template_code': tpl['code'], 'number': number, 'data': raw, 'version': 1,
+                    'created_at': t, 'updated_at': t, 'updated_by_name': u['name']}, True)
 
 
 def load_doc(doc_id, user, need=None):
@@ -305,16 +311,28 @@ def load_doc(doc_id, user, need=None):
     return d, guard(user, d['project_id'], need)
 
 
+def check_doc(doc_id, user, need=None):
+    """Như load_doc nhưng không tải nội dung biên bản (dùng khi lưu/xóa)."""
+    d = db.one('SELECT id, project_id FROM public.documents WHERE id = %s AND deleted = 0', (doc_id,))
+    if not d:
+        raise HTTPException(404, 'Không tìm thấy biên bản.')
+    guard(user, d['project_id'], need)
+    return d
+
+
 @router.get('/documents/{did}')
-def docs_get(did: str, u=Depends(current_user)):
+def docs_get(did: str, include: str = '', u=Depends(current_user)):
     d, party = load_doc(did, u)
-    return {**doc_out(d, True), 'party': party}
+    out = {**doc_out(d, True), 'party': party}
+    if include == 'project':   # trình soạn lấy luôn dự án, bớt 1 lượt gọi
+        out['project'] = project_out(db.one('SELECT * FROM public.projects WHERE id = %s', (d['project_id'],)), party)
+    return out
 
 
 @router.put('/documents/{did}')
 def docs_save(did: str, body: dict = Body(...), u=Depends(current_user)):
     """Lưu tự động: kiểm tra phiên bản để không ghi đè nhầm bản của người khác."""
-    d, _party = load_doc(did, u, 'edit')
+    d = check_doc(did, u, 'edit')
     try:
         ver = int(body.get('version'))
     except (TypeError, ValueError):
@@ -333,7 +351,7 @@ def docs_save(did: str, body: dict = Body(...), u=Depends(current_user)):
 
 @router.delete('/documents/{did}')
 def docs_delete(did: str, u=Depends(current_user)):
-    d, _party = load_doc(did, u, 'edit')
+    d = check_doc(did, u, 'edit')
     db.run('UPDATE public.documents SET deleted = 1, updated_at = %s WHERE id = %s', (now_iso(), d['id']))
     audit(u['id'], 'doc_delete', d['id'])
     return {'ok': True}

@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import HTTPException, Request
 
@@ -23,6 +24,9 @@ from .. import db
 _TOKEN_TTL = 300
 _tok, _lock = {}, threading.Lock()
 _CACHE_MAX = 2000
+_PROFILE_TTL = float(os.getenv('PROFILE_TTL', '30'))   # nhớ hồ sơ người dùng (giây): bớt 1 lượt CSDL ở mỗi request
+_profiles = {}
+_audit_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='audit')   # ghi nhật ký nền, không bắt người dùng chờ
 log = logging.getLogger('auth')
 
 
@@ -101,8 +105,17 @@ def bearer(request: Request):
     return auth[7:].strip() if auth.lower().startswith('bearer ') else ''
 
 
+def forget_profile(uid):
+    """Gọi sau khi đổi quyền/khóa tài khoản để có hiệu lực ngay."""
+    _profiles.pop(str(uid).lower(), None)
+
+
 def ensure_profile(uid, email, name):
     """Hồ sơ người dùng (public.profiles). Thường do trigger tạo khi đăng ký; tự tạo nếu thiếu. Email trong ADMIN_EMAILS => quản trị."""
+    key = str(uid).lower()
+    hit = _profiles.get(key)
+    if hit and hit[0] > time.monotonic():
+        return dict(hit[1])
     p = db.one('SELECT id::text AS id, email, name, role, active FROM public.profiles WHERE id = %s', (uid,))
     want_admin = email in admin_emails()
     if not p:
@@ -112,6 +125,9 @@ def ensure_profile(uid, email, name):
     elif want_admin and p['role'] != 'admin':
         db.run("UPDATE public.profiles SET role = 'admin' WHERE id = %s", (uid,))
         p['role'] = 'admin'
+    if len(_profiles) > _CACHE_MAX:
+        _profiles.clear()
+    _profiles[key] = (time.monotonic() + _PROFILE_TTL, dict(p))
     return p
 
 
@@ -136,9 +152,17 @@ def admin_user(request: Request):
     return p
 
 
-def audit(user_id, action, ref=None, detail=None):
+def _write_audit(row):
     try:
-        db.run('INSERT INTO public.audit (id, at, user_id, action, ref, detail) VALUES (%s,%s,%s,%s,%s,%s)',
-               (new_id(), now_iso(), user_id, action, ref, json.dumps(detail, ensure_ascii=False) if detail else None))
+        db.run('INSERT INTO public.audit (id, at, user_id, action, ref, detail) VALUES (%s,%s,%s,%s,%s,%s)', row)
     except Exception as e:  # noqa: BLE001
         log.warning(f'audit: {e!r}')
+
+
+def audit(user_id, action, ref=None, detail=None):
+    _audit_pool.submit(_write_audit, (new_id(), now_iso(), user_id, action, ref, json.dumps(detail, ensure_ascii=False) if detail else None))
+
+
+def flush_audit():
+    """Chờ ghi xong nhật ký còn trong hàng đợi (trước khi đóng pool)."""
+    _audit_pool.submit(lambda: None).result(timeout=10)

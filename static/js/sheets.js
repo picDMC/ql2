@@ -163,7 +163,7 @@
         dirty = infoDirty = false; setBadge('saving', 'Đang lưu…');
         try {
           if (doBang) bang.v = (await api('PUT', `/projects/${proj.id}/sheets`, { version: bang.v, bang })).version;
-          if (doInfo) await api('PUT', `/projects/${proj.id}`, { name: proj.name, data: proj.data });
+          if (doInfo) { const { bang: _b, ...info } = proj.data; await api('PUT', `/projects/${proj.id}`, { name: proj.name, data: info }); }   // bảng tính lưu riêng, không gửi kèm
           if (!dirty && !infoDirty) setBadge('saved', 'Đã lưu ' + new Date().toLocaleTimeString('vi-VN'));
         } catch (e) {
           dirty = dirty || doBang; infoDirty = infoDirty || doInfo;
@@ -229,11 +229,13 @@
       const scroll = h('div', { class: 'xl-scroll rel' }, table, px);
       let editing = false;
       const redoSt = [];
+      const tbody = h('tbody'), rowCache = new Map();   // giữ lại các dòng không đổi, chỉ dựng lại dòng vừa sửa
+      let painted = [];
       const snapshot = () => { undo.push(JSON.stringify(rows)); redoSt.length = 0; if (undo.length > 50) undo.shift(); };
       const restore = (s) => { rows.splice(0, rows.length, ...JSON.parse(s)); };
       const doUndo = () => { if (!canEdit || !undo.length) return; redoSt.push(JSON.stringify(rows)); restore(undo.pop()); checked.clear(); commit(); };
       const doRedo = () => { if (!canEdit || !redoSt.length) return; undo.push(JSON.stringify(rows)); restore(redoSt.pop()); checked.clear(); commit(); };
-      const td = (r, c) => table.querySelector(`td[data-r="${r}"][data-c="${c}"]`);
+      const td = (r, c) => { const x = rowCache.get(r); return x && x.tr.parentNode === tbody ? x.tr.children[c + 1] : null; };
       const passes = (row) => Object.entries(filters).every(([k, set]) => !set.has(show((cols.find((c) => c[0] === k) || [])[4], row && row[k])));
 
       function render() {
@@ -247,16 +249,25 @@
         const allBox = h('input', { type: 'checkbox', 'aria-label': 'Chọn tất cả', checked: view.some((i) => !blank(rows[i])) && view.every((i) => blank(rows[i]) || checked.has(rows[i])), on: { change: (e) => { view.forEach((i) => { if (!blank(rows[i])) e.target.checked ? checked.add(rows[i]) : checked.delete(rows[i]); }); render(); } } });
         const head = h('tr', { class: 'head' }, h('th', {}, 'Chọn', h('br'), allBox), cols.map((c, ci) => h('th', { class: c[3] || '' }, c[1], h('span', { class: 'rz', on: { mousedown: (e) => resize(e, ci) } }))));
         const frow = h('tr', { class: 'filt' }, h('th', {}), cols.map((c) => h('th', {}, h('button', { type: 'button', class: filters[c[0]] ? 'on' : '', 'aria-label': 'Lọc ' + c[1], on: { click: (e) => filterMenu(e, c) } }, '▼'))));
-        const body = view.map((i) => {
-          const row = rows[i];
-          return h('tr', { class: row && isHeading(row) ? 'hm' : '' },
-            h('td', { class: 'sel' }, h('input', { type: 'checkbox', 'aria-label': 'Chọn dòng ' + (i + 1), checked: !!row && checked.has(row), disabled: blank(row), on: { change: (e) => (e.target.checked ? checked.add(row) : checked.delete(row)) } })),
-            cols.map((c, ci) => { const f = row && row._f && row._f[c[0]]; return h('td', { 'data-r': i, 'data-c': ci, class: c[4] ? 'num' : '', style: cellStyle(f) }, row ? display(c[4], row[c[0]], f) : ''); }));
-        });
+        const colgroup = h('colgroup', {}, colEls), thead = h('thead', {}, head, frow);
         table.style.width = width + 'px';
-        table.replaceChildren(h('colgroup', {}, colEls), h('thead', {}, head, frow), h('tbody', {}, body));
+        if (tbody.parentNode !== table) table.replaceChildren(colgroup, thead, tbody);
+        else { table.replaceChild(colgroup, table.children[0]); table.replaceChild(thead, table.children[1]); }
+        view.forEach((i, k) => { const tr = rowOf(i), at = tbody.children[k]; if (at !== tr) tbody.insertBefore(tr, at || null); });
+        while (tbody.children.length > view.length) tbody.lastChild.remove();
         scroll.scrollTop = top; scroll.scrollLeft = left;
         paint();
+      }
+      function rowOf(i) {
+        const row = rows[i], sig = row ? JSON.stringify(row) : '';
+        const hit = rowCache.get(i);
+        if (hit && hit.row === row && hit.sig === sig) { hit.tr.firstChild.firstChild.checked = !!row && checked.has(row); return hit.tr; }
+        const tr = h('tr', { class: row && isHeading(row) ? 'hm' : '' },
+          h('td', { class: 'sel' }, h('input', { type: 'checkbox', 'aria-label': 'Chọn dòng ' + (i + 1), checked: !!row && checked.has(row), disabled: blank(row), on: { change: (e) => (e.target.checked ? checked.add(row) : checked.delete(row)) } })),
+          cols.map((c, ci) => { const f = row && row._f && row._f[c[0]]; return h('td', { 'data-r': i, 'data-c': ci, class: c[4] ? 'num' : '', style: cellStyle(f) }, row ? display(c[4], row[c[0]], f) : ''); }));
+        if (hit && hit.tr.parentNode === tbody) hit.tr.replaceWith(tr);
+        rowCache.set(i, { row, sig, tr });
+        return tr;
       }
       function resize(e, ci) {
         e.preventDefault();
@@ -270,12 +281,12 @@
         return { rs: view.slice(Math.min(a, b), Math.max(a, b) + 1), c1: Math.min(anchor.c, focus.c), c2: Math.max(anchor.c, focus.c) };
       }
       function paint() {
-        table.querySelectorAll('td.in,td.cur').forEach((x) => x.classList.remove('in', 'cur'));
+        painted.forEach((x) => x.classList.remove('in', 'cur')); painted = [];
         if (!view.includes(anchor.r)) anchor = { r: view[0] || 0, c: anchor.c };
         if (!view.includes(focus.r)) focus = { ...anchor };
         const b = box();
-        b.rs.forEach((r) => { for (let c = b.c1; c <= b.c2; c++) { const x = td(r, c); if (x) x.classList.add('in'); } });
-        const x = td(focus.r, focus.c); if (x) { x.classList.add('cur'); place(x); }
+        b.rs.forEach((r) => { for (let c = b.c1; c <= b.c2; c++) { const x = td(r, c); if (x) { x.classList.add('in'); painted.push(x); } } });
+        const x = td(focus.r, focus.c); if (x) { x.classList.add('cur'); painted.push(x); place(x); }
         syncFmt();
       }
       function place(x) {
@@ -345,7 +356,7 @@
         e.preventDefault(); px.focus({ preventScroll: true });
         dragging = e.button === 0; go(+x.dataset.r, +x.dataset.c, e.shiftKey);
       });
-      table.addEventListener('mouseover', (e) => { const x = dragging && e.target.closest('td[data-c]'); if (x) go(+x.dataset.r, +x.dataset.c, true); });
+      table.addEventListener('mouseover', (e) => { const x = dragging && e.target.closest('td[data-c]'); if (x && (+x.dataset.r !== focus.r || +x.dataset.c !== focus.c)) go(+x.dataset.r, +x.dataset.c, true); });
       const stopDrag = () => (dragging = false);
       document.addEventListener('mouseup', stopDrag);
       document.addEventListener('mousedown', closeMenu);

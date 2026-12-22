@@ -46,12 +46,12 @@ def _ensure():
 
 
 def touch(uid, request: Request):
-    """Ghi nhận thiết bị đang dùng (tối đa 1 lần/phút cho mỗi thiết bị)."""
+    """Ghi nhận thiết bị đang dùng (tối đa 1 lần/5 phút cho mỗi thiết bị)."""
     did = device_id(request)
     if not did:
         return
     now = time.time()
-    if now - _seen.get((uid, did), 0) < 60:
+    if now - _seen.get((uid, did), 0) < 300:
         return
     try:
         _ensure()

@@ -413,15 +413,17 @@
       try { await api('POST', `/projects/${pid}/comments`, { document_id: docId || '', body: input.value }); input.value = ''; await load(); } catch (e) { fail(e); }
       send.disabled = false;
     } } }, 'Gửi bình luận');
-    try { if (await load()) foot.append(h('div', { class: 'fld' }, input), h('div', { class: 'bar', style: 'margin-top:8px' }, send)); }
-    catch (e) { list.replaceChildren(h('p', { class: 'err' }, e.message)); }
+    // không await: hiện trang ngay, bình luận tải sau
+    load().then((can) => { if (can) foot.append(h('div', { class: 'fld' }, input), h('div', { class: 'bar', style: 'margin-top:8px' }, send)); })
+      .catch((e) => list.replaceChildren(h('p', { class: 'err' }, e.message)));
     return h('div', { class: 'card' }, h('h3', {}, 'Bình luận'), list, foot);
   }
 
   // ---------- trình soạn biên bản ----------
   async function docPage(id) {
-    let doc = await api('GET', '/documents/' + id);
-    const proj = await api('GET', '/projects/' + doc.project_id);
+    const doc = await api('GET', '/documents/' + id + '?include=project');
+    const proj = doc.project || await api('GET', '/projects/' + doc.project_id);   // chế độ dùng thử không trả kèm dự án
+    delete doc.project;
     const tpl = tplByCode(doc.template_code);
     setTitle(proj.name);
     const key = 'draft:' + id;
