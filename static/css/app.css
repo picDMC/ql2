@@ -291,8 +291,8 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 
 
 /* Nhập Excel: xem trước nội dung file */
-.xi-overlay{position:fixed;inset:0;z-index:1000;background:#0008;display:flex;align-items:center;justify-content:center;padding:12px}
-.xi-box{display:flex;flex-direction:column;width:min(1600px,100%);height:min(820px,100%);background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:6px;overflow:hidden;font-size:13px}
+.xi-overlay{position:fixed;inset:0;z-index:1000;background:var(--paper);display:flex}
+.xi-box{display:flex;flex-direction:column;width:100%;height:100%;background:var(--paper);color:var(--ink);overflow:hidden;font-size:13px}
 .xi-head{display:flex;gap:12px;align-items:baseline;padding:12px 16px;background:#17324d;color:#fff;font-size:16px}
 .xi-file{font-size:13px;color:#c7d3de}
 .xi-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px 16px;overflow:auto}

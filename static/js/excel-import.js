@@ -474,6 +474,8 @@
         box.scrollTop = Math.max(0, (n - 1) * RH - box.clientHeight / 2 + RH * 2);
         renderPrev(true);
       }
+      const state = () => { const cols = {}; for (const k in sel) cols[k] = +sel[k].value; return { sheet: sh, replace: $('#xiReplace').checked, opts: { start: +start.value || 1, end: end.value ? +end.value : 0, cols, measure: meas.checked, tcvn: tcv.checked } }; };
+      function info() { if (cfg.info) $('#xiInfo').textContent = cfg.info(state()); }
       function autoGuess() {
         const g = guess(sh, tcv.checked); start.value = g.start;
         for (const k in g.cols) if (sel[k]) sel[k].value = g.cols[k];
@@ -488,8 +490,6 @@
         try { sh = await wb.load(curSheet); } finally { loading = false; }
         $('#xiPrev').scrollTop = 0; $('#xiPrev').scrollLeft = 0; end.value = ''; buildMap(false); autoGuess();
       };
-      const state = () => { const cols = {}; for (const k in sel) cols[k] = +sel[k].value; return { sheet: sh, replace: $('#xiReplace').checked, opts: { start: +start.value || 1, end: end.value ? +end.value : 0, cols, measure: meas.checked, tcvn: tcv.checked } }; };
-      function info() { if (cfg.info) $('#xiInfo').textContent = cfg.info(state()); }
       [start, end].forEach(inp => inp.addEventListener('wheel', e => {
         e.preventDefault(); if (!e.deltaY) return;
         const total = Math.max(1, lastUsed(sh)), cur = +inp.value || (inp === end ? total : 1);
