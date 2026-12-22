@@ -29,6 +29,16 @@ services:
       - path: /*
         name: Strict-Transport-Security
         value: max-age=15552000
+      # Cache trình duyệt cho file hầu như không đổi (mã nguồn app không cache lâu để bản mới có hiệu lực ngay).
+      - path: /js/vendor/*
+        name: Cache-Control
+        value: public, max-age=86400, stale-while-revalidate=604800
+      - path: /*.png
+        name: Cache-Control
+        value: public, max-age=604800
+      - path: /favicon.*
+        name: Cache-Control
+        value: public, max-age=604800
     autoDeployTrigger: commit
     envVars:
       - key: API_BASE_URL

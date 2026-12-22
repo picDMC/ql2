@@ -116,17 +116,16 @@ def ensure_profile(uid, email, name):
     hit = _profiles.get(key)
     if hit and hit[0] > time.monotonic():
         return dict(hit[1])
-    p = db.one('SELECT id::text AS id, email, name, role, active FROM public.profiles WHERE id = %s', (uid,))
+    from . import license
+    p = license.profile(uid)
     want_admin = email in admin_emails()
     if not p:
         db.run('INSERT INTO public.profiles (id, email, name, role) VALUES (%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING',
                (uid, email, name or email.split('@')[0], 'admin' if want_admin else 'user'))
-        p = db.one('SELECT id::text AS id, email, name, role, active FROM public.profiles WHERE id = %s', (uid,))
+        p = license.profile(uid)
     elif want_admin and p['role'] != 'admin':
         db.run("UPDATE public.profiles SET role = 'admin' WHERE id = %s", (uid,))
         p['role'] = 'admin'
-    from . import license
-    p.update(license.load(uid))   # bản quyền (nhớ cùng hồ sơ PROFILE_TTL giây)
     if len(_profiles) > _CACHE_MAX:
         _profiles.clear()
     _profiles[key] = (time.monotonic() + _PROFILE_TTL, dict(p))
@@ -161,6 +160,11 @@ def _write_audit(row):
         db.run('INSERT INTO public.audit (id, at, user_id, action, ref, detail) VALUES (%s,%s,%s,%s,%s,%s)', row)
     except Exception as e:  # noqa: BLE001
         log.warning(f'audit: {e!r}')
+
+
+def background(fn, *args):
+    """Chạy việc phụ ở luồng nền, không bắt người dùng chờ."""
+    _audit_pool.submit(fn, *args)
 
 
 def audit(user_id, action, ref=None, detail=None):

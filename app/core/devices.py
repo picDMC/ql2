@@ -12,7 +12,7 @@ import time
 from fastapi import HTTPException, Request
 
 from .. import db
-from .auth import now_iso
+from .auth import background, now_iso
 
 log = logging.getLogger('devices')
 IDLE_MIN = 10            # quá số phút này không hoạt động thì coi là "đang nghỉ"
@@ -21,6 +21,8 @@ DEVICE_IDLE_MIN = int(os.getenv('DEVICE_IDLE_MIN', '15'))
 KEEP = 20                # mỗi người giữ tối đa số thiết bị gần nhất
 _ID = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
 _ready, _lock, _seen = False, threading.Lock(), {}
+_OK_TTL = float(os.getenv('DEVICE_CHECK_TTL', '30'))   # thiết bị vừa được phép thì khỏi truy vấn lại trong ngần này giây
+_allowed = {}
 
 
 def device_id(request: Request):
@@ -61,13 +63,20 @@ def touch(uid, request: Request):
         t = now_iso()
         db.run('insert into public.user_devices (user_id, device_id, label, first_seen, last_seen) values (%s,%s,%s,%s,%s) '
                'on conflict (user_id, device_id) do update set last_seen = excluded.last_seen, label = excluded.label', (uid, did, label(request), t, t))
-        db.run('delete from public.user_devices where user_id = %s and device_id not in '
-               '(select device_id from public.user_devices where user_id = %s order by last_seen desc limit %s)', (uid, uid, KEEP))
+        background(_prune, uid)
         if len(_seen) > 5000:
             _seen.clear()
         _seen[(uid, did)] = now
     except Exception:  # noqa: BLE001
         log.warning('Không ghi nhận được thiết bị', exc_info=True)
+
+
+def _prune(uid):
+    try:
+        db.run('delete from public.user_devices where user_id = %s and device_id not in '
+               '(select device_id from public.user_devices where user_id = %s order by last_seen desc limit %s)', (uid, uid, KEEP))
+    except Exception:  # noqa: BLE001
+        log.warning('Không dọn được thiết bị cũ', exc_info=True)
 
 
 def enforce(uid, request: Request):
@@ -77,6 +86,8 @@ def enforce(uid, request: Request):
         return
     did = device_id(request)
     if did:
+        if _allowed.get((uid, did), 0) > time.monotonic():
+            return
         try:
             _ensure()
             since = (datetime.now(timezone.utc) - timedelta(minutes=DEVICE_IDLE_MIN)).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
@@ -84,6 +95,10 @@ def enforce(uid, request: Request):
         except Exception:  # noqa: BLE001
             log.warning('Không kiểm tra được số thiết bị', exc_info=True)
             return
+        if did in ids[:DEVICE_LIMIT]:
+            if len(_allowed) > 5000:
+                _allowed.clear()
+            _allowed[(uid, did)] = time.monotonic() + _OK_TTL
         if did not in ids[DEVICE_LIMIT:]:
             return
     raise HTTPException(403, f'Tài khoản chỉ dùng cùng lúc trên {DEVICE_LIMIT} thiết bị. Ngừng dùng thiết bị khác {DEVICE_IDLE_MIN} phút rồi thử lại.')

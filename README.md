@@ -61,7 +61,7 @@ Giữ nguyên `DATABASE_URL`, chạy `001_init.sql`. Mỗi người dùng cũ đ
 
 ## Bản quyền
 
-Chạy thêm `scripts/migrations/005_license.sql` **trước khi deploy**. Kích hoạt sau khi nhận chuyển khoản, trong Supabase → SQL Editor:
+Chạy thêm `scripts/migrations/005_license.sql` **trước khi deploy**. Nên chạy thêm `006_indexes.sql` (chỉ mục tăng tốc). Kích hoạt sau khi nhận chuyển khoản, trong Supabase → SQL Editor:
 `select public.activate_pro('khach@example.com', 'biz', 'ghi chú');` (gói 1m, 3m, 6m, 1y, biz).
 
 Miễn phí: 2 dự án, 3 lần xuất/in mỗi ngày, 10 trang (biên bản) đầu. Bản quyền: không giới hạn, đủ chức năng như quản trị (Nhập Excel, Xuất Word), dùng cùng lúc 2 thiết bị (`DEVICE_LIMIT`); không có quyền quản trị người dùng và dự án của người khác.

@@ -344,10 +344,10 @@
   }
 
   // ---------- trang dự án ----------
-  async function projectPage(id, tab) {
+  async function projectPage(id, tab, pre) {
     // Gọi song song thông tin dự án và dữ liệu của tab để giảm thời gian chờ
     const extra = tab === 'members' ? api('GET', `/projects/${id}/members`) : !['sheet', 'print', 'settings', 'comments'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
-    const [proj, data] = await Promise.all([api('GET', '/projects/' + id), extra]);
+    const [proj, data] = await Promise.all([pre || api('GET', '/projects/' + id), extra]);
     setTitle(proj.name); ownsCur = !!proj.can_edit;
     if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, canWrite: canWrite(), wordLimited, themeBtn, userBox, needLogin }, proj); return; }
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án'], ['comments', 'Bình luận']];
@@ -490,8 +490,8 @@
   }
 
   // ---------- trình soạn biên bản ----------
-  async function docPage(id) {
-    const doc = await api('GET', '/documents/' + id + '?include=project');
+  async function docPage(id, pre) {
+    const doc = await (pre || api('GET', '/documents/' + id + '?include=project'));
     const proj = doc.project || await api('GET', '/projects/' + doc.project_id);   // chế độ dùng thử không trả kèm dự án
     delete doc.project;
     const tpl = tplByCode(doc.template_code);
@@ -685,6 +685,7 @@
     printRoot.innerHTML = '';
     setTitle();
     const parts = (location.hash || '#/projects').slice(2).split('/');
+    let pre = null;
     try {
       await Auth.ready;
       const catP = CAT ? null : loadCatalog();   // tải song song với /auth/me
@@ -696,6 +697,11 @@
         ME = QLLocal.me;   // chưa đăng nhập: dùng thử
       } else {
         if (!ME || ME.guest) {
+          // Mở thẳng dự án/biên bản: tải dữ liệu song song với /auth/me, bớt 1 lượt chờ
+          if (parts[1] && (parts[0] === 'p' || parts[0] === 'd')) {
+            pre = api('GET', parts[0] === 'p' ? '/projects/' + parts[1] : '/documents/' + parts[1] + '?include=project');
+            pre.catch(() => {});
+          }
           try { ME = (await api('GET', '/auth/me')).user; }
           catch (x) {   // giữ phiên đăng nhập để bấm "Thử lại" không phải nhập lại mật khẩu (401 đã được api() đăng xuất)
             ME = null;
@@ -706,8 +712,8 @@
         if (parts[0] === 'login' || parts[0] === 'signup') { location.hash = '#/projects'; return; }
       }
       if (!CAT) { CAT = await catP; CAT.groups = [...new Set(CAT.templates.map((t) => t.group))]; }
-      if (parts[0] === 'p' && parts[1]) return await projectPage(parts[1], parts[2] || 'sheet');
-      if (parts[0] === 'd' && parts[1]) return await docPage(parts[1]);
+      if (parts[0] === 'p' && parts[1]) return await projectPage(parts[1], parts[2] || 'sheet', pre);
+      if (parts[0] === 'd' && parts[1]) return await docPage(parts[1], pre);
       if (parts[0] === 'users' && !ME.guest) return await usersPage();
       if (parts[0] === 'account') return accountPage();
       return await projectsPage();

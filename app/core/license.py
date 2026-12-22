@@ -15,13 +15,20 @@ FREE_EXPORTS = int(os.getenv('FREE_EXPORTS_PER_DAY', '3'))
 _TODAY = "(now() at time zone 'Asia/Ho_Chi_Minh')::date"
 
 
-def load(uid):
+_BASE_COLS = 'id::text AS id, email, name, role, active'
+_PRO_COLS = "(plan='pro' AND (pro_until IS NULL OR pro_until>now())) AS pro, pro_until, plan_type"
+
+
+def profile(uid):
+    """Hồ sơ + bản quyền trong 1 truy vấn (None nếu chưa có hồ sơ)."""
     try:
-        r = db.one("SELECT (plan='pro' AND (pro_until IS NULL OR pro_until>now())) AS pro, pro_until, plan_type FROM public.profiles WHERE id=%s", (uid,))
+        r = db.one(f'SELECT {_BASE_COLS}, {_PRO_COLS} FROM public.profiles WHERE id=%s', (uid,))
     except UndefinedColumn:   # chưa chạy migration 005: mọi người là bản miễn phí
-        r = None
-    until = r and r['pro_until']
-    return {'pro': bool(r and r['pro']), 'pro_until': until.isoformat() if until else None, 'plan_type': r and r['plan_type']}
+        r = db.one(f'SELECT {_BASE_COLS} FROM public.profiles WHERE id=%s', (uid,))
+    if r:
+        until = r.get('pro_until')
+        r.update(pro=bool(r.get('pro')), pro_until=until.isoformat() if until else None, plan_type=r.get('plan_type'))
+    return r
 
 
 def is_pro(user):

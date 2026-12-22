@@ -96,27 +96,31 @@ def users_patch(uid: str, body: dict = Body(...), a=Depends(admin_user)):
 
 
 # ---------- Dự án ----------
-def party_of(user, project_id):
-    m = db.one('SELECT m.party FROM public.projects p LEFT JOIN public.project_members m ON m.project_id = p.id AND m.user_id = %s '
-               'WHERE p.id = %s AND p.deleted = 0', (user['id'], project_id))
-    if not m:
-        return False, None
-    return True, ('quan_tri' if user['role'] == 'admin' else m['party'])
+PROJECT_COLS = ', p.id, p.name, p.data, p.updated_at'
+_MEMBER_JOIN = ' LEFT JOIN public.project_members m ON m.project_id = p.id AND m.user_id = %s'
 
 
-def is_creator(user, project_id):
-    return bool(db.one('SELECT 1 AS x FROM public.projects WHERE id = %s AND created_by = %s', (project_id, user['id'])))
+def _allow(user, row, need=None):
+    """Xét quyền từ dòng (created_by, my_party) đã lấy kèm trong truy vấn."""
+    party = 'quan_tri' if user['role'] == 'admin' else row['my_party']
+    if not party:
+        raise HTTPException(403, 'Bạn chưa được thêm vào dự án này.')
+    if need and user['role'] != 'admin' and row['created_by'] != user['id']:   # 'edit' / 'owner': chỉ người tạo dự án hoặc admin
+        raise HTTPException(403, 'Chỉ người tạo dự án được sửa hồ sơ. Bạn chỉ được xem và bình luận.')
+    return party
+
+
+def access(user, project_id, need=None, cols=''):
+    """Kiểm tra quyền và lấy luôn cột của dự án trong 1 truy vấn. `cols` chỉ nhận hằng số trong mã. -> (party, row)"""
+    row = db.one('SELECT p.created_by, m.party AS my_party' + cols + ' FROM public.projects p' + _MEMBER_JOIN
+                 + ' WHERE p.id = %s AND p.deleted = 0', (user['id'], project_id))
+    if not row:
+        raise HTTPException(404, 'Không tìm thấy dự án.')
+    return _allow(user, row, need), row
 
 
 def guard(user, project_id, need=None):
-    exists, party = party_of(user, project_id)
-    if not exists:
-        raise HTTPException(404, 'Không tìm thấy dự án.')
-    if not party:
-        raise HTTPException(403, 'Bạn chưa được thêm vào dự án này.')
-    if need and user['role'] != 'admin' and not is_creator(user, project_id):   # 'edit' / 'owner': chỉ người tạo dự án hoặc admin
-        raise HTTPException(403, 'Chỉ người tạo dự án được sửa hồ sơ. Bạn chỉ được xem và bình luận.')
-    return party
+    return access(user, project_id, need)[0]
 
 
 def project_out(p, party):
@@ -149,19 +153,18 @@ def projects_create(body: dict = Body(...), u=Depends(current_user)):
 
 @router.get('/projects/{pid}')
 def projects_get(pid: str, u=Depends(current_user)):
-    party = guard(u, pid)
-    p = db.one('SELECT * FROM public.projects WHERE id = %s', (pid,))
+    party, p = access(u, pid, cols=PROJECT_COLS)
     return {**project_out(p, party), 'can_edit': u['role'] == 'admin' or p['created_by'] == u['id']}
 
 
 @router.put('/projects/{pid}')
 def projects_update(pid: str, body: dict = Body(...), u=Depends(current_user)):
-    party = guard(u, pid, 'owner')
+    party, cur = access(u, pid, 'owner', ', p.data')
     name = str(body.get('name') or '').strip()
     if not name:
         return err(400, 'Nhập tên dự án.')
     data = dict(body.get('data') or {})
-    old = parse(db.one('SELECT data FROM public.projects WHERE id = %s', (pid,))['data'])
+    old = parse(cur['data'])
     data.pop('bang', None)          # bảng tính chỉ lưu qua /sheets, không để bản cũ ở trình duyệt ghi đè
     if 'bang' in old:
         data['bang'] = old['bang']
@@ -174,11 +177,11 @@ def projects_update(pid: str, body: dict = Body(...), u=Depends(current_user)):
 @router.put('/projects/{pid}/sheets')
 def sheets_save(pid: str, body: dict = Body(...), u=Depends(current_user)):
     """Lưu bảng tính (Tiến độ, Vật liệu, Thiết lập): mọi vai trò được sửa; kiểm tra phiên bản."""
-    guard(u, pid, 'edit')
+    _party, cur = access(u, pid, 'edit', ', p.data')
     bang = body.get('bang')
     if not isinstance(bang, dict):
         return err(400, 'Thiếu dữ liệu bảng tính.')
-    raw = db.one('SELECT data FROM public.projects WHERE id = %s', (pid,))['data']
+    raw = cur['data']
     data = parse(raw)
     ver = (data.get('bang') or {}).get('v', 0)
     conflict = 'Bảng tính vừa được người khác sửa. Tải lại trang để xem bản mới nhất.'
@@ -266,7 +269,8 @@ DOC_SELECT = 'SELECT d.*, u.name AS updated_by_name FROM public.documents d LEFT
 @router.get('/projects/{pid}/documents')
 def docs_list(pid: str, u=Depends(current_user)):
     guard(u, pid)
-    return [doc_out(d) for d in db.all_(DOC_SELECT + ' WHERE d.project_id = %s AND d.deleted = 0 ORDER BY d.created_at', (pid,))]
+    # trả JSONResponse thẳng: dữ liệu đã là kiểu JSON, khỏi để FastAPI duyệt lại từng phần tử
+    return JSONResponse([doc_out(d) for d in db.all_(DOC_SELECT + ' WHERE d.project_id = %s AND d.deleted = 0 ORDER BY d.created_at', (pid,))])
 
 
 def _nat(s):
@@ -288,7 +292,7 @@ def docs_print(pid: str, request: Request, u=Depends(current_user)):
     if q.get('to'):
         rows = [d for d in rows if d['updated_at'] <= q['to'] + 'T23:59:59.999Z']
     rows.sort(key=lambda d: (ORDER.get(d['template_code'], -1), _nat(d['number']), _nat(d['created_at'])))
-    return [doc_out(d, True) for d in rows]
+    return JSONResponse([doc_out(d, True) for d in rows])
 
 
 @router.get('/projects/{pid}/export')
@@ -317,28 +321,28 @@ def docs_create(pid: str, body: dict = Body(...), u=Depends(current_user)):
                     'created_at': t, 'updated_at': t, 'updated_by_name': u['name']}, True)
 
 
-def load_doc(doc_id, user, need=None):
-    d = db.one(DOC_SELECT + ' WHERE d.id = %s AND d.deleted = 0', (doc_id,))
-    if not d:
-        raise HTTPException(404, 'Không tìm thấy biên bản.')
-    return d, guard(user, d['project_id'], need)
-
-
 def check_doc(doc_id, user, need=None):
-    """Như load_doc nhưng không tải nội dung biên bản (dùng khi lưu/xóa)."""
-    d = db.one('SELECT id, project_id FROM public.documents WHERE id = %s AND deleted = 0', (doc_id,))
+    """Kiểm tra quyền trên biên bản trong 1 truy vấn, không tải nội dung (dùng khi lưu/xóa)."""
+    d = db.one('SELECT d.id, p.id AS project_id, p.created_by, m.party AS my_party FROM public.documents d '
+               'LEFT JOIN public.projects p ON p.id = d.project_id AND p.deleted = 0' + _MEMBER_JOIN
+               + ' WHERE d.id = %s AND d.deleted = 0', (user['id'], doc_id))
     if not d:
         raise HTTPException(404, 'Không tìm thấy biên bản.')
-    guard(user, d['project_id'], need)
+    if not d['project_id']:
+        raise HTTPException(404, 'Không tìm thấy dự án.')
+    _allow(user, d, need)
     return d
 
 
 @router.get('/documents/{did}')
 def docs_get(did: str, include: str = '', u=Depends(current_user)):
-    d, party = load_doc(did, u)
+    d = db.one(DOC_SELECT + ' WHERE d.id = %s AND d.deleted = 0', (did,))
+    if not d:
+        raise HTTPException(404, 'Không tìm thấy biên bản.')
+    with_project = include == 'project'   # trình soạn lấy luôn dự án, bớt 1 lượt gọi
+    party, p = access(u, d['project_id'], cols=PROJECT_COLS if with_project else '')
     out = {**doc_out(d, True), 'party': party}
-    if include == 'project':   # trình soạn lấy luôn dự án, bớt 1 lượt gọi
-        p = db.one('SELECT * FROM public.projects WHERE id = %s', (d['project_id'],))
+    if with_project:
         out['project'] = {**project_out(p, party), 'can_edit': u['role'] == 'admin' or p['created_by'] == u['id']}
     return out
 
