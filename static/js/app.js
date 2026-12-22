@@ -56,6 +56,11 @@
   const canWrite = () => !!ME && (!!ME.guest || ME.role === 'admin' || ownsCur);
   // Admin và bản quyền Pro dùng đủ chức năng (Nhập Excel, Xuất Word). Quản trị hệ thống (người dùng, dự án người khác) vẫn chỉ admin.
   const hasFull = () => !!ME && (ME.role === 'admin' || !!ME.pro);
+  // Khách (chưa đăng nhập) thấy đủ nút như admin, bấm vào thì nhắc đăng nhập.
+  function needLogin() {
+    const d = modal('Yêu cầu đăng nhập', h('p', {}, 'Bạn cần đăng nhập mới sử dụng được đầy đủ tất cả các chức năng.'),
+      h('a', { class: 'btn', href: '#/login', on: { click: () => d.close() } }, 'Đăng nhập / đăng ký'));
+  }
   // Lấy 1 lượt xuất/in rồi cắt theo giới hạn bản quyền. Trả null nếu không được xuất.
   async function takeExport(html) {
     try {
@@ -354,11 +359,11 @@
     const extra = tab === 'members' ? api('GET', `/projects/${id}/members`) : !['sheet', 'print', 'settings', 'comments'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
     const [proj, data] = await Promise.all([api('GET', '/projects/' + id), extra]);
     setTitle(proj.name); ownsCur = !!proj.can_edit;
-    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, canWrite: canWrite(), wordLimited, themeBtn, userBox }, proj); return; }
-    const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án'], ...(ME.guest ? [] : [['comments', 'Bình luận']])];
+    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, canWrite: canWrite(), wordLimited, themeBtn, userBox, needLogin }, proj); return; }
+    const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án'], ['comments', 'Bình luận']];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),
-      h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: `#/p/${id}/${k}`, class: k === tab ? 'on' : '' }, l))), body), 'projects');
+      h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: `#/p/${id}/${k}`, class: k === tab ? 'on' : '', on: { click: (e) => { if (ME.guest && k === 'comments') { e.preventDefault(); needLogin(); } } } }, l))), body), 'projects');
     if (tab === 'print') await printTab(body, proj);
     else if (tab === 'members') await membersTab(body, proj, data);
     else if (tab === 'settings') settingsTab(body, proj);
@@ -415,16 +420,16 @@
         const html = docs.map((d) => R.renderDoc(tplByCode(d.template_code), d, proj, CAT)).join('\n');
         printRoot.innerHTML = ''; pages = html; prev.innerHTML = html; prev.hidden = !docs.length;
         info.textContent = docs.length ? `${docs.length} biên bản sẵn sàng, xếp theo nhóm và số biên bản.` : 'Không có biên bản nào khớp lựa chọn.';
-        printBtn.disabled = wordBtn.disabled = !docs.length;
+        printBtn.disabled = !docs.length; wordBtn.disabled = !ME.guest && !docs.length;
       } catch (e) { fail(e); }
     };
     printBtn = h('button', { class: 'btn alt', disabled: true, on: { click: () => printLimited(pages) } }, 'In tất cả / Lưu PDF');
-    wordBtn = h('button', { class: 'btn ok', disabled: true, on: { click: () => wordLimited(pages, `${slug(proj.name)}-${new Date().toISOString().slice(0, 10)}.doc`) } }, 'Tải file Word');
+    wordBtn = h('button', { class: 'btn ok', disabled: !ME.guest, on: { click: () => ME.guest ? needLogin() : wordLimited(pages, `${slug(proj.name)}-${new Date().toISOString().slice(0, 10)}.doc`) } }, 'Tải file Word');
     body.append(h('div', { class: 'card' },
       h('div', { class: 'grid2' }, h('div', { class: 'fld' }, h('label', {}, 'Cập nhật từ ngày'), from), h('div', { class: 'fld' }, h('label', {}, 'Đến ngày'), to))),
       h('h3', {}, 'Biểu mẫu cần in'), tplBox,
-      h('div', { class: 'bar' }, h('button', { class: 'btn', on: { click: run } }, 'Gom biên bản'), hasFull() ? wordBtn : null, printBtn,
-        !hasFull() ? null : h('span', { class: 'muted small' }, 'File Word gồm mọi biên bản đã gom, mỗi biên bản một trang; mở bằng Word để chỉnh sửa rồi in.')),
+      h('div', { class: 'bar' }, h('button', { class: 'btn', on: { click: run } }, 'Gom biên bản'), hasFull() || ME.guest ? wordBtn : null, printBtn,
+        !(hasFull() || ME.guest) ? null : h('span', { class: 'muted small' }, 'File Word gồm mọi biên bản đã gom, mỗi biên bản một trang; mở bằng Word để chỉnh sửa rồi in.')),
       info, prev);
   }
 
@@ -434,8 +439,8 @@
     const party = h('select', {}, PARTIES.map((p) => h('option', { value: p, selected: p === 'nttc' }, partyName(p))));
     body.append(
       ME.guest ? h('div', { class: 'card' }, h('p', {}, 'Chế độ dùng thử chỉ có một người dùng (bạn, quyền quản trị dự án). Đăng nhập để thêm thành viên và phân vai trò từng bên: chủ đầu tư, TVGS, nhà thầu...'), h('a', { class: 'btn', href: '#/login' }, 'Đăng nhập / đăng ký')) : null,
-      owner ? h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, email), party,
-        h('button', { class: 'btn', on: { click: async () => { try { await api('POST', `/projects/${proj.id}/members`, { email: email.value, party: party.value }); projectPage(proj.id, 'members'); } catch (e) { fail(e); } } } }, 'Thêm thành viên'))) : null,
+      owner || ME.guest ? h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, email), party,
+        h('button', { class: 'btn', on: { click: async () => { if (ME.guest) return needLogin(); try { await api('POST', `/projects/${proj.id}/members`, { email: email.value, party: party.value }); projectPage(proj.id, 'members'); } catch (e) { fail(e); } } } }, 'Thêm thành viên'))) : null,
       h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Họ tên'), h('th', {}, 'Email'), h('th', {}, 'Vai trò'), owner ? h('th', {}) : null),
         rows.map((m) => h('tr', {}, h('td', {}, m.name), h('td', {}, m.email),
           h('td', {}, owner ? h('select', { on: { change: async (e) => { try { await api('PUT', `/projects/${proj.id}/members/${m.id}`, { party: e.target.value }); toast('Đã đổi vai trò.'); } catch (x) { fail(x); } } } },
@@ -648,7 +653,7 @@
     const pvBtn = h('button', { class: 'btn alt', on: { click: togglePrev } }, 'Xem trước');
     const acts = [pvBtn,
       h('button', { class: 'btn alt', on: { click: () => printLimited(R.renderDoc(tpl, doc, proj, CAT)) } }, 'In / Lưu PDF')];
-    if (hasFull()) acts.splice(1, 0, h('button', { class: 'btn', on: { click: () => wordLimited(R.renderDoc(tpl, doc, proj, CAT), `${slug(tpl.code + '-' + (doc.number || ''))}.doc`) } }, 'Tải file Word'));
+    if (hasFull() || ME.guest) acts.splice(1, 0, h('button', { class: 'btn', on: { click: () => ME.guest ? needLogin() : wordLimited(R.renderDoc(tpl, doc, proj, CAT), `${slug(tpl.code + '-' + (doc.number || ''))}.doc`) } }, 'Tải file Word'));
     if (editable) acts.push(h('button', { class: 'btn alt', on: { click: async () => { if (!confirm('Xóa biên bản này?')) return; try { dirty = false; await api('DELETE', '/documents/' + id); location.hash = `#/p/${proj.id}/docs`; } catch (e) { fail(e); } } } }, 'Xóa'));
 
     shell(h('div', {},

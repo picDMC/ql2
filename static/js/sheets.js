@@ -571,8 +571,8 @@
     };
     const undoBtn = btn(IC.undo, 'Hoàn tác (Ctrl+Z)', () => { grid && grid.undo(); });
     const redoBtn = btn(IC.redo, 'Làm lại (Ctrl+Y)', () => { grid && grid.redo(); });
-    const importBtn = btn(IC.xls, 'Nhập file Excel dự toán', () => fileIn.click(), 'Nhập');
-    const wordBtn = btn(IC.doc, 'Xuất file Word (các biểu mẫu đã link ở sheet Thiết lập, cho các dòng đã tick Chọn)', exportWord, 'Xuất');
+    const importBtn = btn(IC.xls, 'Nhập file Excel dự toán', () => (ME.guest ? ctx.needLogin() : fileIn.click()), 'Nhập');
+    const wordBtn = btn(IC.doc, 'Xuất file Word (các biểu mẫu đã link ở sheet Thiết lập, cho các dòng đã tick Chọn)', () => (ME.guest ? ctx.needLogin() : exportWord()), 'Xuất');
     const provSel = h('select', { 'aria-label': 'Tỉnh/thành phố', title: owner ? 'Tỉnh/thành (ghi ở nơi lập biên bản)' : 'Chỉ quản trị viên được đổi tỉnh/thành', disabled: !owner, on: { change: (e) => { proj.data.tinh_thanh = e.target.value; changed(true); if (current === 'thongtin') draw(); } } },
       [h('option', { value: '' }, 'Tỉnh/thành'), ...[...new Set([...(proj.data.tinh_thanh ? [proj.data.tinh_thanh] : []), ...PROVINCES])].map((p) => h('option', { value: p, selected: p === proj.data.tinh_thanh }, p))]);
     const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
@@ -585,7 +585,7 @@
       importBtn, wordBtn, h('label', { class: 'xl-prov' }, provSel),
       h('span', { class: 'xl-grow' }),
       h('nav', { class: 'xl-links' }, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}` }, l))),
-      ME && !ME.guest ? h('a', { class: 'xl-btn lbl', href: `#/p/${proj.id}/comments`, title: 'Bình luận' }, h('span', {}, 'Bình luận')) : null,
+      ME ? h('a', { class: 'xl-btn lbl', href: `#/p/${proj.id}/comments`, title: 'Bình luận', on: { click: (e) => { if (ME.guest) { e.preventDefault(); ctx.needLogin(); } } } }, h('span', {}, 'Bình luận')) : null,
       fsBtn, h('div', { class: 'hd-tools xl-tools' }, ctx.themeBtn(), badge, ctx.userBox()), fileIn);
 
 
@@ -634,7 +634,7 @@
       fmtbar.classList.toggle('fmt-off', !edit);
       fmtbar.querySelectorAll('button,select').forEach((x) => { x.disabled = !edit; });
       undoBtn.disabled = !(on && grid.canUndo()); redoBtn.disabled = !(on && grid.canRedo());
-      const full = ME.role === 'admin' || !!ME.pro;   // Nhập Excel, Xuất Word: admin và bản quyền Pro
+      const full = ME.role === 'admin' || !!ME.pro || !!ME.guest;   // Nhập Excel, Xuất Word: admin, Pro; khách thấy nút nhưng phải đăng nhập
       importBtn.hidden = !edit || !full; wordBtn.hidden = !on || !full;
       if (!on) return;
       const f = grid.fmtOf();
