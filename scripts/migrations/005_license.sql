@@ -1,5 +1,5 @@
 -- Bản quyền QLCL (chạy 1 lần trong Supabase → SQL Editor, sau 001_init.sql; chạy lại an toàn).
--- Kích hoạt sau khi nhận chuyển khoản (gói: 1m, 3m, 6m, 1y, biz; còn hạn thì cộng dồn):
+-- Kích hoạt sau khi nhận chuyển khoản (gói: 1m, 3m, 6m, 1y, biz; hạn tính từ ngày kích hoạt):
 --   select public.activate_pro('khach@example.com', 'biz', 'CK 22/12 - 1.990.000đ');
 -- Thu hồi:          update public.profiles set plan='free', pro_until=null where email='khach@example.com';
 -- Khóa tài khoản:   update public.profiles set active=false where email='khach@example.com';
@@ -21,7 +21,7 @@ begin
   select * into r from public.profiles where lower(email) = lower(p_email);
   if not found then raise exception 'Không thấy tài khoản %', p_email; end if;
   if r.plan = 'pro' and r.pro_until is null then return p_email || ' đã có bản quyền không thời hạn'; end if;
-  until_ := (case when r.plan = 'pro' and r.pro_until > now() then r.pro_until else now() end) + iv;
+  until_ := now() + iv;   -- tính từ ngày kích hoạt, không cộng dồn: chạy lại lệnh không làm hạn tăng thêm
   update public.profiles set plan='pro', plan_type=p_type, pro_until=until_, note=coalesce(p_note, note) where id = r.id;
   return p_email || ' → Pro ' || p_type || ' đến ' || until_::date;
 end $$;

@@ -30,3 +30,11 @@ def test_xuat_khi_thieu_cot_dem(client):
     _, u = make_user('thieucot@test.vn')
     db.run('alter table public.profiles drop column export_on, drop column export_count')
     assert client.post('/api/export-slot', headers=u).json() == {'max_pages': 10, 'left': 2}
+
+
+def test_kich_hoat_lai_khong_cong_don(client):
+    make_user('lai@test.vn')
+    for _ in range(3):
+        db.run("select public.activate_pro('lai@test.vn', '1y')")
+    r = db.one("select pro_until <= now() + interval '1 year' as ok from public.profiles where email='lai@test.vn'")
+    assert r['ok']
