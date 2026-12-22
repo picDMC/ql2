@@ -59,6 +59,6 @@ services:
       - key: ADMIN_EMAILS   # email quản trị hệ thống (cách nhau dấu phẩy)
         sync: false
       - key: DB_POOL_MIN
-        value: "0"
+        value: "1"
       - key: DB_POOL_MAX
         value: "5"

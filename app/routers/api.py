@@ -42,6 +42,12 @@ def health():
         return {'ok': True, 'database': 'unavailable', 'error': str(e)[:200]}
 
 
+@router.get('/ping')
+def ping():
+    """Giữ máy chủ thức (không chạm CSDL)."""
+    return {'ok': True}
+
+
 @router.get('/catalog')
 def catalog(_u=Depends(current_user)):
     return CATALOG
@@ -81,13 +87,11 @@ def users_patch(uid: str, body: dict = Body(...), a=Depends(admin_user)):
 
 # ---------- Dự án ----------
 def party_of(user, project_id):
-    p = db.one('SELECT id FROM public.projects WHERE id = %s AND deleted = 0', (project_id,))
-    if not p:
+    m = db.one('SELECT m.party FROM public.projects p LEFT JOIN public.project_members m ON m.project_id = p.id AND m.user_id = %s '
+               'WHERE p.id = %s AND p.deleted = 0', (user['id'], project_id))
+    if not m:
         return False, None
-    if user['role'] == 'admin':
-        return True, 'quan_tri'
-    m = db.one('SELECT party FROM public.project_members WHERE project_id = %s AND user_id = %s', (project_id, user['id']))
-    return True, (m['party'] if m else None)
+    return True, ('quan_tri' if user['role'] == 'admin' else m['party'])
 
 
 def guard(user, project_id, need=None):

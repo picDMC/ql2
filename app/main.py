@@ -56,6 +56,7 @@ app.add_middleware(
     allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allow_headers=['*'],
     expose_headers=['Content-Disposition', 'Retry-After'],
+    max_age=7200,   # trình duyệt nhớ kết quả preflight OPTIONS lâu hơn
 )
 app.add_middleware(GZipMiddleware, minimum_size=500, compresslevel=3)
 app.add_middleware(SecurityHeadersMiddleware)

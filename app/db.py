@@ -34,7 +34,7 @@ def _get_pool():
                 conninfo=url,
                 min_size=int(os.getenv("DB_POOL_MIN", "1")),
                 max_size=int(os.getenv("DB_POOL_MAX", "5")),
-                kwargs={"row_factory": dict_row, "prepare_threshold": None},   # pooler của Supabase (pgbouncer) không hỗ trợ prepared statement
+                kwargs={"row_factory": dict_row, "prepare_threshold": None, "autocommit": True},   # pooler của Supabase (pgbouncer) không hỗ trợ prepared statement
                 max_idle=float(os.getenv("DB_POOL_MAX_IDLE", "60")),
                 max_lifetime=float(os.getenv("DB_POOL_MAX_LIFETIME", "1800")),
                 check=_check,
@@ -46,7 +46,7 @@ def _get_pool():
 
 @contextmanager
 def get_conn():
-    """Yield một kết nối từ pool, tự commit khi xong và trả lại pool."""
+    """Yield một kết nối từ pool (autocommit: mỗi truy vấn 1 lượt đi-về, không BEGIN/COMMIT), dùng xong trả lại pool."""
     with _get_pool().connection() as conn:
         yield conn
         try:

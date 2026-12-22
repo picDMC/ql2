@@ -260,20 +260,21 @@
 
   // ---------- trang dự án ----------
   async function projectPage(id, tab) {
-    const proj = await api('GET', '/projects/' + id);
+    // Gọi song song thông tin dự án và dữ liệu của tab để giảm thời gian chờ
+    const extra = tab === 'members' ? api('GET', `/projects/${id}/members`) : !['sheet', 'print', 'settings'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
+    const [proj, data] = await Promise.all([api('GET', '/projects/' + id), extra]);
     if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu }, proj); return; }
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),
       h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: `#/p/${id}/${k}`, class: k === tab ? 'on' : '' }, l))), body), 'projects');
     if (tab === 'print') await printTab(body, proj);
-    else if (tab === 'members') await membersTab(body, proj);
+    else if (tab === 'members') await membersTab(body, proj, data);
     else if (tab === 'settings') settingsTab(body, proj);
-    else await docsTab(body, proj);
+    else await docsTab(body, proj, data);
   }
 
-  async function docsTab(body, proj) {
-    const docs = await api('GET', `/projects/${proj.id}/documents`);
+  async function docsTab(body, proj, docs) {
     const canEdit = proj.party !== 'xem';
     const sel = h('select', {}, CAT.groups.map((g) => h('optgroup', { label: g }, CAT.templates.filter((t) => t.group === g && t.kind !== 'chi_muc_danh_muc').map((t) => h('option', { value: t.code }, `${t.code} · ${t.name}`)))));
     const q = h('input', { type: 'text', placeholder: 'Tìm theo số, đối tượng…' });
@@ -334,8 +335,7 @@
       info, prev);
   }
 
-  async function membersTab(body, proj) {
-    const rows = await api('GET', `/projects/${proj.id}/members`);
+  async function membersTab(body, proj, rows) {
     const owner = proj.party === 'quan_tri' && !ME.guest;
     const email = h('input', { type: 'email', placeholder: 'Email tài khoản' });
     const party = h('select', {}, PARTIES.map((p) => h('option', { value: p, selected: p === 'nttc' }, partyName(p))));
@@ -560,6 +560,11 @@
   }
 
   // ---------- định tuyến ----------
+  // Danh mục biểu mẫu là file tĩnh trên CDN (giống hệt /api/catalog): không phải chờ máy chủ API
+  async function loadCatalog() {
+    try { const r = await fetch('/data/bieu-mau-nghiem-thu.json'); if (r.ok) return await r.json(); } catch { /* lấy từ API */ }
+    return api('GET', '/catalog');
+  }
   async function route() {
     closeAcct();
     if (cleanup) { const done = cleanup; cleanup = null; await done(); }
@@ -567,6 +572,8 @@
     const parts = (location.hash || '#/projects').slice(2).split('/');
     try {
       await Auth.ready;
+      const catP = CAT ? null : loadCatalog();   // tải song song với /auth/me
+      if (catP) catP.catch(() => {});
       if (parts[0] === 'reset') return resetPage();
       if (isGuest()) {
         if (parts[0] === 'signup') return signupPage();
@@ -579,7 +586,7 @@
         }
         if (parts[0] === 'login' || parts[0] === 'signup') { location.hash = '#/projects'; return; }
       }
-      if (!CAT) { CAT = await api('GET', '/catalog'); CAT.groups = [...new Set(CAT.templates.map((t) => t.group))]; }
+      if (!CAT) { CAT = await catP; CAT.groups = [...new Set(CAT.templates.map((t) => t.group))]; }
       if (parts[0] === 'p' && parts[1]) return await projectPage(parts[1], parts[2] || 'sheet');
       if (parts[0] === 'd' && parts[1]) return await docPage(parts[1]);
       if (parts[0] === 'users' && !ME.guest) return await usersPage();
