@@ -25,34 +25,47 @@ def test_toan_bo_luong(client):
     assert len(c.get(f'/api/projects/{p["id"]}/members', headers=gs).json()) == 3
 
     def mk(code, pile):
-        r = c.post(f'/api/projects/{p["id"]}/documents', headers=tc, json={'template_code': code, 'number': '01', 'data': {'f': {'doi_tuong_coc_so': pile}}})
+        r = c.post(f'/api/projects/{p["id"]}/documents', headers=admin, json={'template_code': code, 'number': '01', 'data': {'f': {'doi_tuong_coc_so': pile}}})
         assert r.status_code == 200, r.text
         return r.json()
     d1 = mk('NT-CKN-01', 'C01')
     assert d1['version'] == 1
-    sv = c.put(f'/api/documents/{d1["id"]}', headers=tc, json={'version': 1, 'number': '01/BBNT', 'data': {'f': {'doi_tuong_coc_so': 'C01', 'x': 1}}})
+    sv = c.put(f'/api/documents/{d1["id"]}', headers=admin, json={'version': 1, 'number': '01/BBNT', 'data': {'f': {'doi_tuong_coc_so': 'C01', 'x': 1}}})
     assert sv.status_code == 200 and sv.json()['version'] == 2                         # tự động lưu tăng phiên bản
-    cf = c.put(f'/api/documents/{d1["id"]}', headers=tc, json={'version': 1, 'number': '01', 'data': {'f': {}}})
+    cf = c.put(f'/api/documents/{d1["id"]}', headers=admin, json={'version': 1, 'number': '01', 'data': {'f': {}}})
     assert cf.status_code == 409 and cf.json()['current']['version'] == 2              # xung đột phiên bản
-    assert c.post(f'/api/documents/{d1["id"]}/status', headers=tc, json={'status': 'cho_duyet'}).status_code in (404, 405)   # không còn luồng gửi duyệt
+    assert c.post(f'/api/documents/{d1["id"]}/status', headers=admin, json={'status': 'cho_duyet'}).status_code in (404, 405)   # không còn luồng gửi duyệt
     d2 = mk('NT-CKN-02', 'C01')
-    assert c.put(f'/api/documents/{d2["id"]}', headers=gs, json={'version': 1, 'number': '02', 'data': {'f': {'doi_tuong_coc_so': 'C01'}}}).status_code == 200   # luôn sửa được
+    assert c.put(f'/api/documents/{d2["id"]}', headers=gs, json={'version': 1, 'number': '02', 'data': {'f': {'doi_tuong_coc_so': 'C01'}}}).status_code == 403   # không phải admin
 
     pr = c.get(f'/api/projects/{p["id"]}/print?templates=NT-CKN-01,NT-CKN-02', headers=gs).json()
     assert len(pr) == 2 and pr[0]['template_code'] == 'NT-CKN-01' and pr[0]['data']   # in hàng loạt đúng thứ tự
-    assert c.post(f'/api/projects/{p["id"]}/documents', headers=tc, json={'template_code': 'TN-CKN-01'}).status_code == 400
+    assert c.post(f'/api/projects/{p["id"]}/documents', headers=admin, json={'template_code': 'TN-CKN-01'}).status_code == 400
     assert c.put(f'/api/projects/{p["id"]}', headers=gs, json={'name': 'đổi', 'data': {}}).status_code == 403
     url = f'/api/projects/{p["id"]}/sheets'
     bang = {'tiendo': [{'ten': 'Đào móng'}]}
-    assert c.put(url, headers=tc, json={'version': 0, 'bang': bang}).json()['version'] == 1          # nhà thầu lưu được bảng tính
-    assert c.put(url, headers=gs, json={'version': 0, 'bang': bang}).status_code == 409             # xung đột phiên bản
+    assert c.put(url, headers=admin, json={'version': 0, 'bang': bang}).json()['version'] == 1
+    assert c.put(url, headers=admin, json={'version': 0, 'bang': bang}).status_code == 409             # xung đột phiên bản
     kept = c.put(f'/api/projects/{p["id"]}', headers=admin, json={'name': 'Dự án thử', 'data': {'du_an': 'Y'}}).json()
     assert kept['data']['bang']['tiendo'] == bang['tiendo']                                        # sửa thông tin không mất bảng
     ex = c.get(f'/api/projects/{p["id"]}/export', headers=tc)
     assert ex.status_code == 200 and 'attachment' in ex.headers['content-disposition']
-    assert c.delete(f'/api/documents/{d2["id"]}', headers=tc).status_code == 200
+    assert c.delete(f'/api/documents/{d2["id"]}', headers=admin).status_code == 200
     assert len(c.get(f'/api/projects/{p["id"]}/documents', headers=gs).json()) == 1
-    assert c.get('/api/documents/' + d1['id'], headers=gs).json()['updated_by_name'] == 'tc'
+    assert c.get('/api/documents/' + d1['id'], headers=gs).json()['updated_by_name'] == 'admin'
+
+    # tài khoản không phải admin: không tạo/sửa được, chỉ xem và bình luận theo vai trò
+    assert c.post('/api/projects', headers=gs, json={'name': 'X'}).status_code == 403
+    assert c.post(f'/api/projects/{p["id"]}/documents', headers=gs, json={'template_code': 'NT-CKN-01'}).status_code == 403
+    assert c.put(url, headers=gs, json={'version': 1, 'bang': bang}).status_code == 403
+    assert c.delete(f'/api/documents/{d1["id"]}', headers=gs).status_code == 403
+    cm = f'/api/projects/{p["id"]}/comments'
+    assert c.post(cm, headers=gs, json={'body': 'Đề nghị bổ sung', 'document_id': d1['id']}).status_code == 200
+    assert c.post(cm, headers=tc, json={'body': 'x'}).status_code == 403                  # nhà thầu chỉ xem
+    assert c.post(cm, headers=gs, json={'body': ' '}).status_code == 400
+    assert c.post(cm, headers=gs, json={'body': 'x', 'document_id': 'khac'}).status_code == 404
+    seen = c.get(cm, headers=tc).json()
+    assert seen['can_comment'] is False and seen['items'][0]['party'] == 'tvgs'
 
     # khóa tài khoản
     assert c.patch(f'/api/users/{tc_id}', headers=admin, json={'active': False}).status_code == 200

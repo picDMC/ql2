@@ -100,10 +100,8 @@ def guard(user, project_id, need=None):
         raise HTTPException(404, 'Không tìm thấy dự án.')
     if not party:
         raise HTTPException(403, 'Bạn chưa được thêm vào dự án này.')
-    if need == 'edit' and party == 'xem':
-        raise HTTPException(403, 'Vai trò Chỉ xem không được sửa.')
-    if need == 'owner' and party != 'quan_tri':
-        raise HTTPException(403, 'Chỉ quản trị dự án được làm việc này.')
+    if need and user['role'] != 'admin':   # 'edit' / 'owner': mọi thao tác ghi hồ sơ chỉ dành cho admin
+        raise HTTPException(403, 'Chỉ quản trị viên được tạo, sửa hồ sơ. Tài khoản của bạn chỉ được xem và bình luận.')
     return party
 
 
@@ -122,7 +120,7 @@ def projects_list(u=Depends(current_user)):
 
 
 @router.post('/projects')
-def projects_create(body: dict = Body(...), u=Depends(current_user)):
+def projects_create(body: dict = Body(...), u=Depends(admin_user)):
     name = str(body.get('name') or '').strip()
     if not name:
         return err(400, 'Nhập tên dự án.')
@@ -338,4 +336,55 @@ def docs_delete(did: str, u=Depends(current_user)):
     d, _party = load_doc(did, u, 'edit')
     db.run('UPDATE public.documents SET deleted = 1, updated_at = %s WHERE id = %s', (now_iso(), d['id']))
     audit(u['id'], 'doc_delete', d['id'])
+    return {'ok': True}
+
+
+# ---------- Bình luận ----------
+COMMENT_PARTIES = ('quan_tri', 'cdt', 'tvqlda', 'tvgs')   # quan_tri ở đây: admin hệ thống / quản trị dự án
+_comments_ready = False
+
+
+def _ensure_comments():
+    global _comments_ready
+    if _comments_ready:
+        return
+    db.run("create table if not exists public.comments (id text primary key, project_id text not null, document_id text not null default '', "
+           'user_id text not null, party text not null, body text not null, created_at text not null)')
+    db.run('create index if not exists idx_comments_project on public.comments (project_id, document_id)')
+    db.run('alter table public.comments enable row level security')
+    _comments_ready = True
+
+
+def _doc_in_project(pid, did):
+    return not did or db.one('SELECT id FROM public.documents WHERE id = %s AND project_id = %s AND deleted = 0', (did, pid))
+
+
+@router.get('/projects/{pid}/comments')
+def comments_list(pid: str, document_id: str = '', u=Depends(current_user)):
+    party = guard(u, pid)
+    _ensure_comments()
+    sql = ('SELECT c.id, c.document_id, c.party, c.body, c.created_at, u.name, d.template_code, d.number FROM public.comments c '
+           'LEFT JOIN public.profiles u ON u.id::text = c.user_id LEFT JOIN public.documents d ON d.id = c.document_id '
+           "WHERE c.project_id = %s AND (c.document_id = '' OR d.deleted = 0)")
+    args = [pid]
+    if document_id:
+        sql += ' AND c.document_id = %s'
+        args.append(document_id)
+    return {'items': db.all_(sql + ' ORDER BY c.created_at', args), 'can_comment': party in COMMENT_PARTIES}
+
+
+@router.post('/projects/{pid}/comments')
+def comments_add(pid: str, body: dict = Body(...), u=Depends(current_user)):
+    party = guard(u, pid)
+    if party not in COMMENT_PARTIES:
+        return err(403, 'Vai trò của bạn chỉ được xem, không được bình luận.')
+    text = str(body.get('body') or '').strip()
+    if not text or len(text) > 2000:
+        return err(400, 'Nhập nội dung bình luận (tối đa 2000 ký tự).')
+    did = str(body.get('document_id') or '')
+    if not _doc_in_project(pid, did):
+        return err(404, 'Không tìm thấy biên bản.')
+    _ensure_comments()
+    db.run('INSERT INTO public.comments (id,project_id,document_id,user_id,party,body,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s)',
+           (new_id(), pid, did, u['id'], party, text, now_iso()))
     return {'ok': True}

@@ -15,7 +15,7 @@ create schema if not exists auth;
 create table if not exists auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}'::jsonb);
 create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
 """
-RESET = "truncate public.audit, public.documents, public.project_members, public.projects"
+RESET = "drop table if exists public.comments; truncate public.audit, public.documents, public.project_members, public.projects"
 
 
 @pytest.fixture(scope='session')
@@ -47,7 +47,9 @@ def client(dbready, monkeypatch):
             raise HTTPException(401, 'token sai')
         return uid, email, email.split('@')[0]
     monkeypatch.setattr(auth, '_verify', fake_verify)
-    db.run(RESET)
+    db.run(RESET.split(';')[0])
+    db.run(RESET.split(';')[1])
+    monkeypatch.setattr('app.routers.api._comments_ready', False)
     return TestClient(app)
 
 

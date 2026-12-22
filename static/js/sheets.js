@@ -141,7 +141,7 @@
   async function page(ctx, proj) {
     const { h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu } = ctx;
     H = h;
-    const canEdit = proj.party !== 'xem', owner = proj.party === 'quan_tri';
+    const canEdit = ctx.canWrite, owner = ctx.canWrite;
     const templates = CAT.templates.filter((t) => t.kind !== 'chi_muc_danh_muc');
     const saved = proj.data.bang || {};
     const bang = { v: saved.v || 0, tiendo: saved.tiendo || [], vatlieu: saved.vatlieu || [], links: saved.links || JSON.parse(JSON.stringify(DEFAULT_LINKS)) };
@@ -195,7 +195,7 @@
       return h('div', { class: 'xl-scroll' }, h('table', { class: 'xl-form' },
         h('tr', {}, h('th', {}, 'Mục'), h('th', {}, 'Nội dung')),
         INFO.map(([k, label, type]) => h('tr', {}, h('td', {}, label), h('td', {}, h('input', { type: type === 'd' ? 'date' : 'text', value: proj.data[k] || '', disabled: !owner, 'aria-label': label, on: { input: (e) => { proj.data[k] = e.target.value; changed(true); } } }))))),
-        h('p', { class: 'xl-note' }, owner ? 'Người ký biên bản khai báo ở ' : 'Chỉ Quản trị dự án được sửa sheet này. Người ký xem ở ', h('a', { href: `#/p/${proj.id}/settings` }, 'Thông tin dự án'), '.'));
+        h('p', { class: 'xl-note' }, owner ? 'Người ký biên bản khai báo ở ' : 'Chỉ quản trị viên được sửa sheet này. Người ký xem ở ', h('a', { href: `#/p/${proj.id}/settings` }, 'Thông tin dự án'), '.'));
     }
 
     // ----- Thiết lập: biểu mẫu liên kết -----
@@ -561,18 +561,19 @@
     const redoBtn = btn(IC.redo, 'Làm lại (Ctrl+Y)', () => { grid && grid.redo(); });
     const importBtn = btn(IC.xls, 'Nhập file Excel dự toán', () => fileIn.click(), 'Nhập');
     const wordBtn = btn(IC.doc, 'Xuất file Word (các biểu mẫu đã link ở sheet Thiết lập, cho các dòng đã tick Chọn)', exportWord, 'Xuất');
-    const provSel = h('select', { 'aria-label': 'Tỉnh/thành phố', title: owner ? 'Tỉnh/thành (ghi ở nơi lập biên bản)' : 'Chỉ Quản trị dự án được đổi tỉnh/thành', disabled: !owner, on: { change: (e) => { proj.data.tinh_thanh = e.target.value; changed(true); if (current === 'thongtin') draw(); } } },
+    const provSel = h('select', { 'aria-label': 'Tỉnh/thành phố', title: owner ? 'Tỉnh/thành (ghi ở nơi lập biên bản)' : 'Chỉ quản trị viên được đổi tỉnh/thành', disabled: !owner, on: { change: (e) => { proj.data.tinh_thanh = e.target.value; changed(true); if (current === 'thongtin') draw(); } } },
       [h('option', { value: '' }, 'Tỉnh/thành'), ...[...new Set([...(proj.data.tinh_thanh ? [proj.data.tinh_thanh] : []), ...PROVINCES])].map((p) => h('option', { value: p, selected: p === proj.data.tinh_thanh }, p))]);
     const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
     const row1 = h('header', { class: 'xl-row1' },
       h('a', { class: 'xl-btn logo', href: '#/projects', title: 'Danh sách dự án' }, ico(IC.logo)),
-      btn(IC.open, 'Mở dự án cũ', openList), btn(IC.add, 'Dự án mới', newProject),
-      btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', async () => { await save(); if (!blocked) toast('Đã lưu.'); refocus(); }),
+      btn(IC.open, 'Mở dự án cũ', openList), canEdit ? btn(IC.add, 'Dự án mới', newProject) : null,
+      !canEdit ? null : btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', async () => { await save(); if (!blocked) toast('Đã lưu.'); refocus(); }),
       sep(), undoBtn, redoBtn, sep(),
       btn(IC.info, 'Nhập thông tin dự án (sheet Thông tin)', () => { current = 'thongtin'; draw(); }, 'Thông tin'),
       importBtn, wordBtn, h('label', { class: 'xl-prov' }, provSel),
       h('b', { class: 'xl-name', title: proj.name }, proj.name),
       h('nav', { class: 'xl-links' }, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}` }, l))),
+      ME && !ME.guest ? h('a', { class: 'xl-btn lbl', href: `#/p/${proj.id}/comments`, title: 'Bình luận' }, h('span', {}, 'Bình luận')) : null,
       fsBtn, badge,
       h('button', { type: 'button', class: 'xl-acct', 'data-acct': '1', 'aria-haspopup': 'menu', title: 'Tài khoản', on: { click: (e) => acctMenu(e.currentTarget) } }, h('span', {}, (ME ? (ME.guest ? 'Dùng thử' : ME.name) : '') + ' ▾'), h('small', {}, ME && !ME.guest ? ME.email : '')), fileIn);
 
