@@ -41,9 +41,9 @@
     if (token) { headers.Authorization = 'Bearer ' + token; const d = deviceId(); if (d) headers['X-Device-Id'] = d; }
     const opts = { method, headers, body: body ? JSON.stringify(body) : undefined };
     // Máy chủ free đang thức dậy hoặc mạng chập chờn: chỉ tự thử lại lệnh đọc (GET), tránh ghi trùng.
-    const waits = method === 'GET' ? [2000, 5000, 10000, 20000] : [];
+    const waits = method === 'GET' ? [2000, 5000, 10000] : [];
     for (let i = 0; ; i++) {
-      try { return await fetch(API + '/api' + url, opts); }
+      try { return await fetch(API + '/api' + url, method === 'GET' && AbortSignal.timeout ? { ...opts, signal: AbortSignal.timeout(30000) } : opts); }
       catch (e) {
         if (i >= waits.length) throw new Error(`Không kết nối được máy chủ API (${API || location.origin}). Đợi khoảng 1 phút rồi thử lại.`);
         await new Promise((ok) => setTimeout(ok, waits[i]));

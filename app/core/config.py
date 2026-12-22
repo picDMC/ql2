@@ -9,7 +9,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 # ---- CORS: frontend là Render Static Site riêng; chỉ các web trong FRONTEND_URL (cách nhau dấu phẩy), không dùng regex/ký tự đại diện ----
-_frontend_url = os.getenv('FRONTEND_URL', 'https://hscl.io.vn,https://qlcl-frontend.onrender.com').strip()
+_frontend_url = os.getenv('FRONTEND_URL', 'https://hscl.io.vn,https://ql2.onrender.com').strip()
 ALLOWED_ORIGINS = [x.strip().rstrip('/') for x in _frontend_url.split(',') if x.strip()]
 if os.getenv('ALLOW_LOCAL_ORIGINS', '').strip() == '1':   # chạy thử trên máy
     ALLOWED_ORIGINS += ['http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:3000']
