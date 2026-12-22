@@ -103,14 +103,6 @@
   const partyName = (p) => R.PARTY[p] || p;
   const slug = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'ho-so';
 
-  function sampleProject() {
-    const d = CAT.project_defaults;
-    return { du_an: d.du_an, dia_diem: d.dia_diem, goi_thau: d.goi_thau, hang_muc: 'Thi công cọc khoan nhồi', tinh_thanh: 'Đà Nẵng',
-      chu_dau_tu: d.chu_dau_tu, tvqlda: d.tvqlda, tvgs: d.tvgs, tvtk: d.tvtk, nttc: d.nttc, nttc_lien_danh: d.nttc_lien_danh,
-      hop_dong_so: d.hop_dong.so, hop_dong_ngay: d.hop_dong.ngay, don_vi_thi_nghiem: d.don_vi_thi_nghiem,
-      coc_tong_so: d.coc_khoan_nhoi.tong_so, coc_duong_kinh: String(d.coc_khoan_nhoi.duong_kinh_mm), coc_chieu_dai: String(d.coc_khoan_nhoi.chieu_dai_tk_m),
-      coc_thi_nghiem: d.coc_khoan_nhoi.coc_thi_nghiem, coc_dai_tra: d.coc_khoan_nhoi.coc_dai_tra, nhan_su: [] };
-  }
   const blankProject = () => ({ du_an: '', dia_diem: '', goi_thau: '', hang_muc: '', tinh_thanh: '', chu_dau_tu: '', tvqlda: '', tvgs: '', tvtk: '', nttc: '', nttc_lien_danh: '',
     hop_dong_so: '', hop_dong_ngay: '', don_vi_thi_nghiem: '', coc_tong_so: '', coc_duong_kinh: '', coc_chieu_dai: '', coc_thi_nghiem: '', coc_dai_tra: '', nhan_su: [] });
 
@@ -334,7 +326,7 @@
   async function projectsPage() {
     const list = await api('GET', '/projects');
     const name = h('input', { type: 'text', placeholder: 'Tên dự án mới' });
-    const kind = h('select', {}, h('option', { value: 'blank' }, 'Dự án trống'), h('option', { value: 'sample' }, 'Nạp thông tin dự án mẫu (LĐLĐ Đà Nẵng)'));
+    const kind = h('select', {}, h('option', { value: 'blank' }, 'Dự án trống'));
     const n = !ME.guest ? QLLocal.count() : 0;
     shell(h('div', {},
       h('h2', {}, 'Dự án'),
@@ -344,7 +336,7 @@
       h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, name), kind,
         h('button', { class: 'btn', on: { click: async () => {
           if (!name.value.trim()) return toast('Nhập tên dự án.', true);
-          try { const p = await api('POST', '/projects', { name: name.value, data: kind.value === 'sample' ? sampleProject() : blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (e) { fail(e); }
+          try { const p = await api('POST', '/projects', { name: name.value, data: blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (e) { fail(e); }
         } } }, 'Tạo dự án'))),
       list.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Dự án'), h('th', {}, 'Vai trò của bạn'), h('th', {}, 'Cập nhật'), h('th', {}, 'Ghi chú')),
         list.map((p) => h('tr', { class: 'row', on: { click: () => (location.hash = `#/p/${p.id}/sheet`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)),
