@@ -634,8 +634,8 @@
       fmtbar.classList.toggle('fmt-off', !edit);
       fmtbar.querySelectorAll('button,select').forEach((x) => { x.disabled = !edit; });
       undoBtn.disabled = !(on && grid.canUndo()); redoBtn.disabled = !(on && grid.canRedo());
-      const admin = ME.role === 'admin';   // Nhập Excel, Xuất Word: chỉ quản trị hệ thống
-      importBtn.hidden = !edit || !admin; wordBtn.hidden = !on || !admin;
+      const full = ME.role === 'admin' || !!ME.pro;   // Nhập Excel, Xuất Word: admin và bản quyền Pro
+      importBtn.hidden = !edit || !full; wordBtn.hidden = !on || !full;
       if (!on) return;
       const f = grid.fmtOf();
       fontSel.value = FONTS.includes(f.ff) ? f.ff : 'Times New Roman'; sizeSel.value = String(SIZES.includes(f.fs) ? f.fs : 11);

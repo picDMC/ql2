@@ -54,6 +54,8 @@
   // Người tạo dự án (và admin) được sửa; thành viên được mời chỉ xem và bình luận. ownsCur đặt khi mở dự án/biên bản.
   let ownsCur = false;
   const canWrite = () => !!ME && (!!ME.guest || ME.role === 'admin' || ownsCur);
+  // Admin và bản quyền Pro dùng đủ chức năng (Nhập Excel, Xuất Word). Quản trị hệ thống (người dùng, dự án người khác) vẫn chỉ admin.
+  const hasFull = () => !!ME && (ME.role === 'admin' || !!ME.pro);
   // Lấy 1 lượt xuất/in rồi cắt theo giới hạn bản quyền. Trả null nếu không được xuất.
   async function takeExport(html) {
     try {
@@ -137,10 +139,8 @@
   // ---------- khung trang ----------
   function shell(content, active) {
     const guest = !!ME.guest;
-    const nav = h('nav', {},
-      h('a', { href: '#/projects', class: active === 'projects' ? 'on' : '' }, 'Dự án'));
     root.replaceChildren(
-      h('header', { class: 'top' }, h('a', { class: 'brand', href: '#/projects' }, 'Hồ sơ chất lượng công trình'), nav,
+      h('header', { class: 'top' },
         h('div', { class: 'hd-tools' }, themeBtn(),
           h('span', { class: 'hd-ic cloud', title: guest ? 'Đang lưu trên trình duyệt này' : 'Lưu trên đám mây', html: IC_CLOUD }), userBox())),
       guest ? h('div', { class: 'trial' }, 'Đang dùng thử (tối đa 2 dự án, 3 lần xuất/in mỗi ngày, 10 trang đầu): dữ liệu lưu ngay trên trình duyệt này (xóa dữ liệu duyệt web là mất). Muốn lưu đám mây, làm việc nhiều người và phân vai trò: ',
@@ -423,8 +423,8 @@
     body.append(h('div', { class: 'card' },
       h('div', { class: 'grid2' }, h('div', { class: 'fld' }, h('label', {}, 'Cập nhật từ ngày'), from), h('div', { class: 'fld' }, h('label', {}, 'Đến ngày'), to))),
       h('h3', {}, 'Biểu mẫu cần in'), tplBox,
-      h('div', { class: 'bar' }, h('button', { class: 'btn', on: { click: run } }, 'Gom biên bản'), ME.role === 'admin' ? wordBtn : null, printBtn,
-        ME.role !== 'admin' ? null : h('span', { class: 'muted small' }, 'File Word gồm mọi biên bản đã gom, mỗi biên bản một trang; mở bằng Word để chỉnh sửa rồi in.')),
+      h('div', { class: 'bar' }, h('button', { class: 'btn', on: { click: run } }, 'Gom biên bản'), hasFull() ? wordBtn : null, printBtn,
+        !hasFull() ? null : h('span', { class: 'muted small' }, 'File Word gồm mọi biên bản đã gom, mỗi biên bản một trang; mở bằng Word để chỉnh sửa rồi in.')),
       info, prev);
   }
 
@@ -648,7 +648,7 @@
     const pvBtn = h('button', { class: 'btn alt', on: { click: togglePrev } }, 'Xem trước');
     const acts = [pvBtn,
       h('button', { class: 'btn alt', on: { click: () => printLimited(R.renderDoc(tpl, doc, proj, CAT)) } }, 'In / Lưu PDF')];
-    if (ME.role === 'admin') acts.splice(1, 0, h('button', { class: 'btn', on: { click: () => wordLimited(R.renderDoc(tpl, doc, proj, CAT), `${slug(tpl.code + '-' + (doc.number || ''))}.doc`) } }, 'Tải file Word'));
+    if (hasFull()) acts.splice(1, 0, h('button', { class: 'btn', on: { click: () => wordLimited(R.renderDoc(tpl, doc, proj, CAT), `${slug(tpl.code + '-' + (doc.number || ''))}.doc`) } }, 'Tải file Word'));
     if (editable) acts.push(h('button', { class: 'btn alt', on: { click: async () => { if (!confirm('Xóa biên bản này?')) return; try { dirty = false; await api('DELETE', '/documents/' + id); location.hash = `#/p/${proj.id}/docs`; } catch (e) { fail(e); } } } }, 'Xóa'));
 
     shell(h('div', {},
