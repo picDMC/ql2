@@ -118,9 +118,9 @@
     return b;
   }
   function userBox() {
-    const guest = !!ME.guest;
+    const guest = !!ME.guest, admin = ME.role === 'admin';
     return h('button', { type: 'button', class: 'hd-user', 'data-acct': '1', 'aria-haspopup': 'menu', title: 'Tài khoản', on: { click: (e) => acctMenu(e.currentTarget) } },
-      h('span', { class: 'hd-btn' + (ME.pro ? ' pro' : ''), html: IC_USER + `<b>${guest ? 'Đăng nhập' : ME.pro ? 'PRO' : 'FREE'}</b>` }),
+      h('span', { class: 'hd-btn' + (!admin && ME.pro ? ' pro' : ''), html: IC_USER + `<b>${guest ? 'Đăng nhập' : admin ? 'ADMIN' : ME.pro ? 'PRO' : 'FREE'}</b>` }),
       guest ? null : h('small', {}, ME.email));
   }
 
@@ -152,7 +152,7 @@
   async function signOutNow() { await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
   function accountModal() {
     const d = modal('Tài khoản', h('p', {}, h('b', {}, ME.name), h('br'), ME.email), h('p', { class: 'muted small' }, ME.role === 'admin' ? 'Quản trị hệ thống' : 'Người dùng'),
-      h('p', { class: 'small' }, ME.pro ? 'Bản quyền Pro' + (ME.pro_until ? ' đến ' + new Date(ME.pro_until).toLocaleDateString('vi-VN') : '') : 'Bản miễn phí'),
+      h('p', { class: 'small' }, ME.role === 'admin' ? 'Quản trị: không giới hạn, không cần bản quyền' : ME.pro ? 'Bản quyền Pro' + (ME.pro_until ? ' đến ' + new Date(ME.pro_until).toLocaleDateString('vi-VN') : '') : 'Bản miễn phí'),
       h('div', { class: 'bar' }, h('a', { class: 'btn alt', href: '#/account', on: { click: () => d.close() } }, 'Đổi mật khẩu'),
         h('button', { type: 'button', class: 'btn alt', on: { click: () => { d.close(); signOutNow(); } } }, 'Đăng xuất')));
   }
@@ -291,6 +291,20 @@
   }
 
   // ---------- danh sách dự án ----------
+  function renameProject(p) {
+    const input = h('input', { type: 'text', value: p.name, 'aria-label': 'Tên dự án' });
+    const save = async () => {
+      const name = input.value.trim(); if (!name) return toast('Nhập tên dự án.', true);
+      try {
+        const full = await api('GET', '/projects/' + p.id);   // PUT ghi đè data nên phải lấy bản đầy đủ trước
+        await api('PUT', '/projects/' + p.id, { name, data: full.data });
+        d.close(); toast('Đã đổi tên dự án.'); projectsPage();
+      } catch (e) { fail(e); }
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+    const d = modal('Đổi tên dự án', input, h('div', { class: 'bar', style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn', on: { click: save } }, 'Lưu tên')));
+    input.select();
+  }
   async function projectsPage() {
     const list = await api('GET', '/projects');
     const name = h('input', { type: 'text', placeholder: 'Tên dự án mới' });
@@ -306,8 +320,9 @@
           if (!name.value.trim()) return toast('Nhập tên dự án.', true);
           try { const p = await api('POST', '/projects', { name: name.value, data: kind.value === 'sample' ? sampleProject() : blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (e) { fail(e); }
         } } }, 'Tạo dự án'))),
-      list.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Dự án'), h('th', {}, 'Vai trò của bạn'), h('th', {}, 'Cập nhật')),
-        list.map((p) => h('tr', { class: 'row', on: { click: () => (location.hash = `#/p/${p.id}/sheet`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)))))
+      list.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Dự án'), h('th', {}, 'Vai trò của bạn'), h('th', {}, 'Cập nhật'), h('th', {}, 'Ghi chú')),
+        list.map((p) => h('tr', { class: 'row', on: { click: () => (location.hash = `#/p/${p.id}/sheet`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)),
+          h('td', {}, p.can_edit ? h('button', { type: 'button', class: 'btn alt sm', on: { click: (e) => { e.stopPropagation(); renameProject(p); } } }, 'Đổi tên dự án') : null))))
         : h('p', { class: 'muted' }, 'Chưa có dự án nào. Tạo dự án ở trên.')), 'projects');
   }
 

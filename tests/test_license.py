@@ -22,3 +22,5 @@ def test_ban_quyen(client):
     assert c.post('/api/projects', headers=dev[0], json={'name': 'DA 3'}).status_code == 200
     assert c.post('/api/export-slot', headers=dev[1]).json()['max_pages'] is None
     assert c.get('/api/projects', headers=dev[2]).status_code == 403
+    rows = c.get('/api/projects', headers=dev[0]).json()
+    assert rows and all(r['can_edit'] for r in rows)

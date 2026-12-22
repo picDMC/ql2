@@ -126,11 +126,11 @@ def project_out(p, party):
 @router.get('/projects')
 def projects_list(u=Depends(current_user)):
     if u['role'] == 'admin':
-        rows = db.all_("SELECT p.id, p.name, '{}' AS data, p.updated_at, 'quan_tri' AS party FROM public.projects p WHERE p.deleted = 0 ORDER BY p.updated_at DESC")
+        rows = db.all_("SELECT p.id, p.name, '{}' AS data, p.updated_at, 'quan_tri' AS party, p.created_by FROM public.projects p WHERE p.deleted = 0 ORDER BY p.updated_at DESC")
     else:
-        rows = db.all_("SELECT p.id, p.name, '{}' AS data, p.updated_at, m.party AS party FROM public.projects p JOIN public.project_members m ON m.project_id = p.id "
+        rows = db.all_("SELECT p.id, p.name, '{}' AS data, p.updated_at, m.party AS party, p.created_by FROM public.projects p JOIN public.project_members m ON m.project_id = p.id "
                        'WHERE p.deleted = 0 AND m.user_id = %s ORDER BY p.updated_at DESC', (u['id'],))
-    return [project_out(p, p['party']) for p in rows]
+    return [{**project_out(p, p['party']), 'can_edit': u['role'] == 'admin' or p['created_by'] == u['id']} for p in rows]
 
 
 @router.post('/projects')

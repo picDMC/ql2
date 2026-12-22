@@ -45,7 +45,7 @@
     if (full) o.data = clone(d.data);
     return o;
   }
-  const projOut = (p) => ({ id: p.id, name: p.name, data: clone(p.data), updated_at: p.updated_at, party: 'quan_tri' });
+  const projOut = (p) => ({ id: p.id, name: p.name, data: clone(p.data), updated_at: p.updated_at, party: 'quan_tri', can_edit: true });
   const needLogin = () => bad(403, 'Thêm/đổi thành viên cần đăng nhập tài khoản (chế độ dùng thử chỉ có một người dùng).');
 
   async function handle(method, url, body) {
