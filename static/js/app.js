@@ -326,14 +326,13 @@
   async function projectsPage() {
     const list = await api('GET', '/projects');
     const name = h('input', { type: 'text', placeholder: 'Tên dự án mới' });
-    const kind = h('select', {}, h('option', { value: 'blank' }, 'Dự án trống'));
     const n = !ME.guest ? QLLocal.count() : 0;
     shell(h('div', {},
       h('h2', {}, 'Dự án'),
       n ? h('div', { class: 'card' }, h('p', {}, `Trình duyệt này còn ${n} dự án làm lúc dùng thử. Chuyển lên tài khoản để lưu đám mây?`), h('div', { class: 'bar' },
         h('button', { class: 'btn', on: { click: async (e) => { e.target.disabled = true; try { await importLocal(); projectsPage(); } catch (x) { fail(x); e.target.disabled = false; } } } }, 'Chuyển lên tài khoản'),
         h('button', { class: 'btn alt', on: { click: () => { if (confirm('Bỏ dữ liệu dùng thử? (Vẫn còn một bản lưu dự phòng trong trình duyệt.)')) { QLLocal.clear(); projectsPage(); } } } }, 'Bỏ dữ liệu dùng thử'))) : null,
-      h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, name), kind,
+      h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, name),
         h('button', { class: 'btn', on: { click: async () => {
           if (!name.value.trim()) return toast('Nhập tên dự án.', true);
           try { const p = await api('POST', '/projects', { name: name.value, data: blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (e) { fail(e); }
