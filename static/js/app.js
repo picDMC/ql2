@@ -266,7 +266,7 @@
       <tr class="pay-hot"><td><b>Doanh nghiệp</b><span class="pay-off">-50%</span></td><td class="pay-price"><s>3.980.000 VNĐ</s><b>1.990.000 VNĐ</b></td><td><code>DN</code></td></tr>
     </table>
     <div class="pay-qr"><img src="/qr-techcombank.png" alt="QR chuyển khoản Techcombank"><div><span>Quét mã QR bằng app ngân hàng, hoặc chuyển khoản thủ công:</span><b>Techcombank</b><span class="pay-stk">2786 2786 2786</span><span>HKD BỒI DƯỠNG NGHIỆP VỤ KỸ SƯ XÂY DỰNG ĐÀ NẴNG</span></div></div>
-    <div class="pay-msg">Tin nhắn thanh toán như sau: <b>Email + mã gói</b> ➜ (Ví dụ: <b>QLCLIO@gmail.com 3T</b>)</div>
+    <div class="pay-msg">Tin nhắn thanh toán như sau: <b>Email + mã gói</b><br>(Ví dụ: <b>hscl.io@gmail.com 3T</b>)</div>
     <div class="pay-zalo">Liên hệ Zalo <a href="https://zalo.me/1683540312005804068" target="_blank" rel="noopener noreferrer"><b>TT bồi dưỡng nghiệp vụ KSXD ĐN</b></a> để được dùng bản PRO</div></div>`;
   async function promoModal() {
     const box = h('div');
