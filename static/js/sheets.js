@@ -219,7 +219,7 @@
     function draw() {
       if (grid) grid.destroy();
       grid = null;
-      tabs.replaceChildren(SHEETS.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current), class: k === current ? 'on' : '', on: { click: () => { current = k; try { sessionStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
+      tabs.replaceChildren(...SHEETS.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current), class: k === current ? 'on' : '', on: { click: () => { current = k; try { sessionStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
       if (COLS[current]) { grid = makeGrid(current); stage.replaceChildren(grid.el); }
       else stage.replaceChildren(current === 'thongtin' ? infoSheet() : linkSheet());
       syncFmt();
@@ -227,16 +227,20 @@
 
     // ----- Thông tin -----
     function infoSheet() {
-      return h('div', { class: 'xl-scroll' }, h('table', { class: 'xl-form' },
-        h('tr', {}, h('th', {}, 'Mục'), h('th', {}, 'Nội dung')),
-        INFO.map(([k, label, type]) => h('tr', {}, h('td', {}, label), h('td', {}, h('input', { type: type === 'd' ? 'date' : 'text', value: proj.data[k] || '', disabled: !owner, 'aria-label': label, on: { input: (e) => { proj.data[k] = e.target.value; changed(true); } } }))))),
-        h('p', { class: 'xl-note' }, owner ? 'Thành phần các bên ký hồ sơ: điền bên dưới, biên bản tự lấy tên và chức vụ.' : 'Chỉ quản trị viên được sửa sheet này.'),
-        signTable());
+      const title = (no, text, note) => h('header', { class: 'xl-title' }, h('h2', {}, `${no}. ${text}`), h('p', {}, note));
+      return h('div', { class: 'xl-scroll' }, h('div', { class: 'xl-info' },
+        owner ? null : h('p', { class: 'xl-note' }, 'Chỉ quản trị viên được sửa sheet này.'),
+        h('section', {}, title('I', 'Thông tin công trình', 'Dùng chung cho tất cả biên bản.'),
+          h('table', { class: 'xl-form info' },
+            h('tr', {}, h('th', {}, 'Mục'), h('th', {}, 'Nội dung')),
+            INFO.map(([k, label, type]) => h('tr', {}, h('td', {}, label), h('td', {}, h('input', { type: type === 'd' ? 'date' : 'text', value: proj.data[k] || '', disabled: !owner, 'aria-label': label, on: { input: (e) => { proj.data[k] = e.target.value; changed(true); } } })))))),
+        h('section', {}, title('II', 'Thành phần ký biên bản', owner ? 'Biên bản tự lấy họ tên và chức vụ. Bấm + để thêm người.' : 'Biên bản tự lấy họ tên và chức vụ.'),
+          signTable())));
     }
 
     // ----- Thành phần các bên ký hồ sơ -----
     const SIGNERS = [['cdt', 'Chủ đầu tư'], ['tvgs', 'Tư vấn giám sát'], ['nttc', 'Nhà thầu thi công'], ['tvtk', 'Tư vấn thiết kế'], ['tvqlda', 'Tư vấn quản lý dự án'], ['tn', 'Đơn vị thí nghiệm']];
-    const SIGN_ROWS = 8;
+    const SIGN_ROWS = 2;   // số dòng tối thiểu mỗi bên; dòng đã nhập nhiều hơn vẫn hiện đủ
     function signTable() {
       const all = proj.data.nhan_su || [];
       const slots = SIGNERS.map(([party]) => {
@@ -247,10 +251,20 @@
       const rest = all.filter((x) => !SIGNERS.some(([p]) => p === x.party));
       const set = (x, k, v) => { x[k] = v; proj.data.nhan_su = [...slots.flat().filter((y) => y.ho_ten || y.chuc_vu), ...rest]; changed(true); };
       const input = (x, k, label) => h('input', { type: 'text', value: x[k] || '', disabled: !owner, 'aria-label': label, on: { input: (e) => set(x, k, e.target.value) } });
-      return h('table', { class: 'xl-sign' }, SIGNERS.map(([, title], i) => h('tbody', {},
-        h('tr', { class: 'party' }, h('th', { colspan: 4 }, title)),
-        slots[i].map((x, n) => h('tr', {}, h('td', { class: 'lb' }, 'Ông (Bà):'), h('td', {}, input(x, 'ho_ten', `${title}: họ tên ${n + 1}`)),
-          h('td', { class: 'lb' }, 'Chức vụ:'), h('td', {}, input(x, 'chuc_vu', `${title}: chức vụ ${n + 1}`)))))));
+      return h('table', { class: 'xl-sign' }, SIGNERS.map(([party, title], i) => {
+        const line = (x, n) => h('tr', {}, h('td', { class: 'lb' }, 'Ông (Bà):'), h('td', {}, input(x, 'ho_ten', `${title}: họ tên ${n + 1}`)),
+          h('td', { class: 'lb' }, 'Chức vụ:'), h('td', {}, input(x, 'chuc_vu', `${title}: chức vụ ${n + 1}`)));
+        const add = () => {
+          const x = { party, ho_ten: '', chuc_vu: '' };
+          const tr = line(x, slots[i].push(x) - 1);
+          body.append(tr); tr.querySelector('input').focus();
+        };
+        const body = h('tbody', {},
+          h('tr', { class: 'party' }, h('th', { colspan: 4 }, title,
+            owner ? h('button', { type: 'button', class: 'add', title: 'Thêm dòng', 'aria-label': 'Thêm dòng: ' + title, on: { click: add } }, '+') : null)),
+          slots[i].map(line));
+        return body;
+      }));
     }
 
     // ----- Thiết lập: biểu mẫu liên kết -----

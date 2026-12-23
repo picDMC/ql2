@@ -376,3 +376,26 @@ table.xl-sign{border-collapse:collapse;margin:0 12px 20px;width:min(900px,calc(1
 .xl-sign input{width:100%;box-sizing:border-box;border:0;border-radius:0;padding:4px 6px;background:transparent}
 .xl-sign tbody+tbody tr.party th{border-top:14px solid #fff}
 @media (max-width:600px){.xl-sign td.lb{width:1%;padding:0 4px;font-size:13px}}
+
+/* Sheet Thông tin: 2 bảng cùng khổ, có tiêu đề */
+.xl-info{max-width:900px;margin:0 auto;padding:16px 12px 24px}
+.xl-info .xl-note{margin:0 0 12px}
+.xl-info section+section{margin-top:28px}
+.xl-title{border-bottom:3px solid #0070c0;margin-bottom:10px;padding-bottom:6px}
+.xl-title h2{margin:0;font:700 18px "Times New Roman",serif;text-transform:uppercase;color:#0070c0}
+.xl-title p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.xl-info table.xl-form,.xl-info table.xl-sign{width:100%;min-width:0;margin:0}
+table.xl-form.info{border:2px solid #00c;font-family:"Times New Roman",serif;font-size:15px}
+.xl-form.info th{background:#0070c0;color:#fff;padding:6px 10px;font-size:15px;text-align:left}
+.xl-form.info th,.xl-form.info td{border:0;border-bottom:1px dotted #0089c7;border-right:1px solid #ddd}
+.xl-form.info td{padding:2px 10px}
+.xl-form.info td:first-child{width:36%;font-weight:700;color:#00c}
+.xl-form.info input{width:100%;box-sizing:border-box;background:transparent}
+.xl-sign .add{float:right;width:24px;height:24px;padding:0;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;font:700 18px/1 Arial,sans-serif;cursor:pointer}
+.xl-sign tr.party th{padding-right:10px}
+.xl-sign .add:hover{background:#fff;color:#0070c0}
+[data-theme="dark"] .xl-title h2{color:#8cbdeb}
+[data-theme="dark"] .xl-form.info th{background:#0070c0}
+[data-theme="dark"] .xl-form.info td:first-child,[data-theme="dark"] .xl-sign td.lb{color:#8cbdeb}
+[data-theme="dark"] .xl-sign tbody+tbody tr.party th{border-top-color:var(--ground)}
+@media (max-width:600px){.xl-form.info td:first-child{width:42%}}
