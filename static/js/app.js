@@ -87,13 +87,16 @@
       const out = new Map();
       const doc = (body) => new Blob(['\ufeff', QLWord.build(body)], { type: 'application/msword' });
       if (toc) out.set(base + '-muc-luc.doc', doc(toc));
-      if (files['MAU-NKTC']) files['MAU-NKTC'] = await QLDocx.pages(files['MAU-NKTC'], 6, 7);   // nhật ký: chỉ lặp trang 6–7
+      let skip = '';   // nhật ký lỗi thì vẫn xuất các file còn lại
+      if (files['MAU-NKTC']) try { files['MAU-NKTC'] = await QLDocx.pages(files['MAU-NKTC'], 6, 7); }   // nhật ký: chỉ lặp trang 6–7
+      catch (e) { fail(e); skip = 'MAU-NKTC'; delete files[skip]; }
       for (const code of Object.keys(files)) {
         const group = list.filter((x) => x.tpl.code === code).map((x) => ({ number: x.doc.number, data: { ...x.doc.data, cols: Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns])) } }));
         if (group.length) out.set(`${base}-${code}.docx`, (await QLDocx.fill(files[code], R, proj.data, group)).blob);
       }
-      const plain = list.filter((x) => !has.has(x.tpl.code));
+      const plain = list.filter((x) => !has.has(x.tpl.code) && x.tpl.code !== skip);
       if (plain.length) out.set(base + '.doc', doc(html(plain)));
+      if (!out.size) return false;
       if (out.size === 1) { const [[name, blob]] = out; QLDocx.download(blob, name); }
       else {   // nhiều file: gói zip để trình duyệt không chặn tải
         const parts = new Map();

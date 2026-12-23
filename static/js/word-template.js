@@ -407,17 +407,28 @@
   async function pages(buf, from, to) {
     const files = await open(buf), xml = parseXml(files.get('word/document.xml')), body = all(xml, 'body')[0];
     const hard = (b) => b.getAttributeNS(W, 'type') === 'page';
-    const head = body.children[0];
-    let page = 1, pending = false;
+    let page = 1, dirty = false, total = 1;   // dirty: trang hiện tại đã có chữ (tránh đếm 2 lần cùng một chỗ ngắt)
+    const units = [];
     for (const block of [...body.children]) {
       if (block.localName === 'sectPr') continue;
-      const marks = [...block.getElementsByTagNameNS(W, '*')].filter((e) => e.localName === 't' || e.localName === 'lastRenderedPageBreak' || (e.localName === 'br' && hard(e)));
-      const first = marks[0];
-      if (pending || (first && first.localName !== 't') || all(block, 'lastRenderedPageBreak').length || all(block, 'pageBreakBefore').length) { if (block !== head) page++; }
-      pending = all(block, 'br').some((b) => hard(b) && b !== first) || all(block, 'sectPr').length > 0;
-      if (page < from || page > to) block.remove();
+      for (const unit of block.localName === 'tbl' ? kids(block, 'tr') : [block]) {
+        let start = 0, end = 0, soft = false;
+        const first = page;
+        for (const e of unit.getElementsByTagNameNS(W, '*')) {
+          const n = e.localName;
+          if (n === 't' && e.textContent.trim()) { start = start || page; end = total = page; dirty = true; }
+          else if (n === 'br' && hard(e)) { page++; dirty = false; }
+          else if ((n === 'lastRenderedPageBreak' || n === 'pageBreakBefore') && !soft && dirty) { page++; dirty = false; soft = true; }   // mỗi dòng bảng chỉ tính 1 lần
+        }
+        units.push({ unit, block, start: start || first, end: end || first });
+        const sect = all(unit, 'sectPr')[0], type = sect && kids(sect, 'type')[0];
+        if (sect && dirty && !(type && type.getAttributeNS(W, 'val') === 'continuous')) { page++; dirty = false; }
+      }
     }
-    if (page < to) throw new Error(`File nhật ký chỉ nhận ra ${page} trang. Mở bằng Word, chèn ngắt trang (Ctrl+Enter) giữa các trang rồi tải lên lại.`);
+    if (total <= 2) return buf;   // file chỉ gồm 2 trang nhật ký: dùng nguyên file
+    if (total < to) throw new Error(`Chưa xuất nhật ký: file mẫu chỉ nhận ra ${total} trang. Hãy tải lên sheet Nhật ký TC file Word chỉ gồm 2 trang nhật ký (trang 6 và 7).`);
+    for (const u of units) if (u.end < from || u.start > to) u.unit.remove();
+    for (const t of kids(body, 'tbl')) if (!kids(t, 'tr').length) t.remove();
     // bỏ ngắt trang thừa ở đầu và cuối đoạn đã cắt (mỗi ngày tự sang trang mới)
     const blocks = [...body.children].filter((c) => c.localName !== 'sectPr');
     if (blocks.length) {
