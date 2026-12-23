@@ -243,7 +243,7 @@
       const code = DOC_SHEETS[key], label = SHEETS.find((x) => x[0] === key)[1], tpl = templates.find((t) => t.code === code);
       const url = `/projects/${proj.id}/templates/${code}`, D = window.QLDocx;
       const bar = h('div', { class: 'dx-bar' }), body = h('div', {}), state = h('span', { class: 'muted small', role: 'status' });
-      let ed = null, name = '', timer = null, pending = false;
+      let ed = null, name = '', timer = null, pending = false, saved = false;
       const put = async (blob) => {
         if (blob.size > 2e6) throw new Error('File mẫu tối đa 2 MB.');
         await api('PUT', url, { name, content: D.toB64(await blob.arrayBuffer()) });
@@ -254,7 +254,7 @@
         pending = false;
         const editorNow = ed;
         docSaving = docSaving.then(async () => {
-          try { await put(await editorNow.save()); if (!pending) state.textContent = 'Đã lưu'; }
+          try { await put(await editorNow.save()); if (!saved) { saved = true; drawBar(); } if (!pending) state.textContent = 'Đã lưu'; }
           catch (e) { pending = true; state.textContent = 'Chưa lưu được'; fail(e); }
         });
         return docSaving;
@@ -272,12 +272,21 @@
         } } });
         input.click();
       };
-      async function show(buf) {
-        ed = buf ? await D.editor(buf, canEdit, () => { pending = true; state.textContent = 'Chờ lưu…'; clearTimeout(timer); timer = setTimeout(flush, 1500); }) : null;
-        bar.replaceChildren(...[h('b', {}, label), h('span', { class: 'muted small' }, ed ? name : tpl ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
-          canEdit ? button(ed ? 'Đổi file' : 'Tải file Word lên', pick, 'ok') : null,
+      function drawBar() {
+        bar.replaceChildren(...[h('b', {}, label), h('span', { class: 'muted small' }, saved ? name : tpl ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
+          canEdit ? button(saved ? 'Đổi file' : 'Tải file Word lên', pick, 'ok') : null,
           ed ? button('Tải về', async () => { try { D.download(await ed.save(), name); } catch (e) { fail(e); } }) : null,
-          ed && canEdit ? button('Xóa file', async () => { if (!confirm('Xóa file mẫu của sheet này?')) return; try { pending = false; await docSaving; await api('DELETE', url); state.textContent = ''; await show(null); } catch (e) { fail(e); } }) : null].filter(Boolean));
+          saved && canEdit ? button('Xóa file', async () => { if (!confirm('Xóa file mẫu của sheet này?')) return; try { pending = false; await docSaving; await api('DELETE', url); state.textContent = ''; await show(null); } catch (e) { fail(e); } }) : null].filter(Boolean));
+      }
+      async function show(buf) {
+        saved = !!buf; ed = null;
+        let data = buf;
+        if (!data && canEdit) {   // chưa tải file lên: dựng .docx từ mẫu có sẵn (hoặc trang trắng); chỉ lưu khi có sửa
+          name = `${code}.docx`;
+          data = await window.QLWordUI.fromHtml(tpl ? R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) : '');
+        }
+        if (data) ed = await D.editor(data, canEdit, () => { pending = true; state.textContent = 'Chờ lưu…'; clearTimeout(timer); timer = setTimeout(flush, 1500); });
+        drawBar();
         if (ed) body.replaceChildren(ed.el);
         else if (tpl) body.replaceChildren(h('div', { class: 'preview', html: R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) }));
         else body.replaceChildren(h('p', { class: 'xl-note' }, 'Tải file Word (.doc, .docx) lên để xem và chỉnh sửa tại đây.'));

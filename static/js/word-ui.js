@@ -228,3 +228,62 @@
   }
   window.QLWordUI = { wrap, decorate };
 })();
+
+/* Dựng .docx từ biểu mẫu HTML có sẵn (rỗng = trang trắng) để sửa được bằng trình soạn Word. */
+window.QLWordUI.fromHtml = async function (html) {
+  const host = document.createElement('div');
+  host.className = 'preview';
+  host.style.cssText = 'position:absolute;left:-10000px;top:0;width:642px';
+  host.innerHTML = html; document.body.append(host);
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const inline = (n) => n.nodeType === 3 || (n.nodeType === 1 && /^(inline|inline-block)$/.test(getComputedStyle(n).display));
+  const runs = (n) => {
+    if (n.nodeName === 'BR') return '<w:r><w:br/></w:r>';
+    if (n.nodeType !== 3) return [...n.childNodes].map(runs).join('');
+    const t = n.textContent.replace(/\s+/g, ' ');
+    if (!t) return '';
+    const c = getComputedStyle(n.parentNode), sz = Math.round(parseFloat(c.fontSize) * 1.5);
+    return `<w:r><w:rPr>${+c.fontWeight >= 600 ? '<w:b/>' : ''}${c.fontStyle === 'italic' ? '<w:i/>' : ''}<w:sz w:val="${sz}"/>${c.textDecorationLine.includes('underline') ? '<w:u w:val="single"/>' : ''}</w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r>`;
+  };
+  const para = (nodes, owner) => {
+    const body = nodes.map(runs).join('');
+    if (!nodes.some((n) => n.textContent.trim())) return '';
+    const jc = { center: 'center', right: 'right', justify: 'both' }[getComputedStyle(owner).textAlign];
+    return `<w:p><w:pPr><w:spacing w:before="0" w:after="60"/>${jc ? `<w:jc w:val="${jc}"/>` : ''}</w:pPr>${body}</w:p>`;
+  };
+  const table = (rows, lined) => {
+    const xs = [...new Set(rows.flatMap((r) => r.flatMap((c) => [Math.round(c.offsetLeft / 4), Math.round((c.offsetLeft + c.offsetWidth) / 4)])))].sort((a, b) => a - b);
+    if (xs.length < 2) return '';
+    const tw = (a, b) => (xs[b] - xs[a]) * 60, edge = `w:val="${lined ? 'single' : 'nil'}" w:sz="4" w:color="auto"`;
+    return `<w:tbl><w:tblPr><w:tblW w:w="${tw(0, xs.length - 1)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((e) => `<w:${e} ${edge}/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${xs.slice(1).map((_, i) => `<w:gridCol w:w="${tw(i, i + 1)}"/>`).join('')}</w:tblGrid>`
+      + rows.map((r) => '<w:tr>' + r.map((c) => {
+        const a = xs.indexOf(Math.round(c.offsetLeft / 4)), b = xs.indexOf(Math.round((c.offsetLeft + c.offsetWidth) / 4));
+        return `<w:tc><w:tcPr><w:tcW w:w="${tw(a, b)}" w:type="dxa"/>${b - a > 1 ? `<w:gridSpan w:val="${b - a}"/>` : ''}</w:tcPr>${walk(c) || '<w:p/>'}</w:tc>`;
+      }).join('') + '</w:tr>').join('') + '</w:tbl><w:p/>';
+  };
+  function walk(el) {
+    let out = '', group = [];
+    const flush = () => { if (group.length) out += para(group, el); group = []; };
+    for (const n of el.childNodes) {
+      if (inline(n)) { group.push(n); continue; }
+      if (n.nodeType !== 1) continue;
+      flush();
+      const s = getComputedStyle(n);
+      if (s.display === 'none') continue;
+      if (n.tagName === 'TABLE') out += table([...n.rows].map((r) => [...r.cells]), [...n.rows].some((r) => [...r.cells].some((c) => getComputedStyle(c).borderBottomStyle === 'solid' && getComputedStyle(c).borderLeftStyle === 'solid')));
+      else if (/flex|grid/.test(s.display) && s.flexDirection !== 'column' && n.children.length > 1) out += table([[...n.children]], false);
+      else out += walk(n);
+    }
+    flush();
+    return out;
+  }
+  const xml = walk(host) || '<w:p/>';
+  host.remove();
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', enc = new TextEncoder();
+  const files = new Map(Object.entries({
+    '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    '_rels/.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    'word/document.xml': `<w:document ${ns}><w:body>${xml}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+  }).map(([k, v]) => [k, enc.encode(v)]));
+  return (await window.QLDocx.zip(files)).arrayBuffer();
+};
