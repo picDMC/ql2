@@ -342,3 +342,10 @@ button.xl-btn.logo{cursor:pointer}
 .btn:active:not(:disabled),.xl-btn:active:not(:disabled),.tabs a:active,tr.row:active{filter:brightness(.9)}
 html.busy::after{content:"";position:fixed;left:0;top:0;height:3px;width:100%;z-index:99;pointer-events:none;background:#f5a524;transform-origin:left;animation:ql-busy 8s cubic-bezier(.1,.8,.2,1) forwards}
 @keyframes ql-busy{from{transform:scaleX(.05)}to{transform:scaleX(.95)}}
+/* hộp thoại đăng nhập/đăng ký */
+dialog.auth-dlg{border:0;padding:0;background:transparent;width:min(440px,94vw);max-height:94vh;overflow:auto}
+dialog.auth-dlg::backdrop{background:#0007}
+.auth-dlg .login{margin:0;max-width:none;padding:0}
+.auth-dlg .login .card{position:relative;margin:0}
+.auth-dlg .login>p{background:var(--ground);margin:8px 0 0;padding:10px 14px;border-radius:8px}
+.auth-x{position:absolute;right:8px;top:6px;border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:var(--muted)}

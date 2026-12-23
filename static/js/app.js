@@ -56,10 +56,7 @@
   const canWrite = () => !!ME && (!!ME.guest || ME.role === 'admin' || ownsCur);
   // Mọi tài khoản (kể cả Free) thấy đủ nút Nhập Excel, Xuất Word; Free vẫn bị giới hạn số dự án, lượt xuất/in và số trang. Quản trị hệ thống (người dùng, dự án người khác) vẫn chỉ admin.
   // Khách (chưa đăng nhập) thấy đủ nút như admin, bấm vào thì nhắc đăng nhập.
-  function needLogin() {
-    const d = modal('Yêu cầu đăng nhập', h('p', {}, 'Bạn cần đăng nhập mới sử dụng được đầy đủ tất cả các chức năng.'),
-      h('a', { class: 'btn', href: '#/login', on: { click: () => d.close() } }, 'Đăng nhập / đăng ký'));
-  }
+  const needLogin = () => loginPage('Bạn cần đăng nhập mới sử dụng được đầy đủ tất cả các chức năng.');
   // Lấy 1 lượt xuất/in rồi cắt theo giới hạn bản quyền. Trả null nếu không được xuất.
   async function takeExport(html) {
     try {
@@ -305,13 +302,29 @@
   function authCard(title, form, foot) {
     root.replaceChildren(h('div', { class: 'login' }, h('div', { class: 'card' }, h('h2', {}, title), form), foot));
   }
-  function loginPage() {
+  // Đăng nhập/đăng ký là hộp thoại nổi trên giao diện đang xem
+  const closeAuth = () => document.querySelectorAll('dialog.auth-dlg').forEach((d) => { d.close(); d.remove(); });
+  function authPop(title, form, foot) {
+    let d = document.querySelector('dialog.auth-dlg');
+    if (!d) {
+      d = h('dialog', { class: 'auth-dlg' });
+      d.addEventListener('close', () => d.remove());
+      document.body.append(d);
+    }
+    d.replaceChildren(h('div', { class: 'login' }, h('div', { class: 'card' },
+      h('button', { type: 'button', class: 'auth-x', 'aria-label': 'Đóng', on: { click: () => d.close() } }, '×'),
+      h('h2', {}, title), form), foot));
+    if (!d.open) d.showModal();
+    const first = d.querySelector('input'); if (first) first.focus();
+  }
+  const tryLink = (text) => h('a', { href: '#/projects', on: { click: (e) => { e.preventDefault(); closeAuth(); } } }, text);
+  function loginPage(note) {
     const err = h('div', { class: 'err', role: 'alert' });
     const email = h('input', { type: 'email', autocomplete: 'username', required: true });
     const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true });
     const form = h('form', { on: { submit: async (e) => {
       e.preventDefault(); err.textContent = '';
-      try { await Auth.signIn(email.value.trim(), pw.value); ME = null; location.hash = afterLogin(); route(); }
+      try { await Auth.signIn(email.value.trim(), pw.value); closeAuth(); ME = null; location.hash = afterLogin(); route(); }
       catch (x) { err.textContent = x.message; }
     } } },
       h('div', { class: 'fld' }, h('label', {}, 'Email'), email),
@@ -322,7 +335,7 @@
         try { await Auth.resetPassword(email.value.trim()); err.className = 'muted small'; err.textContent = 'Đã gửi thư đặt lại mật khẩu. Kiểm tra hộp thư.'; }
         catch (x) { err.className = 'err'; err.textContent = x.message; }
       } } }, 'Quên mật khẩu'));
-    authCard('Đăng nhập', form, h('p', { class: 'muted small' }, 'Chưa có tài khoản? ', h('a', { href: '#/signup' }, 'Đăng ký'), '. Sau khi đăng ký, nhờ quản trị dự án thêm bạn vào dự án.', h('br'), h('a', { href: '#/projects' }, 'Tiếp tục dùng thử không cần đăng nhập')));
+    authPop('Đăng nhập', h('div', {}, typeof note === 'string' ? h('p', { class: 'small' }, note) : null, form), h('p', { class: 'muted small' }, 'Chưa có tài khoản? ', h('a', { href: '#/signup' }, 'Đăng ký'), '. Sau khi đăng ký, nhờ quản trị dự án thêm bạn vào dự án.', h('br'), tryLink('Tiếp tục dùng thử không cần đăng nhập')));
   }
   function signupPage() {
     const err = h('div', { class: 'err', role: 'alert' });
@@ -334,15 +347,15 @@
       const pe = pwErr(pw.value); if (pe) { err.textContent = pe; return; }
       try {
         const r = await Auth.signUp(name.value.trim(), email.value.trim(), pw.value);
-        if (r.needConfirm) authCard('Kiểm tra email', h('p', {}, 'Đã gửi thư xác nhận. Bấm liên kết trong thư rồi đăng nhập.'), h('a', { href: '#/login' }, 'Về đăng nhập'));
-        else { ME = null; location.hash = afterLogin(); route(); }
+        if (r.needConfirm) authPop('Kiểm tra email', h('p', {}, 'Đã gửi thư xác nhận. Bấm liên kết trong thư rồi đăng nhập.'), h('a', { href: '#/login' }, 'Về đăng nhập'));
+        else { closeAuth(); ME = null; location.hash = afterLogin(); route(); }
       } catch (x) { err.textContent = x.message; }
     } } },
       h('div', { class: 'fld' }, h('label', {}, 'Họ tên'), name),
       h('div', { class: 'fld', style: 'margin-top:10px' }, h('label', {}, 'Email'), email),
       h('div', { class: 'fld', style: 'margin-top:10px' }, h('label', {}, 'Mật khẩu'), pw), h('p', { class: 'muted small' }, PW_NOTE),
       err, h('button', { class: 'btn', type: 'submit' }, 'Đăng ký'));
-    authCard('Đăng ký tài khoản', form, h('p', { class: 'muted small' }, h('a', { href: '#/login' }, 'Quay lại đăng nhập'), ' · ', h('a', { href: '#/projects' }, 'Dùng thử không cần đăng nhập')));
+    authPop('Đăng ký tài khoản', form, h('p', { class: 'muted small' }, h('a', { href: '#/login' }, 'Quay lại đăng nhập'), ' · ', tryLink('Dùng thử không cần đăng nhập')));
   }
   // Bấm liên kết "đặt lại mật khẩu" trong email: Supabase đăng nhập tạm và phát sự kiện PASSWORD_RECOVERY.
   function resetPage() {
@@ -778,8 +791,17 @@
       if (ME && changed) { ME = u; redraw(); }
     } catch (e) { if (e.status === 403) { dropCache(true); ME = null; route(); } }
   }
+  let shown = null;   // địa chỉ của giao diện đang hiển thị bên dưới
+  const authKind = () => (/^#\/(login|signup)$/.test(location.hash) ? location.hash.slice(2) : '');
+  const openAuth = (kind) => (kind === 'signup' ? signupPage() : loginPage());
   async function route() {
     closeAcct();
+    // Khách đang xem một trang: chỉ mở hộp thoại, giữ nguyên trang phía sau
+    const kind = authKind();
+    if (kind && isGuest() && ME && ME.guest && shown !== null) {
+      history.replaceState(null, '', shown || location.pathname + location.search);
+      return openAuth(kind);
+    }
     if (cleanup) { const done = cleanup; cleanup = null; await done(); }
     printRoot.innerHTML = '';
     setTitle();
@@ -791,8 +813,6 @@
       if (catP) catP.catch(() => {});
       if (parts[0] === 'reset') return resetPage();
       if (isGuest()) {
-        if (parts[0] === 'signup') return signupPage();
-        if (parts[0] === 'login') return loginPage();
         ME = QLLocal.me;   // chưa đăng nhập: dùng thử
       } else {
         if (!ME || ME.guest) {
@@ -820,6 +840,12 @@
         if (parts[0] === 'login' || parts[0] === 'signup') { location.hash = afterLogin(); return; }
       }
       if (!CAT) { CAT = await catP; CAT.groups = [...new Set(CAT.templates.map((t) => t.group))]; }
+      if (isGuest() && (parts[0] === 'login' || parts[0] === 'signup')) {   // mở thẳng địa chỉ đăng nhập: dựng giao diện chính trước
+        await draftPage(); shown = '#/new';
+        history.replaceState(null, '', shown);
+        return openAuth(parts[0]);
+      }
+      shown = location.hash;
       if (!parts[0] || parts[0] === 'new') return await draftPage();
       if (parts[0] === 'p' && parts[1]) return await projectPage(parts[1], parts[2] || 'sheet', pre);
       if (parts[0] === 'd' && parts[1]) return await docPage(parts[1], pre);
