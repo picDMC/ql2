@@ -323,6 +323,7 @@
     Object.values(bang.links).forEach((l) => { if (l.vl === 'ngay_nt') l.vl = 'ngay_cv'; });
     const draft = !!proj.draft;   // chưa đặt tên: chỉ giữ trên trình duyệt cho tới khi bấm Lưu
     let current = localStorage.getItem('sheet:' + proj.id) || (draft ? 'vl' : 'td');
+    if (current === 'thietlap') current = 'vl';   // sheet Thiết lập đang ẩn
     let saveBtn = null;
     let dirty = false, timer = null, chain = Promise.resolve(), blocked = false, infoDirty = false;
 
@@ -416,7 +417,7 @@
         active.el.classList.add('off');
       }
       closeMenu();
-      tabs.replaceChildren(...SHEETS.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current), class: k === current ? 'on' : '', on: { click: () => { if (k === current) return; current = k; try { localStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
+      tabs.replaceChildren(...SHEETS.filter(([k]) => k !== 'thietlap').map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current), class: k === current ? 'on' : '', on: { click: () => { if (k === current) return; current = k; try { localStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
       active = build(SUB_DOCS[current] ? `${current}:${sub[current] || SUB_DOCS[current][0][0]}` : current);
       grid = active.grid || null;
       active.el.classList.remove('off');
@@ -1034,9 +1035,9 @@
       const sheet = current, list = grid.selected();
       if (!list.length) return toast('Tick cột "Chọn" ở ít nhất một dòng (không tính dòng hạng mục).', true);
       const linked = templates.filter((t) => (bang.links[t.code] || {})[sheet]);
-      if (!linked.length) return toast('Chưa có biểu mẫu nào được link. Vào sheet Thiết lập để chọn.', true);
+      if (!linked.length) return toast('Sheet này chưa có biểu mẫu liên kết để xuất.', true);
       const total = list.length * linked.length;   // số tối đa (PYC, BBNT-CV gộp theo công tác)
-      if (total > 30 && !confirm(`Sẽ xuất ${total} biên bản (${list.length} dòng × ${linked.length} biểu mẫu). Tiếp tục?\nMuốn ít hơn: bỏ tick biểu mẫu ở sheet Thiết lập.`)) return;
+      if (total > 30 && !confirm(`Sẽ xuất ${total} biên bản (${list.length} dòng × ${linked.length} biểu mẫu). Tiếp tục?\nMuốn ít hơn: tick ít dòng hơn.`)) return;
       const merged = (t) => sheet === 'vl' && WORK_DOCS.includes(t.code);
       const items = [...linked.filter(merged).flatMap((tpl) => workDocs(tpl, bang.vatlieu, list, proj)),
         ...list.flatMap((row, i) => linked.filter((t) => !merged(t)).map((tpl) => ({ tpl, doc: docFromRow(tpl, row, sheet, bang.links[tpl.code][sheet], proj, row.stt || String(i + 1)) })))];
@@ -1063,12 +1064,12 @@
     const openList = () => window.QLOpenProjects();
     const newProject = async () => {
       const name = await askName('Dự án mới', ''); if (!name) return;
-      try { const p = await api('POST', '/projects', { name, data: blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (x) { fail(x); }
+      try { const p = await api('POST', '/projects', { name, data: blankProject() }); location.hash = `#/p/${p.id}/sheet`; } catch (x) { fail(x); }
     };
     const undoBtn = btn(IC.undo, 'Hoàn tác (Ctrl+Z)', () => { grid && grid.undo(); });
     const redoBtn = btn(IC.redo, 'Làm lại (Ctrl+Y)', () => { grid && grid.redo(); });
     const importBtn = btn(IC.xls, 'Nhập file Excel dự toán', () => (ME.guest ? ctx.needLogin() : fileIn.click()), 'Nhập');
-    const wordBtn = btn(IC.doc, 'Xuất file Word (các biểu mẫu đã link ở sheet Thiết lập, cho các dòng đã tick Chọn)', () => (ME.guest ? ctx.needLogin() : exportWord()), 'Xuất');
+    const wordBtn = btn(IC.doc, 'Xuất file Word cho các dòng đã tick Chọn', () => (ME.guest ? ctx.needLogin() : exportWord()), 'Xuất');
     const provSel = h('select', { 'aria-label': 'Tỉnh/thành phố', title: owner ? 'Tỉnh/thành (ghi ở nơi lập biên bản)' : 'Chỉ quản trị viên được đổi tỉnh/thành', disabled: !owner, on: { change: (e) => { proj.data.tinh_thanh = e.target.value; changed(true); if (current === 'thongtin') draw(); } } },
       provinceOptions(proj.data.tinh_thanh, 'Tỉnh/thành'));
     const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
@@ -1088,8 +1089,8 @@
       btn(IC.info, 'Nhập thông tin dự án (sheet Thông tin)', () => { current = 'thongtin'; draw(); }, 'Thông tin'),
       importBtn, wordBtn, h('label', { class: 'xl-prov' }, provSel),
       h('span', { class: 'xl-grow' }),
-      h('nav', { class: 'xl-links' }, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}`, on: { pointerenter: () => { ctx.prefetch('/projects/' + proj.id); if (k === 'docs' || k === 'members') ctx.prefetch(`/projects/${proj.id}/${k}`); } } }, l))),
-      ME ? h('a', { class: 'xl-btn lbl', href: `#/p/${proj.id}/comments`, title: 'Bình luận', on: { click: (e) => { if (ME.guest) { e.preventDefault(); ctx.needLogin(); } } } }, h('span', {}, 'Bình luận')) : null,
+      h('nav', { class: 'xl-links', hidden: true }, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}`, on: { pointerenter: () => { ctx.prefetch('/projects/' + proj.id); if (k === 'docs' || k === 'members') ctx.prefetch(`/projects/${proj.id}/${k}`); } } }, l))),
+      ME ? h('a', { class: 'xl-btn lbl', hidden: true, href: `#/p/${proj.id}/comments`, title: 'Bình luận', on: { click: (e) => { if (ME.guest) { e.preventDefault(); ctx.needLogin(); } } } }, h('span', {}, 'Bình luận')) : null,
       fsBtn, h('div', { class: 'hd-tools xl-tools' }, ctx.themeBtn(), badge, ctx.userBox()), fileIn);
 
 

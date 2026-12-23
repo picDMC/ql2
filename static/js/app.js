@@ -478,7 +478,7 @@
     const name = h('input', { type: 'text', placeholder: 'Tên dự án mới' });
     const create = async () => {
       if (!name.value.trim()) return toast('Nhập tên dự án.', true);
-      try { const p = await api('POST', '/projects', { name: name.value, data: blankProject() }); go(`#/p/${p.id}/settings`); } catch (e) { fail(e); }
+      try { const p = await api('POST', '/projects', { name: name.value, data: blankProject() }); go(`#/p/${p.id}/sheet`); } catch (e) { fail(e); }
     };
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') create(); });
     const head = h('div', { class: 'proj-head' }, h('b', {}, 'Dự án'), h('button', { type: 'button', class: 'proj-x', title: 'Đóng', 'aria-label': 'Đóng', on: { click: closeProjects } }, '×'));
@@ -521,7 +521,7 @@
       h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, name),
         h('button', { class: 'btn', on: { click: async () => {
           if (!name.value.trim()) return toast('Nhập tên dự án.', true);
-          try { const p = await api('POST', '/projects', { name: name.value, data: blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (e) { fail(e); }
+          try { const p = await api('POST', '/projects', { name: name.value, data: blankProject() }); location.hash = `#/p/${p.id}/sheet`; } catch (e) { fail(e); }
         } } }, 'Tạo dự án'))),
       list.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Dự án'), h('th', {}, 'Vai trò của bạn'), h('th', {}, 'Cập nhật'), h('th', {}, 'Ghi chú')),
         list.map((p) => h('tr', { class: 'row', on: { pointerenter: () => prefetch('/projects/' + p.id), pointerdown: () => prefetch('/projects/' + p.id), click: () => (location.hash = `#/p/${p.id}/sheet`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)),
@@ -558,7 +558,7 @@
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án'], ['comments', 'Bình luận']];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),
-      h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: `#/p/${id}/${k}`, class: k === tab ? 'on' : '', on: { pointerenter: () => { prefetch('/projects/' + id); if (k === 'docs' || k === 'members') prefetch(`/projects/${id}/${k}`); }, click: (e) => { if (ME.guest && k === 'comments') { e.preventDefault(); needLogin(); } } } }, l))), body), 'projects');
+      h('div', { class: 'tabs' }, tabs.slice(0, 1).map(([k, l]) => h('a', { href: `#/p/${id}/${k}`, class: k === tab ? 'on' : '', on: { pointerenter: () => { prefetch('/projects/' + id); if (k === 'docs' || k === 'members') prefetch(`/projects/${id}/${k}`); }, click: (e) => { if (ME.guest && k === 'comments') { e.preventDefault(); needLogin(); } } } }, l))), body), 'projects');
     if (tab === 'print') await printTab(body, proj);
     else if (tab === 'members') await membersTab(body, proj, data);
     else if (tab === 'settings') settingsTab(body, proj);
