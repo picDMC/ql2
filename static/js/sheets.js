@@ -229,6 +229,36 @@
     return { template_code: tpl.code, number, data };
   }
 
+  // ---------- in hàng loạt nghiệm thu công việc: mỗi công tác ở Danh mục HS = 1 bộ, số = STT công tác ----------
+  const WORK_DOCS = ['PYC', 'BBNT-CV'];
+  function workGroups(rows) {
+    const out = [];
+    let cur = null;
+    rows.forEach((r) => {
+      if (!r) return;
+      const k = kindOf(r);
+      if (k === 'hm') cur = null;
+      else if (k === 'ct' && r.ten) out.push((cur = { w: r, mats: [] }));
+      else if (k === 'vl' && r.ten) { if (cur) cur.mats.push(r); else out.push({ w: r, mats: [r] }); }
+    });
+    return out;
+  }
+  // picked: các dòng đã tick (vật liệu hoặc công tác); không tick gì = mọi công tác có vật liệu
+  function workDocs(tpl, rows, picked, proj) {
+    const sel = new Set(picked);
+    return workGroups(rows).filter((g) => (sel.size ? sel.has(g.w) || g.mats.some((m) => sel.has(m)) : g.mats.length)).map((g) => {
+      const last = g.mats.filter((m) => m.ngay_cv).sort((a, b) => String(a.ngay_cv).localeCompare(String(b.ngay_cv))).pop() || g.mats[0] || {};
+      const no = g.w.stt, pyc = `${no}/PYC`;
+      const row = { ten: g.w.ten, ly_trinh: g.w.ly_trinh, ngay_nt: last.ngay_cv, gio_nt: last.gio_cv,
+        ngay_lap: tpl.code === 'PYC' ? last.ngay_phieu || last.ngay_cv : last.ngay_cv };
+      const doc = docFromRow(tpl, row, 'td', 'ngay_lap', proj, tpl.code === 'PYC' ? pyc : `${no}/CV`), f = doc.data.f;
+      if ('so_pyc' in f) f.so_pyc = pyc;
+      // dòng "Bắt đầu / Kết thúc" trong file Word cần giờ kể cả khi biểu mẫu gốc không khai báo (PYC)
+      for (const [k, t] of [['tg_bat_dau', last.gio_cv], ['tg_ket_thuc', last.gio_cv_kt]]) if (ISO.test(last.ngay_cv || '') && /^\d\d:/.test(t || '')) f[k] = `${last.ngay_cv}T${t}`;
+      return { tpl, doc };
+    });
+  }
+
   // ---------- trang bảng tính ----------
   async function page(ctx, proj) {
     const { h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu } = ctx;
@@ -390,6 +420,7 @@
           ? SUB_DOCS[key].map(([c, l]) => h('button', { type: 'button', class: 'btn sm ' + (c === code ? '' : 'alt'), 'aria-pressed': String(c === code), on: { click: () => { if (c !== code) { sub[key] = c; draw(); } } } }, l))
           : [h('b', {}, label)];
         bar.replaceChildren(...[...title, h('span', { class: 'muted small' }, saved ? name : tpl ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
+          key === 'm_cv' ? button('Xuất hàng loạt', () => batchWork(code), 'ok') : null,
           canEdit ? button(saved ? 'Đổi file' : 'Tải file Word lên', pick, 'ok') : null,
           ed ? button('Tải về', async () => { try { D.download(await ed.save(), name); } catch (e) { fail(e); } }) : null,
           saved && canEdit ? button('Xóa file', async () => { if (!confirm('Xóa file mẫu của sheet này?')) return; try { pending = false; await docSaving; await api('DELETE', url); tplChanged('thietlap'); state.textContent = ''; await show(null); } catch (e) { fail(e); } }) : null].filter(Boolean));
@@ -919,11 +950,24 @@
       if (!list.length) return toast('Tick cột "Chọn" ở ít nhất một dòng (không tính dòng hạng mục).', true);
       const linked = templates.filter((t) => (bang.links[t.code] || {})[sheet]);
       if (!linked.length) return toast('Chưa có biểu mẫu nào được link. Vào sheet Thiết lập để chọn.', true);
-      const total = list.length * linked.length;
+      const total = list.length * linked.length;   // số tối đa (PYC, BBNT-CV gộp theo công tác)
       if (total > 30 && !confirm(`Sẽ xuất ${total} biên bản (${list.length} dòng × ${linked.length} biểu mẫu). Tiếp tục?\nMuốn ít hơn: bỏ tick biểu mẫu ở sheet Thiết lập.`)) return;
-      const items = list.flatMap((row, i) => linked.map((tpl) => ({ tpl, doc: docFromRow(tpl, row, sheet, bang.links[tpl.code][sheet], proj, row.stt || String(i + 1)) })));
+      const merged = (t) => sheet === 'vl' && WORK_DOCS.includes(t.code);
+      const items = [...linked.filter(merged).flatMap((tpl) => workDocs(tpl, bang.vatlieu, list, proj)),
+        ...list.flatMap((row, i) => linked.filter((t) => !merged(t)).map((tpl) => ({ tpl, doc: docFromRow(tpl, row, sheet, bang.links[tpl.code][sheet], proj, row.stt || String(i + 1)) })))];
       if (!await ctx.exportDocs(proj, items, `${slug(proj.name)}-${sheet === 'vl' ? 'danh-muc-hs' : 'tien-do'}-${new Date().toISOString().slice(0, 10)}`)) return;
-      if (ME.pro) toast(`Đã xuất ${list.length * linked.length} biên bản.`);
+      if (ME.pro) toast(`Đã xuất ${items.length} biên bản.`);
+    }
+
+    // Xuất hàng loạt từ sheet NT công việc: trộn dữ liệu Danh mục HS vào mẫu đang chọn
+    async function batchWork(code) {
+      if (ME.guest) return ctx.needLogin();
+      const picked = build('vl').grid.selected();
+      const items = workDocs(templates.find((t) => t.code === code), bang.vatlieu, picked, proj);
+      if (!items.length) return toast('Danh mục HS chưa có công tác nào kèm vật liệu (hoặc chưa tick dòng phù hợp).', true);
+      if (!confirm(`Sẽ xuất ${items.length} ${code === 'PYC' ? 'phiếu yêu cầu' : 'biên bản'} (${picked.length ? 'theo các dòng đã tick' : 'tất cả công tác có vật liệu'}). Tiếp tục?`)) return;
+      if (active.flush) await active.flush();   // lưu mẫu đang sửa dở trước khi trộn
+      if (await ctx.exportDocs(proj, items, `${slug(proj.name)}-${code}-${new Date().toISOString().slice(0, 10)}`) && ME.pro) toast(`Đã xuất ${items.length} văn bản.`);
     }
 
     // ----- hàng menu 1 -----

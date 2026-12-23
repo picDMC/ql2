@@ -130,7 +130,7 @@
       if (!list.length) list = (proj.nhan_su || []).filter((x) => x.party === role && (x.ho_ten || x.chuc_vu));
       return list;
     };
-    const PERSON = /(Ông\s*(\/\s*Bà|\(\s*Bà\s*\))?|Bà)\s*:/i, ROLE = /Chức\s*vụ\s*:/i;
+    const PERSON = /(?<!\p{L})(Ông\s*(\/\s*Bà|\(\s*Bà\s*\))?|Bà)\s*:/iu, ROLE = /Chức\s*vụ\s*:/i;
     const rowOf = (p) => { for (let e = p.parentNode; e && e !== body; e = e.parentNode) if (e.localName === 'tr') return e; return null; };
     const groups = [];
     let party = '', group = null;
@@ -190,7 +190,26 @@
       }
     }
 
-    // 4) "Nhãn: giá trị" trong đoạn văn, hoặc ô nhãn + ô trống bên cạnh
+    // 4) "- Bắt đầu:   giờ   , ngày ….. tháng ….. năm 2026" (và Kết thúc)
+    for (const [re, value] of [[/bắt\s*đầu\s*:/i, f.tg_bat_dau], [/kết\s*thúc\s*:/i, f.tg_ket_thuc]]) {
+      const v = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(value || '');
+      if (!v) continue;
+      for (const p of all(body, 'p')) {
+        const s = textOf(p), head = re.exec(s);
+        if (done.has(p) || !head || !/giờ[\s\S]*ngày[\s\S]*tháng[\s\S]*năm/i.test(s)) continue;
+        const from = head.index + head[0].length;
+        const m = /^(\s*)([\d….]*\s*)(giờ)([\s\d….]*?)(\s*,?\s*ngày)([\s\d….]*)(tháng)([\s\d….]*)(năm)([\s\d….]*)/i.exec(s.slice(from));
+        if (!m) continue;
+        const spans = [];
+        let pos = from;
+        m.slice(1).forEach((part) => { spans.push([pos, pos + part.length]); pos += part.length; });
+        const put = (i, text) => splice(p, spans[i][0], spans[i][1], text);
+        put(9, ' ' + v[1]); put(7, ` ${v[2]} `); put(5, ` ${v[3]} `); put(3, ' ' + v[5]); put(1, v[4] + ' ');   // thay từ phải sang trái
+        done.add(p); count++;
+      }
+    }
+
+    // 5) "Nhãn: giá trị" trong đoạn văn, hoặc ô nhãn + ô trống bên cạnh
     for (const p of all(body, 'p')) {
       if (done.has(p)) continue;
       const s = textOf(p);
@@ -199,17 +218,24 @@
       const hit = labels.find((l) => l.re.test(s) || (beside && l.cell.test(s)));
       if (!hit) continue;
       const m = hit.re.exec(s);
+      const below = p.nextElementSibling, dotted = m && DOTS.test(s.slice(m[0].length)) && below && below.localName === 'p' && /^(?=.*(…|\.{4}))[\s….·_]+$/.test(textOf(below));
       if (beside && (!m || DOTS.test(s.slice(m[0].length)))) { setAll(beside, hit.v); done.add(beside); }
+      else if (dotted) { setAll(below, hit.v); done.add(below); }   // chỗ chấm nằm ở dòng dưới
       else {
         const from = m[0].length + /^ */.exec(s.slice(m[0].length))[0].length;   // chừa dấu cách sau nhãn để giá trị không ăn theo định dạng đậm
         const tab = s.indexOf('\t', from);
         const end = tab > 0 && !DOTS.test(s.slice(from, tab)) ? tab : s.length;
-        splice(p, from, end, (from === m[0].length ? ' ' : '') + hit.v);
+        let value = hit.v;
+        if (hit.name === 'Số') {   // mẫu đã có đuôi (…../BBNT) thì chỉ thay phần số
+          const tail = /^[\s….\d_]*\/\s*([^\s…]+)\s*$/.exec(s.slice(from, end));
+          if (tail) value = value.split('/')[0] + '/' + tail[1];
+        }
+        splice(p, from, end, (from === m[0].length ? ' ' : '') + value);
       }
       done.add(p); count++;
     }
 
-    // 5) dòng ngày lập: "Đà Nẵng, ngày … tháng … năm …"
+    // 6) dòng ngày lập: "Đà Nẵng, ngày … tháng … năm …"
     const day = R.fmtDate(f.ngay_lap);
     if (day) {
       const DATE = /ngày[\s….\d_/]*tháng[\s….\d_/]*năm[\s….\d_]*$/i;
