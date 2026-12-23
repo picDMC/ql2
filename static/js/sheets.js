@@ -10,11 +10,12 @@
     ['ngay_ht', 'Ngày biên bản hoàn thiện sau thi công', 92, '', 'd'], ['gio_ht', 'Giờ biên bản hoàn thiện sau thi công', 92, '', 't'], ['ngay_kich_thuoc', 'Ngày cao độ kích thước hình học', 92, '', 'd'],
     ['ngay_lm', 'Ngày lấy mẫu thí nghiệm hiện trường', 92, '', 'd'], ['gio_lm', 'Giờ lấy mẫu thí nghiệm hiện trường', 92, '', 't'], ['ngay_vk', 'Ngày tháo dỡ ván khuôn', 88, 'b', 'd'], ['gio_vk', 'Giờ tháo dỡ ván khuôn', 88, 'b', 't'],
     ['may', 'Máy thi công', 110, 'p'], ['ngay_nghi', 'Số ngày nghỉ không thi công', 72, 'b', 'n'], ['ten_tt', 'Tên công tác thực tế theo công tác thi công', 140], ['ngay_ntx', 'Số ngày nghiệm thu', 72, 'b', 'n']];
-  const VL = [['stt', 'STT', 48], ['ma', 'Mã vật liệu', 92], ['ten', 'Tên vật liệu', 300], ['nguon', 'Nguồn gốc, nhà sản xuất', 170], ['dv', 'Đơn vị', 60], ['kl', 'Khối lượng', 90, 'r', 'n'], ['ly_trinh', 'Vị trí sử dụng', 130],
-    ['so_mau', 'Số lượng mẫu', 80, '', 'n'],
-    ['ngay_lm', 'Ngày lấy mẫu thí nghiệm', 90, '', 'd', 'LẤY MẪU THÍ NGHIỆM', 'Ngày', 'gy'], ['gio_lm', 'Giờ lấy mẫu thí nghiệm', 80, '', 't', 'LẤY MẪU THÍ NGHIỆM', 'Giờ', 'gy'],
-    ['ngay_phieu', 'Ngày gửi phiếu yêu cầu', 90, '', 'd', 'PHIẾU YC', 'Ngày', 'gy'], ['gio_phieu', 'Giờ gửi phiếu yêu cầu', 80, '', 't', 'PHIẾU YC', 'Giờ', 'gy'],
-    ['ngay_cv', 'Ngày nghiệm thu công việc', 90, '', 'd', 'NGHIỆM THU CV', 'Ngày', 'gg'], ['gio_cv', 'Giờ nghiệm thu công việc', 80, '', 't', 'NGHIỆM THU CV', 'Giờ', 'gg']];
+  const VL = [['stt', 'STT', 48], ['ma', 'Mã vật liệu', 92], ['ten', 'Loại sản phẩm, vật liệu, vật tư', 300], ['ly_trinh', 'Lý trình/cao độ lấy mẫu', 100], ['dv', 'Đơn vị', 60],
+    ['kl', 'Khối lượng thi công', 90, '', 'n'], ['tan_suat', 'Tần suất', 80, '', 'n'], ['so_mau', 'Số lượng mẫu thí nghiệm', 80, '', 'n'],
+    ['ngay_lm', 'Ngày tháng lấy mẫu', 90, '', 'd'], ['noi_dung', 'Nội dung lấy mẫu', 260], ['gio_lm', 'Giờ bắt đầu lấy mẫu', 76, '', 't'], ['gio_lm_kt', 'Giờ kết thúc lấy mẫu', 76, '', 't'],
+    ['chi_tiet', 'Chi tiết lấy mẫu vật liệu', 110], ['gio_cv', 'Giờ bắt đầu nghiệm thu', 76, '', 't'], ['gio_cv_kt', 'Giờ kết thúc nghiệm thu', 76, '', 't'],
+    ['so_ngay_nt', 'Số ngày nghiệm thu', 70, '', 'n'], ['ngay_cv', 'Ngày tháng kết quả', 90, '', 'd'],
+    ['nguon', 'Nguồn gốc, nhà sản xuất', 170], ['ngay_phieu', 'Ngày gửi phiếu yêu cầu', 90, '', 'd'], ['gio_phieu', 'Giờ gửi phiếu yêu cầu', 80, '', 't']];
   const COLS = { td: TD, vl: VL };
   const ROWKEY = { td: 'tiendo', vl: 'vatlieu' };
   const SHEETS = [['thietlap', 'Thiết lập'], ['thongtin', 'Thông tin'], ['vl', 'Danh mục HS'], ['td', 'Tiến độ'],
@@ -147,6 +148,56 @@
       else if (r.ten && k === 'ct') { parent = ++n; sub = 0; stt = String(n); }
       else if (r.ten && k === 'vl') stt = parent ? `${parent}.${++sub}` : String(++n);
       if (stt) r.stt = stt; else delete r.stt;
+    });
+  }
+
+  // ---------- Danh mục HS: tự điền giờ, ngày lấy mẫu (trải đều theo tiến độ) và ngày kết quả ----------
+  const TIMES = { gio_lm: '08:00', gio_lm_kt: '08:20', gio_cv: '08:00', gio_cv_kt: '08:20' };
+  const ISO = /^20\d\d-\d\d-\d\d$/;
+  const addDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
+  const daysOf = (ten) => { const t = String(ten).normalize('NFC').trim().toLowerCase(); return /^bê tông/.test(t) ? '28' : /^sơn/.test(t) ? '7' : '1'; };
+  // Ô tự điền nhớ giá trị ở row[flag]; người dùng gõ giá trị khác thì giữ nguyên, xóa trống thì tự điền lại
+  function setAuto(r, key, flag, v) {
+    if (r[key] && r[key] !== r[flag]) { delete r[flag]; return; }
+    if (v) r[key] = r[flag] = v; else { delete r[key]; delete r[flag]; }
+  }
+  // plan: { '': {bd, kt} công trình, '<tên hạng mục>': {bd, kt} }
+  function autoFill(rows, plan) {
+    const parts = new Map();   // hạng mục -> Map(công tác -> các dòng vật liệu)
+    let hm = '', work = null;
+    rows.forEach((r) => {
+      if (!r) return;
+      const k = kindOf(r);
+      if (k === 'hm') { hm = String(r.ten || '').trim(); work = null; return; }
+      if (k === 'ct') work = r;
+      if (k === 'vl' && r.ten) {
+        if (!parts.has(hm)) parts.set(hm, new Map());
+        const g = parts.get(hm), key = work || r;
+        if (!g.has(key)) g.set(key, []);
+        g.get(key).push(r);
+      } else {   // không (còn) là dòng vật liệu: bỏ những gì đã tự điền
+        if (r._g) { Object.entries(TIMES).forEach(([c, v]) => { if (r[c] === v) delete r[c]; }); if (r.so_ngay_nt === r._g) delete r.so_ngay_nt; delete r._g; }
+        if (r._d) setAuto(r, 'ngay_lm', '_d', '');
+        if (r._k) setAuto(r, 'ngay_cv', '_k', '');
+      }
+    });
+    parts.forEach((groups, name) => {
+      const own = plan[name] || {}, p = own.bd && own.kt ? own : plan[''] || {};
+      const ok = ISO.test(p.bd || '') && ISO.test(p.kt || '') && p.kt >= p.bd;
+      const span = ok ? Math.round((Date.parse(p.kt) - Date.parse(p.bd)) / 864e5) : 0;
+      [...groups.values()].forEach((list, i) => {
+        const day = ok ? addDays(p.bd, groups.size > 1 ? Math.round((i * span) / (groups.size - 1)) : 0) : '';
+        list.forEach((r) => {
+          if (!r._g) {   // giờ, số ngày: điền 1 lần, sau đó sửa/xóa tùy ý
+            Object.entries(TIMES).forEach(([c, v]) => { if (!r[c]) r[c] = v; });
+            r._g = daysOf(r.ten);
+            if (!r.so_ngay_nt) r.so_ngay_nt = r._g;
+          }
+          setAuto(r, 'ngay_lm', '_d', day);
+          const n = toNum(r.so_ngay_nt || '');
+          setAuto(r, 'ngay_cv', '_k', ISO.test(r.ngay_lm || '') && n != null && n >= 0 && n < 3650 ? addDays(r.ngay_lm, n) : '');
+        });
+      });
     });
   }
 
@@ -370,8 +421,25 @@
             INFO.map(([k, label, type]) => h('tr', {}, h('td', {}, label), h('td', {}, k === 'tinh_thanh'
               ? h('select', { disabled: !owner, 'aria-label': label, on: { change: (e) => { proj.data[k] = provSel.value = e.target.value; changed(true); } } }, provinceOptions(proj.data[k], ''))
               : h('input', { type: type === 'd' ? 'date' : 'text', value: proj.data[k] || '', disabled: !owner, 'aria-label': label, on: { input: (e) => { proj.data[k] = e.target.value; changed(true); } } })))))),
-        h('section', {}, title('II', 'Thành phần ký biên bản', owner ? 'Biên bản tự lấy họ tên và chức vụ. Bấm + để thêm người.' : 'Biên bản tự lấy họ tên và chức vụ.'),
+        h('section', {}, title('II', 'Tiến độ thi công', 'Ngày lấy mẫu ở Danh mục HS được trải đều trong khoảng này. Hạng mục để trống thì dùng tiến độ công trình.'),
+          planTable()),
+        h('section', {}, title('III', 'Thành phần ký biên bản', owner ? 'Biên bản tự lấy họ tên và chức vụ. Bấm + để thêm người.' : 'Biên bản tự lấy họ tên và chức vụ.'),
           signTable())));
+    }
+
+    function planTable() {
+      const names = [...new Set(bang.vatlieu.filter((r) => r && isHeading(r) && String(r.ten || '').trim()).map((r) => r.ten.trim()))];
+      const set = (name, k, v) => {
+        const all = { ...proj.data.tien_do_tc }, x = { ...all[name], [k]: v };
+        all[name] = x; proj.data.tien_do_tc = all; changed(true);
+        const before = JSON.stringify(bang.vatlieu);
+        autoFill(bang.vatlieu, all);
+        if (JSON.stringify(bang.vatlieu) !== before) changed();
+      };
+      const date = (name, k, label) => h('input', { type: 'date', value: ((proj.data.tien_do_tc || {})[name] || {})[k] || '', disabled: !owner, 'aria-label': label, on: { change: (e) => set(name, k, e.target.value) } });
+      return h('table', { class: 'xl-form info plan' },
+        h('tr', {}, h('th', {}, 'Công trình / Hạng mục'), h('th', {}, 'Ngày bắt đầu'), h('th', {}, 'Ngày kết thúc')),
+        ['', ...names].map((name) => { const label = name || 'Toàn công trình'; return h('tr', {}, h('td', {}, label), h('td', {}, date(name, 'bd', label + ': ngày bắt đầu')), h('td', {}, date(name, 'kt', label + ': ngày kết thúc'))); }));
     }
 
     // ----- Thành phần các bên ký hồ sơ -----
@@ -488,7 +556,7 @@
       const passes = (row) => Object.entries(filters).every(([k, set]) => !set.has(show((cols.find((c) => c[0] === k) || [])[4], row && row[k])));
 
       function render() {
-        if (isVL) renumber(rows);
+        if (isVL) { renumber(rows); autoFill(rows, proj.data.tien_do_tc || {}); }
         const top = scroll.scrollTop, left = scroll.scrollLeft;
         const filtering = Object.keys(filters).length > 0;
         const total = filtering ? rows.length : Math.max(MIN, rows.length + 10);
