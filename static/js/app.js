@@ -643,7 +643,10 @@
       ['chu_dau_tu', 'Chủ đầu tư'], ['tvqlda', 'Tư vấn quản lý dự án'], ['tvgs', 'Tư vấn giám sát'], ['tvtk', 'Tư vấn thiết kế'], ['nttc', 'Nhà thầu thi công'], ['nttc_lien_danh', 'Thành viên liên danh (nếu có)'],
       ['hop_dong_so', 'Số hợp đồng thi công'], ['hop_dong_ngay', 'Ngày ký hợp đồng', 'date'], ['don_vi_thi_nghiem', 'Đơn vị thí nghiệm'],
       ['coc_tong_so', 'Tổng số cọc khoan nhồi'], ['coc_thi_nghiem', 'Số cọc thí nghiệm'], ['coc_duong_kinh', 'Đường kính cọc (mm)'], ['coc_chieu_dai', 'Chiều dài cọc thiết kế (m)']];
-    const inputs = F.map(([k, l, t]) => { const i = h('input', { type: t || 'text', value: d[k] || '', disabled: !owner, on: { input: () => (d[k] = i.value) } }); return h('div', { class: 'fld' }, h('label', {}, l), i); });
+    const provinces = ['', ...new Set([...(d.tinh_thanh ? [d.tinh_thanh] : []), ...window.QLSheets.PROVINCES])];
+    const inputs = F.map(([k, l, t]) => { const i = k === 'tinh_thanh'
+      ? h('select', { disabled: !owner, on: { change: () => (d[k] = i.value) } }, provinces.map((p) => h('option', { value: p, selected: p === (d[k] || '') }, p || '— Chọn —')))
+      : h('input', { type: t || 'text', value: d[k] || '', disabled: !owner, on: { input: () => (d[k] = i.value) } }); return h('div', { class: 'fld' }, h('label', {}, l), i); });
     const ns = h('div');
     const drawNS = () => ns.replaceChildren(d.nhan_su.map((x, i) => h('div', { class: 'person' },
       h('select', { disabled: !owner, on: { change: (e) => (x.party = e.target.value) } }, ['cdt', 'tvqlda', 'tvtk', 'tvgs', 'nttc', 'tn'].map((p) => h('option', { value: p, selected: p === x.party }, partyName(p)))),

@@ -63,6 +63,10 @@
     return menuEl;
   }
 
+  // Danh sách chọn tỉnh/thành; giá trị cũ không có trong danh sách vẫn được giữ để không mất dữ liệu
+  const provinceOptions = (cur, empty) => [H('option', { value: '', selected: !cur }, empty || '— Chọn —'),
+    ...[...new Set([...(cur ? [cur] : []), ...PROVINCES])].map((p) => H('option', { value: p, selected: p === cur }, p))];
+
   // ---------- định dạng ô (lưu ở row._f[cột]) ----------
   const HEX = /^#[0-9a-f]{6}$/i;
   function cellStyle(f) {
@@ -335,34 +339,46 @@
         h('section', {}, title('I', 'Thông tin công trình', 'Dùng chung cho tất cả biên bản.'),
           h('table', { class: 'xl-form info' },
             h('tr', {}, h('th', {}, 'Mục'), h('th', {}, 'Nội dung')),
-            INFO.map(([k, label, type]) => h('tr', {}, h('td', {}, label), h('td', {}, h('input', { type: type === 'd' ? 'date' : 'text', value: proj.data[k] || '', disabled: !owner, 'aria-label': label, on: { input: (e) => { proj.data[k] = e.target.value; changed(true); } } })))))),
+            INFO.map(([k, label, type]) => h('tr', {}, h('td', {}, label), h('td', {}, k === 'tinh_thanh'
+              ? h('select', { disabled: !owner, 'aria-label': label, on: { change: (e) => { proj.data[k] = provSel.value = e.target.value; changed(true); } } }, provinceOptions(proj.data[k], ''))
+              : h('input', { type: type === 'd' ? 'date' : 'text', value: proj.data[k] || '', disabled: !owner, 'aria-label': label, on: { input: (e) => { proj.data[k] = e.target.value; changed(true); } } })))))),
         h('section', {}, title('II', 'Thành phần ký biên bản', owner ? 'Biên bản tự lấy họ tên và chức vụ. Bấm + để thêm người.' : 'Biên bản tự lấy họ tên và chức vụ.'),
           signTable())));
     }
 
     // ----- Thành phần các bên ký hồ sơ -----
     const SIGNERS = [['cdt', 'Chủ đầu tư'], ['tvgs', 'Tư vấn giám sát'], ['nttc', 'Nhà thầu thi công'], ['tvtk', 'Tư vấn thiết kế'], ['tvqlda', 'Tư vấn quản lý dự án'], ['tn', 'Đơn vị thí nghiệm']];
-    const SIGN_ROWS = 2;   // số dòng tối thiểu mỗi bên; dòng đã nhập nhiều hơn vẫn hiện đủ
+    const SIGN_ROWS = 2;   // số dòng mặc định mỗi bên; thêm/xóa thì nhớ ở so_dong_ky
     function signTable() {
       const all = proj.data.nhan_su || [];
       const slots = SIGNERS.map(([party]) => {
         const list = all.filter((x) => x.party === party).map((x) => ({ ...x }));
-        while (list.length < SIGN_ROWS) list.push({ party, ho_ten: '', chuc_vu: '' });
+        while (list.length < ((proj.data.so_dong_ky || {})[party] ?? SIGN_ROWS)) list.push({ party, ho_ten: '', chuc_vu: '' });
         return list;
       });
       const rest = all.filter((x) => !SIGNERS.some(([p]) => p === x.party));
-      const set = (x, k, v) => { x[k] = v; proj.data.nhan_su = [...slots.flat().filter((y) => y.ho_ten || y.chuc_vu), ...rest]; changed(true); };
+      const sync = () => { proj.data.nhan_su = [...slots.flat().filter((y) => y.ho_ten || y.chuc_vu), ...rest]; changed(true); };
+      const set = (x, k, v) => { x[k] = v; sync(); };
+      const resized = (party, n) => { proj.data.so_dong_ky = { ...proj.data.so_dong_ky, [party]: n }; sync(); };
       const input = (x, k, label) => h('input', { type: 'text', value: x[k] || '', disabled: !owner, 'aria-label': label, on: { input: (e) => set(x, k, e.target.value) } });
       return h('table', { class: 'xl-sign' }, SIGNERS.map(([party, title], i) => {
-        const line = (x, n) => h('tr', {}, h('td', { class: 'lb' }, 'Ông (Bà):'), h('td', {}, input(x, 'ho_ten', `${title}: họ tên ${n + 1}`)),
-          h('td', { class: 'lb' }, 'Chức vụ:'), h('td', {}, input(x, 'chuc_vu', `${title}: chức vụ ${n + 1}`)));
+        const remove = (x, tr) => {
+          if ((x.ho_ten || x.chuc_vu) && !confirm(`Xóa "${x.ho_ten || x.chuc_vu}" khỏi ${title}?`)) return;
+          slots[i].splice(slots[i].indexOf(x), 1); tr.remove(); resized(party, slots[i].length);
+        };
+        const line = (x, n) => {
+          const tr = h('tr', {}, h('td', { class: 'lb' }, 'Ông (Bà):'), h('td', {}, input(x, 'ho_ten', `${title}: họ tên ${n + 1}`)),
+            h('td', { class: 'lb' }, 'Chức vụ:'), h('td', {}, input(x, 'chuc_vu', `${title}: chức vụ ${n + 1}`)),
+            owner ? h('td', { class: 'rm' }, h('button', { type: 'button', class: 'del', title: 'Xóa dòng', 'aria-label': 'Xóa dòng: ' + title, on: { click: () => remove(x, tr) } }, '−')) : null);
+          return tr;
+        };
         const add = () => {
           const x = { party, ho_ten: '', chuc_vu: '' };
           const tr = line(x, slots[i].push(x) - 1);
-          body.append(tr); tr.querySelector('input').focus();
+          body.append(tr); resized(party, slots[i].length); tr.querySelector('input').focus();
         };
         const body = h('tbody', {},
-          h('tr', { class: 'party' }, h('th', { colspan: 4 }, title,
+          h('tr', { class: 'party' }, h('th', { colspan: owner ? 5 : 4 }, title,
             owner ? h('button', { type: 'button', class: 'add', title: 'Thêm dòng', 'aria-label': 'Thêm dòng: ' + title, on: { click: add } }, '+') : null)),
           slots[i].map(line));
         return body;
@@ -473,7 +489,7 @@
         const hit = rowCache.get(i);
         if (hit && hit.row === row && hit.sig === sig) { hit.tr.firstChild.firstChild.checked = !!row && checked.has(row); return hit.tr; }
         const tr = h('tr', { class: row && isHeading(row) ? 'hm' : '' },
-          h('td', { class: 'sel' }, h('input', { type: 'checkbox', 'aria-label': 'Chọn dòng ' + (i + 1), checked: !!row && checked.has(row), disabled: blank(row), on: { change: (e) => (e.target.checked ? checked.add(row) : checked.delete(row)) } })),
+          h('td', { class: 'sel' }, h('input', { type: 'checkbox', 'aria-label': 'Chọn dòng ' + (i + 1), checked: !!row && checked.has(row), disabled: blank(row), on: { change: (e) => { e.target.checked ? checked.add(row) : checked.delete(row); px.focus({ preventScroll: true }); go(i, -1); } } })),
           cols.map((c, ci) => { const f = row && row._f && row._f[c[0]]; return h('td', { 'data-r': i, 'data-c': ci, class: c[4] ? 'num' : '', style: cellStyle(f) }, row ? display(c[4], row[c[0]], f) : ''); }));
         if (hit && hit.tr.parentNode === tbody) hit.tr.replaceWith(tr);
         rowCache.set(i, { row, sig, tr });
@@ -488,7 +504,7 @@
       }
       function box() {
         const a = view.indexOf(anchor.r), b = view.indexOf(focus.r);
-        return { rs: view.slice(Math.min(a, b), Math.max(a, b) + 1), c1: Math.min(anchor.c, focus.c), c2: Math.max(anchor.c, focus.c) };
+        return { rs: view.slice(Math.min(a, b), Math.max(a, b) + 1), c1: Math.max(0, Math.min(anchor.c, focus.c)), c2: Math.max(anchor.c, focus.c) };
       }
       function paint() {
         painted.forEach((x) => x.classList.remove('in', 'cur')); painted = [];
@@ -510,7 +526,7 @@
       }
       function step(dr, dc, extend) {
         const i = Math.min(view.length - 1, Math.max(0, view.indexOf(focus.r) + dr));
-        go(view[i], Math.min(cols.length - 1, Math.max(0, focus.c + dc)), extend);
+        go(view[i], Math.min(cols.length - 1, Math.max(-1, focus.c + dc)), extend);
       }
       function write(r, c, raw) {
         const [k, , , , type] = cols[c];
@@ -520,12 +536,16 @@
         if (v) rows[r][k] = v; else delete rows[r][k];
         derive(rows[r]);
       }
+      function toggleChecked() {   // phím cách: chọn/bỏ chọn các dòng đang bôi
+        const list = box().rs.filter((r) => !blank(rows[r])), on = !list.every((r) => checked.has(rows[r]));
+        list.forEach((r) => { on ? checked.add(rows[r]) : checked.delete(rows[r]); td(r, -1).firstChild.checked = on; });
+      }
       function commit() { // gọi sau mỗi đợt sửa
         while (rows.length && blank(rows[rows.length - 1]) && !rows[rows.length - 1]._f) rows.pop();
         changed(); render();
       }
       function edit(initial) {
-        if (!canEdit || editing) return;
+        if (!canEdit || editing || focus.c < 0) return;
         const { r, c } = focus, cell = td(r, c); if (!cell) return;
         const old = show(cols[c][4], rows[r] && rows[r][cols[c][0]]);
         editing = true; px.dataset.old = old; px.dataset.r = r; px.dataset.c = c;
@@ -547,7 +567,7 @@
       }
       function copyText() { const b = box(); return b.rs.map((r) => { const out = []; for (let c = b.c1; c <= b.c2; c++) out.push(show(cols[c][4], rows[r] && rows[r][cols[c][0]]).replace(/[\t\n]/g, ' ')); return out.join('\t'); }).join('\n'); }
       function paste(text) {
-        if (!canEdit) return;
+        if (!canEdit || focus.c < 0) return;
         const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n'), b = box(), start = view.indexOf(b.rs[0]);
         snapshot();
         lines.forEach((line, i) => {
@@ -581,6 +601,7 @@
           else if (mv) { e.preventDefault(); endEdit(true); step(...mv); }
           return;
         }
+        if (e.code === 'Space' && focus.c < 0 && !e.ctrlKey && !e.metaKey) { e.preventDefault(); toggleChecked(); return; }
         const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Enter: [1, 0], Tab: [0, e.shiftKey ? -1 : 1] }[e.key];
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); }
         else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); }
@@ -589,13 +610,14 @@
         else if (e.key === 'F2') { e.preventDefault(); edit(); }
         else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); clearSel(); }
         else if (e.key === 'Insert') { e.preventDefault(); insertRows(); }
-        else if ((e.key.length === 1 || e.key === 'Process' || e.key === 'Dead') && !e.altKey && canEdit) {
+        else if ((e.key.length === 1 || e.key === 'Process' || e.key === 'Dead') && !e.altKey && canEdit && focus.c >= 0) {
           const cell = td(focus.r, focus.c); if (!cell) return;
           editing = true; px.dataset.old = show(cols[focus.c][4], rows[focus.r] && rows[focus.r][cols[focus.c][0]]); px.dataset.r = focus.r; px.dataset.c = focus.c;
           px.value = ''; px.classList.add('on'); place(cell);       // ký tự đang gõ rơi thẳng vào ô này (không đổi focus, nên gõ Telex không mất chữ)
         }
       });
       px.addEventListener('input', () => {   // chữ vào mà không qua keydown (bàn phím điện thoại, bộ gõ): vẫn mở ô để sửa
+        if (focus.c < 0) { if (px.value === ' ') toggleChecked(); px.value = ''; return; }
         if (editing || !canEdit || !px.value) return;
         const cell = td(focus.r, focus.c); if (!cell) { px.value = ''; return; }
         editing = true; px.dataset.old = show(cols[focus.c][4], rows[focus.r] && rows[focus.r][cols[focus.c][0]]); px.dataset.r = focus.r; px.dataset.c = focus.c;
@@ -639,7 +661,7 @@
         });
         commit();
       }
-      const fmtOf = () => { const r = rows[focus.r]; return (r && r._f && r._f[cols[focus.c][0]]) || {}; };
+      const fmtOf = () => { const r = rows[focus.r]; return (r && r._f && focus.c >= 0 && r._f[cols[focus.c][0]]) || {}; };
       function border(mode) {
         if (!canEdit) return;
         const b = box(); snapshot();
@@ -802,7 +824,7 @@
     const importBtn = btn(IC.xls, 'Nhập file Excel dự toán', () => (ME.guest ? ctx.needLogin() : fileIn.click()), 'Nhập');
     const wordBtn = btn(IC.doc, 'Xuất file Word (các biểu mẫu đã link ở sheet Thiết lập, cho các dòng đã tick Chọn)', () => (ME.guest ? ctx.needLogin() : exportWord()), 'Xuất');
     const provSel = h('select', { 'aria-label': 'Tỉnh/thành phố', title: owner ? 'Tỉnh/thành (ghi ở nơi lập biên bản)' : 'Chỉ quản trị viên được đổi tỉnh/thành', disabled: !owner, on: { change: (e) => { proj.data.tinh_thanh = e.target.value; changed(true); if (current === 'thongtin') draw(); } } },
-      [h('option', { value: '', hidden: true, disabled: true, selected: !proj.data.tinh_thanh }, 'Tỉnh/thành'), ...[...new Set([...(proj.data.tinh_thanh ? [proj.data.tinh_thanh] : []), ...PROVINCES])].map((p) => h('option', { value: p, selected: p === proj.data.tinh_thanh }, p))]);
+      provinceOptions(proj.data.tinh_thanh, 'Tỉnh/thành'));
     const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
     const saveNow = async () => { if (grid) grid.flush(); if (draft) return saveNew(); await save(); if (!blocked) toast('Đã lưu.'); refocus(); };
     saveBtn = !canEdit ? null : btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', saveNow, 'Lưu', draft && (bang.tiendo.length || bang.vatlieu.length) ? 'need' : '');
@@ -888,5 +910,5 @@
     return async () => { clearTimeout(warm); panes.forEach((p) => { if (p.grid) p.grid.destroy(); }); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); document.removeEventListener('keydown', onKey); await Promise.all([...panes.values()].map((p) => p.flush && p.flush())); await save(); };
   }
 
-  window.QLSheets = { page, parseValue, docFromRow };
+  window.QLSheets = { page, parseValue, docFromRow, PROVINCES };
 })();

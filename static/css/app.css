@@ -395,6 +395,9 @@ table.xl-form.info{border:2px solid #00c;font-family:"Times New Roman",serif;fon
 .xl-form.info input{width:100%;box-sizing:border-box;background:transparent}
 .xl-sign .add{float:right;width:24px;height:24px;padding:0;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;font:700 18px/1 Arial,sans-serif;cursor:pointer}
 .xl-sign tr.party th{padding-right:10px}
+.xl-sign td.rm{width:44px;text-align:center}
+.xl-sign .del{width:24px;height:24px;padding:0;border:1px solid #c00000;border-radius:4px;background:transparent;color:#c00000;font:700 18px/1 Arial,sans-serif;cursor:pointer}
+.xl-sign .del:hover{background:#c00000;color:#fff}
 .xl-sign .add:hover{background:#fff;color:#0070c0}
 [data-theme="dark"] .xl-title h2{color:#8cbdeb}
 [data-theme="dark"] .xl-form.info th{background:#0070c0}
