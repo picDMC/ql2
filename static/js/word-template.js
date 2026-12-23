@@ -273,5 +273,101 @@
     return (await fill(buf, R, proj, [{ data: { f, t, cols }, number: '1' }])).count;
   }
 
-  window.QLDocx = { fill, inspect, zip, toB64, fromB64, download };
+  // ---------- xem & sửa chữ trực tiếp; định dạng, bảng, ảnh trong file được giữ nguyên ----------
+  async function editor(buf, canEdit, onChange) {
+    const files = await open(buf), xml = parseXml(files.get('word/document.xml'));
+    const attr = (e, n) => (e ? e.getAttributeNS(W, n) : null);
+    const one = (e, n) => (e ? kids(e, n)[0] : null);
+    const styles = new Map();
+    let base = [null, null];
+    if (files.has('word/styles.xml')) {
+      const st = parseXml(files.get('word/styles.xml'));
+      all(st, 'style').forEach((x) => styles.set(attr(x, 'styleId'), x));
+      const dd = all(st, 'docDefaults')[0];
+      if (dd) base = [all(dd, 'pPr')[0], all(dd, 'rPr')[0]];
+    }
+    const css = (el, pPr, rPr) => {
+      const jc = attr(one(pPr, 'jc'), 'val'), sz = attr(one(rPr, 'sz'), 'val'), on = (n) => { const x = one(rPr, n); return x ? !['0', 'false', 'none'].includes(attr(x, 'val')) : null; };
+      if (jc) el.style.textAlign = { both: 'justify', end: 'right', start: 'left' }[jc] || jc;
+      if (sz) el.style.fontSize = sz / 2 + 'pt';
+      if (on('b') != null) el.style.fontWeight = on('b') ? '700' : '400';
+      if (on('i') != null) el.style.fontStyle = on('i') ? 'italic' : 'normal';
+      if (on('u')) el.style.textDecoration = 'underline';
+    };
+    const make = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+    const plain = (s) => s.replace(/\u00a0/g, ' ');
+
+    // thay [a, b) bằng text, chèn vào run đang có để không sinh run mới mỗi lần gõ
+    function change(p, a, b, text) {
+      const segs = segments(p);
+      let host = segs.find((s) => s.edit && s.b > a && s.a < b) || segs.find((s) => s.edit && s.a < a && s.b >= a) || segs.find((s) => s.edit && s.a === a);
+      segs.forEach((s) => {
+        if (s === host) return;
+        if (s.edit && s.b > a && s.a < b) setT(s.el, s.t.slice(0, Math.max(0, a - s.a)) + s.t.slice(Math.max(0, b - s.a)));
+        else if (!s.edit && s.a >= a && s.b <= b) s.el.remove();
+      });
+      if (host) setT(host.el, host.t.slice(0, Math.max(0, a - host.a)) + text + host.t.slice(Math.max(0, b - host.a)));
+      else if (text) splice(p, a, a, text);
+    }
+    const caret = (el) => { const s = getSelection(), r = document.createRange(); r.selectNodeContents(el); r.setEnd(s.anchorNode, s.anchorOffset); return r.toString().length; };
+
+    function para(p) {
+      const el = make('div', 'dx-p'), pPr = one(p, 'pPr'), style = styles.get(attr(one(pPr, 'pStyle'), 'val'));
+      css(el, base[0], base[1]); if (style) css(el, one(style, 'pPr'), one(style, 'rPr')); css(el, pPr, null);
+      segments(p).forEach((s) => { const span = make('span'); span.textContent = s.t; css(span, null, one(s.el.parentNode, 'rPr')); el.append(span); });
+      if (p.getElementsByTagNameNS(W, 'drawing').length) el.dataset.img = '1';
+      if (!canEdit) return el;
+      el.contentEditable = 'true'; el.spellcheck = false;
+      el.addEventListener('input', () => {
+        const old = plain(textOf(p)), now = plain(el.textContent);
+        let a = 0, z = 0;
+        while (a < old.length && a < now.length && old[a] === now[a]) a++;
+        while (z < old.length - a && z < now.length - a && old[old.length - 1 - z] === now[now.length - 1 - z]) z++;
+        change(p, a, old.length - z, now.slice(a, now.length - z));
+        onChange();
+      });
+      el.addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s*\n\s*/g, ' ')); });
+      el.addEventListener('drop', (e) => e.preventDefault());
+      el.addEventListener('keydown', (e) => {
+        if (e.isComposing) return;
+        if (e.key === 'Enter') {   // thêm dòng mới, cùng định dạng
+          e.preventDefault();
+          const at = caret(el), rest = textOf(p).slice(at), np = p.cloneNode(false), segs = segments(p);
+          const from = segs.find((s) => s.b >= at) || segs[segs.length - 1];
+          if (pPr) { const c = pPr.cloneNode(true); kids(c, 'sectPr').forEach((x) => x.remove()); np.append(c); }
+          addRun(np, rest, null);
+          const rPr = from && one(from.el.parentNode, 'rPr');
+          if (rPr) kids(np, 'r')[0].prepend(rPr.cloneNode(true));
+          if (rest) change(p, at, at + rest.length, '');
+          p.after(np);
+          const ne = para(np); el.replaceWith(para(p), ne); ne.focus(); onChange();
+        } else if (e.key === 'Backspace' && !el.textContent && !el.dataset.img && !(pPr && one(pPr, 'sectPr')) && el.parentNode.querySelectorAll(':scope > .dx-p').length > 1) {
+          e.preventDefault();
+          const near = el.previousElementSibling || el.nextElementSibling;
+          p.remove(); el.remove(); if (near) near.focus(); onChange();
+        }
+      });
+      return el;
+    }
+    function blocks(node, box) {
+      for (const c of node.children) {
+        if (c.localName === 'p') box.append(para(c));
+        else if (c.localName === 'sdt') { const x = one(c, 'sdtContent'); if (x) blocks(x, box); }
+        else if (c.localName === 'tbl') {
+          const t = make('table', 'dx-t'), borders = one(one(c, 'tblPr'), 'tblBorders');
+          if ((borders && ['single', 'double'].includes(attr(one(borders, 'insideH') || one(borders, 'top'), 'val'))) || /grid/i.test(attr(one(one(c, 'tblPr'), 'tblStyle'), 'val') || '')) t.classList.add('lines');
+          kids(c, 'tr').forEach((tr) => {
+            const row = t.insertRow();
+            kids(tr, 'tc').forEach((tc) => { const cell = row.insertCell(), pr = one(tc, 'tcPr'); cell.colSpan = +attr(one(pr, 'gridSpan'), 'val') || 1; blocks(tc, cell); });
+          });
+          box.append(t);
+        }
+      }
+    }
+    const el = make('div', 'dx-page');
+    blocks(all(xml, 'body')[0], el);
+    return { el, save: async () => { files.set('word/document.xml', enc.encode(new XMLSerializer().serializeToString(xml))); return zip(files); } };
+  }
+
+  window.QLDocx = { editor, fill, inspect, zip, toB64, fromB64, download };
 })();

@@ -92,7 +92,7 @@
       if (p[2] === 'templates') {
         const all = x.mau || (x.mau = {});
         if (method === 'GET' && !p[3]) return Object.entries(all).map(([code, m]) => ({ code, name: m.name }));
-        if (method === 'PUT') { if (!TPL[p[3]]) throw bad(400, 'Biểu mẫu không hợp lệ.'); all[p[3]] = { name: String(body.name || '').slice(0, 200), content: body.content }; save(S); return { ok: true }; }
+        if (method === 'PUT') { if (!TPL[p[3]] && !['MAU-BBHT', 'MAU-BBXLHT', 'MAU-NKTC'].includes(p[3])) throw bad(400, 'Biểu mẫu không hợp lệ.'); all[p[3]] = { name: String(body.name || '').slice(0, 200), content: body.content }; save(S); return { ok: true }; }
         if (method === 'DELETE') { delete all[p[3]]; save(S); return { ok: true }; }
         if (!all[p[3]]) throw bad(404, 'Chưa có mẫu.');
         return { code: p[3], ...all[p[3]] };

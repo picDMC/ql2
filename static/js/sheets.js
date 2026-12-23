@@ -17,7 +17,10 @@
     ['ngay_cv', 'Ngày nghiệm thu công việc', 90, '', 'd', 'NGHIỆM THU CV', 'Ngày', 'gg'], ['gio_cv', 'Giờ nghiệm thu công việc', 80, '', 't', 'NGHIỆM THU CV', 'Giờ', 'gg']];
   const COLS = { td: TD, vl: VL };
   const ROWKEY = { td: 'tiendo', vl: 'vatlieu' };
-  const SHEETS = [['thietlap', 'Thiết lập'], ['thongtin', 'Thông tin'], ['vl', 'Danh mục HS'], ['td', 'Tiến độ']];
+  const SHEETS = [['thietlap', 'Thiết lập'], ['thongtin', 'Thông tin'], ['vl', 'Danh mục HS'], ['td', 'Tiến độ'],
+    ['m_tn', 'Lấy mẫu TN'], ['m_vl', 'BB lấy mẫu VLĐV'], ['m_cv', 'NT công việc'], ['m_ht', 'BB hiện trường'], ['m_xl', 'BB xử lý hiện trường'], ['m_nk', 'Nhật ký TC']];
+  // Sheet biên bản -> mã mẫu Word. MAU-*: chưa có biểu mẫu sẵn, chỉ dùng file Word tải lên.
+  const DOC_SHEETS = { m_tn: 'BBLM-BT', m_vl: 'BBLM-VL', m_cv: 'BBNT-CV', m_ht: 'MAU-BBHT', m_xl: 'MAU-BBXLHT', m_nk: 'MAU-NKTC' };
   const INFO = [['du_an', 'Tên dự án (in trên biên bản)'], ['dia_diem', 'Địa điểm xây dựng'], ['goi_thau', 'Gói thầu'], ['hang_muc', 'Hạng mục chính'], ['tinh_thanh', 'Tỉnh/thành (ghi ở ngày lập)'],
     ['chu_dau_tu', 'Chủ đầu tư'], ['tvqlda', 'Tư vấn quản lý dự án'], ['tvgs', 'Tư vấn giám sát'], ['tvtk', 'Tư vấn thiết kế'], ['nttc', 'Nhà thầu thi công'], ['nttc_lien_danh', 'Thành viên liên danh'],
     ['hop_dong_so', 'Số hợp đồng thi công'], ['hop_dong_ngay', 'Ngày ký hợp đồng', 'd'], ['don_vi_thi_nghiem', 'Đơn vị thí nghiệm']];
@@ -217,15 +220,74 @@
 
     const stage = h('div', { class: 'xl-stage' });
     const tabs = h('nav', { class: 'xl-tabs', role: 'tablist' });
-    let grid = null;
+    let grid = null, flushDoc = null;   // flushDoc: lưu file Word đang sửa
 
     function draw() {
+      if (flushDoc) flushDoc();
+      flushDoc = null;
       if (grid) grid.destroy();
       grid = null;
       tabs.replaceChildren(...SHEETS.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current), class: k === current ? 'on' : '', on: { click: () => { current = k; try { sessionStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
       if (COLS[current]) { grid = makeGrid(current); stage.replaceChildren(grid.el); }
+      else if (DOC_SHEETS[current]) stage.replaceChildren(docSheet(current));
       else stage.replaceChildren(current === 'thongtin' ? infoSheet() : linkSheet());
       syncFmt();
+    }
+
+    // ----- Biên bản Word: xem & sửa -----
+    let docSaving = Promise.resolve();
+    function docSheet(key) {
+      const code = DOC_SHEETS[key], label = SHEETS.find((x) => x[0] === key)[1], tpl = templates.find((t) => t.code === code);
+      const url = `/projects/${proj.id}/templates/${code}`, D = window.QLDocx;
+      const bar = h('div', { class: 'dx-bar' }), body = h('div', {}), state = h('span', { class: 'muted small', role: 'status' });
+      let ed = null, name = '', timer = null, pending = false;
+      const put = async (blob) => {
+        if (blob.size > 2e6) throw new Error('File mẫu tối đa 2 MB.');
+        await api('PUT', url, { name, content: D.toB64(await blob.arrayBuffer()) });
+      };
+      const flush = () => {
+        clearTimeout(timer);
+        if (!pending) return docSaving;
+        pending = false;
+        const editorNow = ed;
+        docSaving = docSaving.then(async () => {
+          try { await put(await editorNow.save()); if (!pending) state.textContent = 'Đã lưu'; }
+          catch (e) { pending = true; state.textContent = 'Chưa lưu được'; fail(e); }
+        });
+        return docSaving;
+      };
+      const button = (text, fn, cls) => h('button', { type: 'button', class: 'btn sm ' + (cls || 'alt'), on: { click: fn } }, text);
+      const pick = () => {
+        const input = h('input', { type: 'file', accept: '.docx', on: { change: async () => {
+          const file = input.files[0];
+          if (!file) return;
+          if (!/\.docx$/i.test(file.name) || file.size > 2e6) return toast('Chọn file .docx tối đa 2 MB.', true);
+          try {
+            const buf = await file.arrayBuffer();
+            await D.editor(buf, false);   // kiểm tra đọc được trước khi lưu
+            await flush(); name = file.name; await put(new Blob([buf])); await show(buf);
+          } catch (e) { fail(e); }
+        } } });
+        input.click();
+      };
+      async function show(buf) {
+        ed = buf ? await D.editor(buf, canEdit, () => { pending = true; state.textContent = 'Chờ lưu…'; clearTimeout(timer); timer = setTimeout(flush, 1500); }) : null;
+        bar.replaceChildren(...[h('b', {}, label), h('span', { class: 'muted small' }, ed ? name : tpl ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
+          canEdit ? button(ed ? 'Đổi file' : 'Tải file Word lên', pick, 'ok') : null,
+          ed ? button('Tải về', async () => { try { D.download(await ed.save(), name); } catch (e) { fail(e); } }) : null,
+          ed && canEdit ? button('Xóa file', async () => { if (!confirm('Xóa file mẫu của sheet này?')) return; try { pending = false; await docSaving; await api('DELETE', url); state.textContent = ''; await show(null); } catch (e) { fail(e); } }) : null].filter(Boolean));
+        if (ed) body.replaceChildren(ed.el);
+        else if (tpl) body.replaceChildren(h('div', { class: 'preview', html: R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) }));
+        else body.replaceChildren(h('p', { class: 'xl-note' }, 'Tải file .docx lên để xem và chỉnh sửa tại đây.'));
+      }
+      flushDoc = flush;
+      if (draft) body.replaceChildren(h('p', { class: 'xl-note' }, 'Bấm nút Lưu để đặt tên dự án trước khi dùng sheet này.'));
+      else docSaving.then(() => api('GET', `/projects/${proj.id}/templates`)).then(async (list) => {
+        const found = list.find((m) => m.code === code);
+        if (!found) return show(null);
+        const m = await api('GET', url); name = m.name; return show(D.fromB64(m.content));
+      }).catch(fail);
+      return h('div', { class: 'xl-scroll' }, bar, body);
     }
 
     // ----- Thông tin -----
@@ -789,7 +851,7 @@
     root.replaceChildren(h('div', { class: 'xl-page', on: { click: needSave } }, h('div', { class: 'xl-top' }, row1, fmtbar), stage, tabs));
     drawAll();
 
-    return async () => { if (grid) grid.destroy(); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); document.removeEventListener('keydown', onKey); await save(); };
+    return async () => { if (grid) grid.destroy(); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); document.removeEventListener('keydown', onKey); if (flushDoc) await flushDoc(); await save(); };
   }
 
   window.QLSheets = { page, parseValue, docFromRow };

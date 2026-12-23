@@ -384,6 +384,7 @@ _comments_ready = False
 
 # ---------- Mẫu Word riêng của dự án ----------
 MAX_TEMPLATE = 2_000_000
+EXTRA_TEMPLATES = {'MAU-BBHT', 'MAU-BBXLHT', 'MAU-NKTC'}   # sheet biên bản chưa có biểu mẫu sẵn
 _templates_ready = False
 
 
@@ -415,7 +416,7 @@ def templates_get(pid: str, code: str, u=Depends(current_user)):
 @router.put('/projects/{pid}/templates/{code}')
 def templates_put(pid: str, code: str, body: dict = Body(...), u=Depends(current_user)):
     guard(u, pid, 'edit')
-    if code not in TPL:
+    if code not in TPL and code not in EXTRA_TEMPLATES:
         return err(400, 'Biểu mẫu không hợp lệ.')
     content = str(body.get('content') or '')
     if len(content) > MAX_TEMPLATE * 4 // 3 + 4:
