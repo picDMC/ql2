@@ -146,18 +146,21 @@
     const templates = CAT.templates.filter((t) => t.kind !== 'chi_muc_danh_muc');
     const saved = proj.data.bang || {};
     const bang = { v: saved.v || 0, tiendo: saved.tiendo || [], vatlieu: saved.vatlieu || [], links: saved.links || JSON.parse(JSON.stringify(DEFAULT_LINKS)) };
-    let current = sessionStorage.getItem('sheet:' + proj.id) || 'td';
+    const draft = !!proj.draft;   // chưa đặt tên: chỉ giữ trên trình duyệt cho tới khi bấm Lưu
+    let current = sessionStorage.getItem('sheet:' + proj.id) || (draft ? 'vl' : 'td');
     let dirty = false, timer = null, chain = Promise.resolve(), blocked = false, infoDirty = false;
 
-    const badgeTxt = h('small', {}, canEdit ? 'Đã lưu' : 'Chỉ đọc');
-    const badge = h('span', { class: 'xl-cloud saved', role: 'status', title: canEdit ? 'Đã lưu' : 'Chỉ đọc' }, ico(IC.cloud), badgeTxt);
+    const badgeTxt = h('small', {}, draft ? 'Chưa lưu' : canEdit ? 'Đã lưu' : 'Chỉ đọc');
+    const badge = h('span', { class: 'xl-cloud ' + (draft ? 'saving' : 'saved'), role: 'status', title: badgeTxt.textContent }, ico(IC.cloud), badgeTxt);
     const setBadge = (cls, txt) => { badge.className = 'xl-cloud ' + cls; badgeTxt.textContent = txt; badge.title = txt; };
     function changed(info) {
+      if (draft) { proj.data.bang = bang; ctx.saveDraft(proj); return; }
       if (info) infoDirty = true; else dirty = true;
       setBadge('saving', 'Chờ lưu…'); clearTimeout(timer); timer = setTimeout(save, 1200);
     }
     function save() {
       clearTimeout(timer);
+      if (draft) return chain;
       chain = chain.then(async () => {
         if (blocked || (!dirty && !infoDirty)) return;
         const doBang = dirty, doInfo = infoDirty;
@@ -174,6 +177,21 @@
         }
       });
       return chain;
+    }
+    // Lưu lần đầu: đặt tên rồi tạo dự án kèm toàn bộ dữ liệu trong 1 lệnh
+    let creating = false;
+    async function saveNew() {
+      if (creating) return;
+      const name = (prompt('Tên dự án:', proj.data.du_an || '') || '').trim(); if (!name) return;
+      creating = true;
+      try {
+        const data = { ...proj.data, du_an: proj.data.du_an || name, bang: { ...bang, v: 0 } };
+        const p = await api('POST', '/projects', { name, data });
+        ctx.clearDraft();
+        try { sessionStorage.setItem('sheet:' + p.id, current); } catch (e) { /* bỏ qua */ }
+        location.hash = `#/p/${p.id}/sheet`; toast('Đã lưu dự án.');
+      } catch (e) { fail(e); }
+      creating = false;
     }
     const onUnload = (e) => { if (dirty || infoDirty) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', onUnload);
@@ -459,6 +477,7 @@
       return {
         el: scroll,
         selected: () => rows.filter((r) => checked.has(r) && !isHeading(r)),
+        flush: () => endEdit(true),
         fmtOf, border, undo: doUndo, redo: doRedo, canUndo: () => canEdit && undo.length > 0, canRedo: () => canEdit && redoSt.length > 0,
         focus: () => px.focus({ preventScroll: true }),
         set: (patch) => applyFmt((f) => { for (const k in patch) { if (patch[k] == null || patch[k] === false) delete f[k]; else f[k] = patch[k]; } }),
@@ -478,6 +497,20 @@
       const file = fileIn.files[0]; fileIn.value = ''; if (!file) return;
       try { const wb = await window.DtioExcel.open(file); wb.fileName = file.name; await importDialog(wb); } catch (e) { fail(e); }
     } } });
+    // Sheet Excel nào ứng với sheet còn lại (xếp theo độ ưu tiên); bỏ các bảng giá, phân tích, chênh lệch
+    const PARTNER = { td: [/công trình/, /tiến độ/, /tiên lượng/, /dự toán/, /khối lượng/], vl: [/tổng hợp (vật liệu|vật tư)/, /vật liệu/, /vật tư/] };
+    const SKIP = { td: /giá|phân tích|chênh lệch|tổng hợp|vật liệu|vật tư/, vl: /giá|phân tích|chênh lệch/ };
+    async function findPartner(wb, kind, usedName) {
+      const names = wb.names.map((n) => n.normalize('NFC').toLowerCase());
+      for (const re of PARTNER[kind]) {
+        for (let i = 0; i < names.length; i++) {
+          if (wb.names[i] === usedName || !re.test(names[i]) || SKIP[kind].test(names[i])) continue;
+          const sh = await wb.load(i), g = window.DtioExcel.guess(sh, false);
+          if (g.start > 1 && g.cols.name >= 0 && (g.cols.code >= 0 || g.cols.unit >= 0)) return { sheet: sh, cols: g.cols, start: g.start };
+        }
+      }
+      return null;
+    }
     async function importDialog(wb) {
       const target = current;
       const want = target === 'vl' ? /vật liệu|vật tư/i : /công trình|dự toán|tiên lượng|khối lượng|tiến độ/i;
@@ -508,7 +541,21 @@
       if (!res) return;
       const { out } = read(res);
       if (!out.length) return toast('Không có dòng nào để nhập. Kiểm tra lại cột đã chọn.', true);
-      grid.add(out, res.replace); toast(`Đã nhập ${out.length} dòng.`);
+      grid.add(out, res.replace);
+      let msg = `Đã nhập ${out.length} dòng.`;
+      // File có luôn dữ liệu cho sheet còn lại: nhập cùng lúc (chỉ khi sheet đó đang trống, không ghi đè)
+      const other = target === 'vl' ? 'td' : 'vl';
+      if (!bang[ROWKEY[other]].length) {
+        try {
+          const p = await findPartner(wb, other, res.sheet.name);
+          const more = p ? read({ sheet: p.sheet, opts: { start: p.start, end: 0, cols: p.cols, tcvn: res.opts.tcvn } }).out : [];
+          if (more.some((x) => !isHeading(x))) {
+            bang[ROWKEY[other]].push(...more); changed();
+            msg += ` Đã nhập luôn ${more.length} dòng vào sheet ${SHEETS.find((s) => s[0] === other)[1]} (từ sheet "${p.sheet.name}").`;
+          }
+        } catch (e) { msg += ' Chưa nhập được sheet còn lại, hãy nhập thêm ở sheet đó.'; }
+      }
+      toast(msg);
     }
 
     // ----- Hộp thoại bản quyền (nút IO) -----
@@ -570,7 +617,7 @@
     const row1 = h('header', { class: 'xl-row1' },
       h('button', { type: 'button', class: 'xl-btn logo', title: 'Bản quyền tác giả', 'aria-label': 'Bản quyền tác giả', on: { click: aboutDialog } }, ico(IC.logo)),
       btn(IC.open, 'Mở dự án cũ', openList), canEdit ? btn(IC.add, 'Dự án mới', newProject) : null,
-      !canEdit ? null : btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', async () => { await save(); if (!blocked) toast('Đã lưu.'); refocus(); }),
+      !canEdit ? null : btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', async () => { if (grid) grid.flush(); if (draft) return saveNew(); await save(); if (!blocked) toast('Đã lưu.'); refocus(); }),
       sep(), undoBtn, redoBtn, sep(),
       btn(IC.info, 'Nhập thông tin dự án (sheet Thông tin)', () => { current = 'thongtin'; draw(); }, 'Thông tin'),
       importBtn, wordBtn, h('label', { class: 'xl-prov' }, provSel),
@@ -634,7 +681,8 @@
     }
     document.addEventListener('mousedown', closeMenu);
     const drawAll = () => { draw(); syncFmt(); };
-    root.replaceChildren(h('div', { class: 'xl-page' }, h('div', { class: 'xl-top' }, row1, fmtbar), stage, tabs));
+    const needSave = (e) => { if (draft && e.target.closest('a[href^="#/p/new/"]')) { e.preventDefault(); toast('Bấm nút Lưu để đặt tên dự án trước.', true); } };
+    root.replaceChildren(h('div', { class: 'xl-page', on: { click: needSave } }, h('div', { class: 'xl-top' }, row1, fmtbar), stage, tabs));
     drawAll();
 
     return async () => { if (grid) grid.destroy(); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); await save(); };

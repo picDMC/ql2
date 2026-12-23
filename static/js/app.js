@@ -105,7 +105,7 @@
   // Chỉ vẽ lại khi không làm mất thao tác đang dở của người dùng
   function redraw() {
     const a = document.activeElement;
-    if (!/^(#\/(projects|users|account)?|#\/p\/[^/]+\/(docs|members))?$/.test(location.hash)) return;
+    if (!/^#\/((projects|users|account)|p\/[^/]+\/(docs|members))$/.test(location.hash)) return;
     if (document.querySelector('dialog[open], .acct-menu') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
     if ([...root.querySelectorAll('input[type=text], input[type=email]')].some((i) => i.value)) return;
     route();
@@ -227,7 +227,7 @@
     d.addEventListener('close', () => d.remove());
     document.body.append(d); d.showModal(); return d;
   }
-  async function signOutNow() { dropCache(true); await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
+  async function signOutNow() { dropCache(true); clearDraft(); await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
   function accountModal() {
     const admin = ME.role === 'admin', pro = admin || !!ME.pro;
     const words = String(ME.name || ME.email || '?').trim().split(/\s+/);
@@ -311,7 +311,7 @@
     const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true });
     const form = h('form', { on: { submit: async (e) => {
       e.preventDefault(); err.textContent = '';
-      try { await Auth.signIn(email.value.trim(), pw.value); ME = null; location.hash = '#/projects'; route(); }
+      try { await Auth.signIn(email.value.trim(), pw.value); ME = null; location.hash = afterLogin(); route(); }
       catch (x) { err.textContent = x.message; }
     } } },
       h('div', { class: 'fld' }, h('label', {}, 'Email'), email),
@@ -335,7 +335,7 @@
       try {
         const r = await Auth.signUp(name.value.trim(), email.value.trim(), pw.value);
         if (r.needConfirm) authCard('Kiểm tra email', h('p', {}, 'Đã gửi thư xác nhận. Bấm liên kết trong thư rồi đăng nhập.'), h('a', { href: '#/login' }, 'Về đăng nhập'));
-        else { ME = null; location.hash = '#/projects'; route(); }
+        else { ME = null; location.hash = afterLogin(); route(); }
       } catch (x) { err.textContent = x.message; }
     } } },
       h('div', { class: 'fld' }, h('label', {}, 'Họ tên'), name),
@@ -415,6 +415,19 @@
         list.map((p) => h('tr', { class: 'row', on: { pointerenter: () => prefetch('/projects/' + p.id), pointerdown: () => prefetch('/projects/' + p.id), click: () => (location.hash = `#/p/${p.id}/sheet`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)),
           h('td', {}, p.can_edit ? h('button', { type: 'button', class: 'btn alt sm', on: { click: (e) => { e.stopPropagation(); renameProject(p); } } }, 'Đổi tên dự án') : null))))
         : h('p', { class: 'muted' }, 'Chưa có dự án nào. Tạo dự án ở trên.')), 'projects');
+  }
+
+  // ---------- bản nháp: mở web là nhập được ngay, chỉ tạo dự án khi bấm Lưu ----------
+  const DRAFT = 'qlcl_draft';
+  const readDraft = () => { try { return JSON.parse(localStorage.getItem(DRAFT) || 'null'); } catch (e) { return null; } };
+  const saveDraft = (proj) => { try { localStorage.setItem(DRAFT, JSON.stringify({ data: proj.data })); } catch (e) { toast('Trình duyệt không giữ được bản nháp. Hãy bấm Lưu.', true); } };
+  const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch (e) { /* bị chặn */ } };
+  const afterLogin = () => (readDraft() ? '#/new' : '#/projects');
+  async function draftPage() {
+    const d = readDraft();
+    const proj = { id: 'new', name: '', data: (d && d.data) || blankProject(), party: 'quan_tri', can_edit: true, draft: true };
+    ownsCur = true;
+    cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, prefetch: () => {}, saveDraft, clearDraft, canWrite: true, wordLimited, themeBtn, userBox, needLogin }, proj);
   }
 
   // ---------- trang dự án ----------
@@ -770,7 +783,7 @@
     if (cleanup) { const done = cleanup; cleanup = null; await done(); }
     printRoot.innerHTML = '';
     setTitle();
-    const parts = (location.hash || '#/projects').slice(2).split('/');
+    const parts = (location.hash || '#/new').slice(2).split('/');
     let pre = null;
     try {
       await Auth.ready;
@@ -804,9 +817,10 @@
               h('a', { href: '#/login', on: { click: async (e) => { e.preventDefault(); await Auth.signOut(); location.hash = '#/login'; route(); } } }, 'Về đăng nhập'));
           }
         }
-        if (parts[0] === 'login' || parts[0] === 'signup') { location.hash = '#/projects'; return; }
+        if (parts[0] === 'login' || parts[0] === 'signup') { location.hash = afterLogin(); return; }
       }
       if (!CAT) { CAT = await catP; CAT.groups = [...new Set(CAT.templates.map((t) => t.group))]; }
+      if (!parts[0] || parts[0] === 'new') return await draftPage();
       if (parts[0] === 'p' && parts[1]) return await projectPage(parts[1], parts[2] || 'sheet', pre);
       if (parts[0] === 'd' && parts[1]) return await docPage(parts[1], pre);
       if (parts[0] === 'users' && !ME.guest) return await usersPage();

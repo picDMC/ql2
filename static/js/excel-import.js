@@ -522,5 +522,5 @@
     });
   }
 
-  window.DtioExcel = { open, findExported, parseExported, mapDialog, parseManual, tcvn3, _parseNum: parseNum, _parseMeasureText: parseMeasureText };
+  window.DtioExcel = { open, guess, findExported, parseExported, mapDialog, parseManual, tcvn3, _parseNum: parseNum, _parseMeasureText: parseMeasureText };
 })();
