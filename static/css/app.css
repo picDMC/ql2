@@ -472,3 +472,4 @@ dialog.proj-dlg::backdrop{background:#0007}
 /* Hộp thoại Thành viên dự án */
 .xl-dialog.mem-dlg{width:min(860px,96vw);overflow:auto}
 @media(max-width:640px){.mem-dlg table.list{display:block;overflow-x:auto}}
+.fmtbar[hidden]{display:none}

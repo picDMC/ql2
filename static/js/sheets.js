@@ -1394,6 +1394,7 @@
       split(bFill, bFillArr), split(bFont, bFontArr), split(bBd, bBdArr), fmtSep(), bDU, bDD, bDX);
     function syncFmt() {
       const on = !!grid, edit = on && canEdit;
+      fmtbar.hidden = !!DOC_SHEETS[current];   // sheet Word đã có thanh công cụ riêng
       fmtbar.classList.toggle('fmt-off', !edit);
       fmtbar.querySelectorAll('button,select').forEach((x) => { x.disabled = !edit; });
       undoBtn.disabled = !(on && grid.canUndo()); redoBtn.disabled = !(on && grid.canRedo());
