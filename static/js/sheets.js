@@ -724,8 +724,8 @@
         inputs.forEach(({ el, name, k }) => {
           const x = all[name] || {}, label = name || 'Toàn công trình';
           let msg = k === 'kt' && x.bd && x.kt && x.kt < x.bd ? 'Ngày kết thúc trước ngày bắt đầu' : '';
+          if (!msg && x[k] && !ISO.test(x[k])) msg = 'Năm không hợp lệ';
           if (!msg && name) msg = outside(x[k], total);
-          if (name) { el.min = total.bd || ''; el.max = total.kt || ''; }
           el.classList.toggle('over', !!msg); el.title = msg;
           if (msg) msgs.push(`${label}: ${msg.toLowerCase()}.`);
         });
@@ -742,7 +742,12 @@
         check();
       };
       const date = (name, k, label) => {
-        const el = h('input', { type: 'date', value: ((proj.data.tien_do_tc || {})[name] || {})[k] || '', disabled: !owner, 'aria-label': label, on: { change: (e) => set(name, k, e.target.value) } });
+        const now = () => ((proj.data.tien_do_tc || {})[name] || {})[k] || '';
+        // đang gõ năm 2026 thì giá trị lần lượt là 0002, 0020, 0202: đợi đủ 4 số; rời ô mà mới gõ 2 số (26) thì hiểu là 2026
+        const el = h('input', { type: 'date', value: now(), disabled: !owner, 'aria-label': label, on: {
+          change: (e) => { const v = e.target.value; if (!v || v >= '1900') set(name, k, v); },
+          blur: (e) => { const v = e.target.value.replace(/^00(?=\d\d-)/, '20'); if (v && v !== now()) set(name, k, (e.target.value = v)); },
+        } });
         inputs.push({ el, name, k });
         return el;
       };
