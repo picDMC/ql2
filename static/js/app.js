@@ -324,7 +324,7 @@
     const items = guest
       ? [['Tài khoản', go('#/account')], ['Dự án trên trình duyệt', projectsDialog], ['Đăng nhập / đăng ký', go('#/login')], ['Thông tin khuyến mãi', promoModal, 'promo']]
       : [['Tài khoản', accountModal], ['Dự án trên Cloud', projectsDialog], ['Các thiết bị của tôi', devicesModal], ['Thông tin khuyến mãi', promoModal, 'promo']];
-    if (!guest && ME.role === 'admin') items.splice(1, 0, ['Người dùng', go('#/users')]);
+    if (!guest && ME.manage_users) items.splice(1, 0, ['Người dùng', go('#/users')]);
     const m = h('div', { class: 'acct-menu', role: 'menu' }, items.map(([t, fn, c]) => h('button', { type: 'button', role: 'menuitem', class: c || '', on: { click: (e) => { e.stopPropagation(); closeAcct(); fn(); } } }, t)));
     m.addEventListener('keydown', (e) => {
       const it = [...m.querySelectorAll('button')], i = it.indexOf(document.activeElement);
@@ -865,7 +865,7 @@
 
   // ---------- người dùng và tài khoản ----------
   async function usersPage() {
-    if (ME.role !== 'admin') { location.hash = '#/projects'; return; }
+    if (!ME.manage_users) { location.hash = '#/projects'; return; }
     const users = await api('GET', '/users');
     shell(h('div', {}, h('h2', {}, 'Người dùng'),
       h('p', { class: 'muted small' }, 'Người dùng tự đăng ký ở màn hình đăng nhập (quên mật khẩu thì dùng "Quên mật khẩu" để nhận thư đặt lại). Quản trị chỉ đổi quyền và khóa/mở khóa tại đây.'),

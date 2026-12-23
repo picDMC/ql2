@@ -15,6 +15,12 @@ def test_toan_bo_luong(client):
     assert c.get('/api/auth/me', headers=gs).json()['user']['role'] == 'user'
     assert c.get('/api/users', headers=gs).status_code == 403
     assert len(c.get('/api/users', headers=admin).json()) == 3
+    assert me['manage_users'] is True
+    assert c.patch(f'/api/users/{gs_id}', headers=admin, json={'role': 'admin'}).status_code == 200
+    assert c.get('/api/auth/me', headers=gs).json()['user']['manage_users'] is False
+    assert c.get('/api/users', headers=gs).status_code == 403                          # quyền admin nhưng không có trong ADMIN_EMAILS
+    assert c.patch(f'/api/users/{tc_id}', headers=gs, json={'role': 'admin'}).status_code == 403
+    assert c.patch(f'/api/users/{gs_id}', headers=admin, json={'role': 'user'}).status_code == 200
 
     p = c.post('/api/projects', headers=admin, json={'name': 'Dự án thử', 'data': {'du_an': 'X'}}).json()
     assert p['id']

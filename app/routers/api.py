@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from .. import db
 from ..core import license
-from ..core.auth import admin_user, audit, current_user, forget_profile, new_id, now_iso
+from ..core.auth import audit, current_user, forget_profile, is_system_admin, new_id, now_iso, system_admin
 
 router = APIRouter(prefix='/api')
 
@@ -60,8 +60,8 @@ def catalog(_u=Depends(current_user)):
 
 
 @router.get('/auth/me')
-def me(u=Depends(current_user)):
-    return {'user': user_out(u)}
+def me(request: Request, u=Depends(current_user)):
+    return {'user': {**user_out(u), 'manage_users': is_system_admin(request)}}
 
 
 @router.get('/my-devices')
@@ -77,12 +77,12 @@ def export_slot(u=Depends(current_user)):
 
 # ---------- Người dùng (quản trị) ----------
 @router.get('/users')
-def users_list(_a=Depends(admin_user)):
+def users_list(_a=Depends(system_admin)):
     return [user_out(r) for r in db.all_('SELECT id::text AS id, email, name, role, active FROM public.profiles ORDER BY name')]
 
 
 @router.patch('/users/{uid}')
-def users_patch(uid: str, body: dict = Body(...), a=Depends(admin_user)):
+def users_patch(uid: str, body: dict = Body(...), a=Depends(system_admin)):
     u = db.one('SELECT id::text AS id, email, name, role, active FROM public.profiles WHERE id::text = %s', (uid,))
     if not u:
         return err(404, 'Không tìm thấy người dùng.')

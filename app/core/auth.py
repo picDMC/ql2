@@ -148,10 +148,16 @@ def current_user(request: Request):
     return p
 
 
-def admin_user(request: Request):
+def is_system_admin(request: Request):
+    """Email đăng nhập có trong ADMIN_EMAILS (không tính quyền 'admin' gán trong CSDL hay bản Pro)."""
+    return _verify(bearer(request))[1] in admin_emails()
+
+
+def system_admin(request: Request):
+    """Dependency: chỉ tài khoản trong ADMIN_EMAILS (quản lý người dùng)."""
     p = current_user(request)
-    if p['role'] != 'admin':
-        raise HTTPException(403, 'Chỉ quản trị viên được làm việc này.')
+    if not is_system_admin(request):
+        raise HTTPException(403, 'Chỉ tài khoản trong ADMIN_EMAILS được quản lý người dùng.')
     return p
 
 
