@@ -399,3 +399,7 @@ table.xl-form.info{border:2px solid #00c;font-family:"Times New Roman",serif;fon
 [data-theme="dark"] .xl-form.info td:first-child,[data-theme="dark"] .xl-sign td.lb{color:#8cbdeb}
 [data-theme="dark"] .xl-sign tbody+tbody tr.party th{border-top-color:var(--ground)}
 @media (max-width:600px){.xl-form.info td:first-child{width:42%}}
+
+/* Cột "Mẫu Word riêng" ở sheet Thiết lập */
+.xl-form .mau{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.mau-name{max-width:140px;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:13px}

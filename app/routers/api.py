@@ -1,4 +1,6 @@
 """API hồ sơ chất lượng: người dùng, dự án, thành viên, biên bản (không có luồng gửi duyệt: người lập tự điền và in). Đăng nhập bằng Supabase (xem core/auth.py)."""
+import base64
+import binascii
 import hashlib
 import json
 import os
@@ -378,6 +380,67 @@ def docs_delete(did: str, u=Depends(current_user)):
 # ---------- Bình luận ----------
 COMMENT_PARTIES = ('quan_tri', 'cdt', 'tvqlda', 'tvgs')   # quan_tri ở đây: admin hệ thống / quản trị dự án
 _comments_ready = False
+
+
+# ---------- Mẫu Word riêng của dự án ----------
+MAX_TEMPLATE = 2_000_000
+_templates_ready = False
+
+
+def _ensure_templates():
+    global _templates_ready
+    if _templates_ready:
+        return
+    db.run('create table if not exists public.project_templates (project_id text not null, code text not null, name text not null, '
+           'content text not null, updated_at text not null, primary key (project_id, code))')
+    db.run('alter table public.project_templates enable row level security')
+    _templates_ready = True
+
+
+@router.get('/projects/{pid}/templates')
+def templates_list(pid: str, u=Depends(current_user)):
+    guard(u, pid)
+    _ensure_templates()
+    return db.all_('SELECT code, name FROM public.project_templates WHERE project_id = %s ORDER BY code', (pid,))
+
+
+@router.get('/projects/{pid}/templates/{code}')
+def templates_get(pid: str, code: str, u=Depends(current_user)):
+    guard(u, pid)
+    _ensure_templates()
+    row = db.one('SELECT code, name, content FROM public.project_templates WHERE project_id = %s AND code = %s', (pid, code))
+    return row or err(404, 'Chưa có mẫu.')
+
+
+@router.put('/projects/{pid}/templates/{code}')
+def templates_put(pid: str, code: str, body: dict = Body(...), u=Depends(current_user)):
+    guard(u, pid, 'edit')
+    if code not in TPL:
+        return err(400, 'Biểu mẫu không hợp lệ.')
+    content = str(body.get('content') or '')
+    if len(content) > MAX_TEMPLATE * 4 // 3 + 4:
+        return err(413, 'File mẫu tối đa 2 MB.')
+    try:
+        raw = base64.b64decode(content, validate=True)
+    except (binascii.Error, ValueError):
+        raw = b''
+    if not raw.startswith(b'PK'):
+        return err(400, 'File không phải .docx hợp lệ.')
+    _ensure_templates()
+    db.run('INSERT INTO public.project_templates (project_id,code,name,content,updated_at) VALUES (%s,%s,%s,%s,%s) '
+           'ON CONFLICT (project_id,code) DO UPDATE SET name = excluded.name, content = excluded.content, updated_at = excluded.updated_at',
+           (pid, code, str(body.get('name') or 'mau.docx')[:200], content, now_iso()))
+    audit(u['id'], 'template_save', pid)
+    return {'ok': True}
+
+
+@router.delete('/projects/{pid}/templates/{code}')
+def templates_delete(pid: str, code: str, u=Depends(current_user)):
+    guard(u, pid, 'edit')
+    _ensure_templates()
+    db.run('DELETE FROM public.project_templates WHERE project_id = %s AND code = %s', (pid, code))
+    audit(u['id'], 'template_delete', pid)
+    return {'ok': True}
 
 
 def _ensure_comments():

@@ -284,11 +284,41 @@
         } } });
         return [h('td', { class: 'mid' }, chk), h('td', {}, sel)];
       };
+      // Mẫu Word riêng của dự án (thay biểu mẫu cùng mã khi xuất Word)
+      const cells = {};
+      const paint = (t, name) => cells[t.code].replaceChildren(...[
+        name ? h('span', { class: 'mau-name', title: name }, name) : h('span', { class: 'muted small' }, 'Mẫu có sẵn'),
+        canEdit ? h('button', { type: 'button', class: 'btn alt sm', on: { click: () => upload(t) } }, name ? 'Đổi' : 'Tải lên') : null,
+        name ? h('button', { type: 'button', class: 'btn alt sm', title: 'Tải file mẫu về', 'aria-label': 'Tải mẫu ' + t.code, on: { click: async () => {
+          try { const m = await api('GET', `/projects/${proj.id}/templates/${t.code}`); window.QLDocx.download(new Blob([window.QLDocx.fromB64(m.content)]), m.name); } catch (e) { fail(e); }
+        } } }, '⬇') : null,
+        name && canEdit ? h('button', { type: 'button', class: 'btn alt sm', title: 'Bỏ mẫu riêng', 'aria-label': 'Xóa mẫu ' + t.code, on: { click: async () => {
+          if (!confirm(`Bỏ mẫu riêng của ${t.code}, dùng lại mẫu có sẵn?`)) return;
+          try { await api('DELETE', `/projects/${proj.id}/templates/${t.code}`); paint(t, ''); } catch (e) { fail(e); }
+        } } }, '✕') : null].filter(Boolean));
+      function upload(t) {
+        if (draft) return toast('Bấm nút Lưu để đặt tên dự án trước khi tải mẫu.', true);
+        const pick = h('input', { type: 'file', accept: '.docx', on: { change: async () => {
+          const file = pick.files[0];
+          if (!file) return;
+          if (!/\.docx$/i.test(file.name)) return toast('Chỉ nhận file .docx (mở file .doc bằng Word rồi Lưu thành .docx).', true);
+          if (file.size > 2e6) return toast('File mẫu tối đa 2 MB (hãy nén bớt ảnh trong file).', true);
+          try {
+            const buf = await file.arrayBuffer(), n = await window.QLDocx.inspect(buf, R, t);
+            if (!n) return toast('Không nhận diện được vị trí điền nào. Mẫu cần có nhãn như "Dự án:", "Địa điểm xây dựng:", "Ông (Bà):".', true);
+            await api('PUT', `/projects/${proj.id}/templates/${t.code}`, { name: file.name, content: window.QLDocx.toB64(buf) });
+            paint(t, file.name); toast(`Đã lưu mẫu ${t.code}: nhận diện ${n} vị trí điền. Hãy xuất thử 1 biên bản để kiểm tra.`);
+          } catch (e) { fail(e); }
+        } } });
+        pick.click();
+      }
+      templates.forEach((t) => { cells[t.code] = h('div', { class: 'mau' }); paint(t, ''); });
+      if (!draft) api('GET', `/projects/${proj.id}/templates`).then((list) => list.forEach((m) => { const t = templates.find((x) => x.code === m.code); if (t) paint(t, m.name); })).catch(fail);
       return h('div', { class: 'xl-scroll' },
         h('p', { class: 'xl-note lead' }, 'Tick biểu mẫu cần xuất cho từng sheet và chọn cột lấy ngày lập. Khi bấm Xuất: số biên bản = số dòng đã chọn × số biểu mẫu được tick.', canEdit ? null : h('b', {}, ' Bạn đang ở chế độ chỉ đọc.')),
         h('table', { class: 'xl-form links' },
-        h('tr', {}, ['Mã biểu', 'Tên biểu mẫu', 'Link Tiến độ', 'Ngày lập lấy từ cột', 'Link Danh mục HS', 'Ngày lập lấy từ cột'].map((t) => h('th', {}, t))),
-        templates.map((t) => h('tr', {}, h('td', {}, t.code), h('td', {}, t.name), cell(t.code, 'td'), cell(t.code, 'vl')))));
+        h('tr', {}, ['Mã biểu', 'Tên biểu mẫu', 'Link Tiến độ', 'Ngày lập lấy từ cột', 'Link Danh mục HS', 'Ngày lập lấy từ cột', 'Mẫu Word riêng'].map((t) => h('th', {}, t))),
+        templates.map((t) => h('tr', {}, h('td', {}, t.code), h('td', {}, t.name), cell(t.code, 'td'), cell(t.code, 'vl'), h('td', {}, cells[t.code])))));
     }
 
     // ----- lưới kiểu Excel (Tiến độ, Vật liệu) -----
@@ -651,8 +681,8 @@
       if (!linked.length) return toast('Chưa có biểu mẫu nào được link. Vào sheet Thiết lập để chọn.', true);
       const total = list.length * linked.length;
       if (total > 30 && !confirm(`Sẽ xuất ${total} biên bản (${list.length} dòng × ${linked.length} biểu mẫu). Tiếp tục?\nMuốn ít hơn: bỏ tick biểu mẫu ở sheet Thiết lập.`)) return;
-      const html = list.map((row, i) => linked.map((t) => R.renderDoc(t, docFromRow(t, row, sheet, bang.links[t.code][sheet], proj, row.stt || String(i + 1)), proj, CAT)).join('\n')).join('\n');
-      if (!await ctx.wordLimited(html, `${slug(proj.name)}-${sheet === 'vl' ? 'danh-muc-hs' : 'tien-do'}-${new Date().toISOString().slice(0, 10)}.doc`)) return;
+      const items = list.flatMap((row, i) => linked.map((tpl) => ({ tpl, doc: docFromRow(tpl, row, sheet, bang.links[tpl.code][sheet], proj, row.stt || String(i + 1)) })));
+      if (!await ctx.exportDocs(proj, items, `${slug(proj.name)}-${sheet === 'vl' ? 'danh-muc-hs' : 'tien-do'}-${new Date().toISOString().slice(0, 10)}`)) return;
       if (ME.pro) toast(`Đã xuất ${list.length * linked.length} biên bản.`);
     }
 

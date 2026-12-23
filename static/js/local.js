@@ -89,6 +89,14 @@
         x.data.bang = Object.assign(clone(body.bang), { v: ver + 1 }); x.updated_at = now(); save(S);
         return { version: ver + 1 };
       }
+      if (p[2] === 'templates') {
+        const all = x.mau || (x.mau = {});
+        if (method === 'GET' && !p[3]) return Object.entries(all).map(([code, m]) => ({ code, name: m.name }));
+        if (method === 'PUT') { if (!TPL[p[3]]) throw bad(400, 'Biểu mẫu không hợp lệ.'); all[p[3]] = { name: String(body.name || '').slice(0, 200), content: body.content }; save(S); return { ok: true }; }
+        if (method === 'DELETE') { delete all[p[3]]; save(S); return { ok: true }; }
+        if (!all[p[3]]) throw bad(404, 'Chưa có mẫu.');
+        return { code: p[3], ...all[p[3]] };
+      }
       if (p[2] === 'members') {
         if (method === 'GET') return [{ id: 'local', name: ME.name, email: '(chưa đăng nhập)', party: 'quan_tri' }];
         throw needLogin();

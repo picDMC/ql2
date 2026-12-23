@@ -1,0 +1,277 @@
+/* Mẫu Word (.docx) riêng của dự án: tự nhận diện nhãn / ô trống rồi điền dữ liệu, giữ nguyên định dạng gốc.
+   Không dùng thư viện ngoài: đọc/ghi zip bằng (De)CompressionStream có sẵn của trình duyệt. */
+(function () {
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const enc = new TextEncoder(), dec = new TextDecoder();
+
+  // ---------- zip ----------
+  const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  async function unzip(buf) {
+    const u = new Uint8Array(buf), v = new DataView(u.buffer, u.byteOffset, u.byteLength), bad = () => new Error('File không phải .docx hợp lệ.');
+    let e = u.length - 22;
+    while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw bad();
+    const files = new Map();
+    let p = v.getUint32(e + 16, true), total = 0;
+    for (let i = v.getUint16(e + 10, true); i > 0; i--) {
+      const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), raw = v.getUint32(p + 24, true), n = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
+      const name = dec.decode(u.subarray(p + 46, p + 46 + n));
+      const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), data = u.subarray(start, start + size);
+      if ((total += raw) > 40e6) throw new Error('File mẫu quá lớn sau khi giải nén.');
+      files.set(name, method === 8 ? await pipe(data, new DecompressionStream('deflate-raw')) : data);
+      p += 46 + n + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+    return files;
+  }
+  const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+  const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  async function zip(files) {
+    const parts = [], central = [];
+    let off = 0;
+    const head = (len, fill) => { const b = new Uint8Array(len); fill(new DataView(b.buffer)); return b; };
+    for (const [name, data] of files) {
+      const nm = enc.encode(name), comp = await pipe(data, new CompressionStream('deflate-raw')), crc = crc32(data);
+      const common = (v, o) => { v.setUint16(o, 20, true); v.setUint16(o + 2, 0x800, true); v.setUint16(o + 4, 8, true); v.setUint32(o + 6, 0x21 << 16, true); v.setUint32(o + 10, crc, true); v.setUint32(o + 14, comp.length, true); v.setUint32(o + 18, data.length, true); v.setUint16(o + 22, nm.length, true); };
+      parts.push(head(30, (v) => { v.setUint32(0, 0x04034b50, true); common(v, 4); }), nm, comp);
+      central.push(head(46, (v) => { v.setUint32(0, 0x02014b50, true); v.setUint16(4, 20, true); common(v, 6); v.setUint32(42, off, true); }), nm);
+      off += 30 + nm.length + comp.length;
+    }
+    const size = central.reduce((a, b) => a + b.length, 0);
+    return new Blob([...parts, ...central, head(22, (v) => { v.setUint32(0, 0x06054b50, true); v.setUint16(8, files.size, true); v.setUint16(10, files.size, true); v.setUint32(12, size, true); v.setUint32(16, off, true); })]);
+  }
+
+  // ---------- thao tác chữ trong đoạn văn ----------
+  const all = (el, tag) => [...el.getElementsByTagNameNS(W, tag)];
+  const kids = (el, tag) => [...el.children].filter((c) => c.namespaceURI === W && c.localName === tag);
+  function segments(p) {
+    const out = [];
+    let pos = 0;
+    for (const el of p.getElementsByTagNameNS(W, '*')) {
+      if (el.parentNode.localName !== 'r') continue;
+      const t = el.localName === 't' ? el.textContent : el.localName === 'tab' ? '\t' : el.localName === 'br' ? '\n' : null;
+      if (t == null) continue;
+      out.push({ el, t, a: pos, b: pos + t.length, edit: el.localName === 't' });
+      pos += t.length;
+    }
+    return out;
+  }
+  const textOf = (p) => segments(p).map((s) => s.t).join('');
+  const setT = (el, t) => { el.textContent = t; el.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve'); };
+  // Thêm một run mới (không in đậm) sau run `after` hoặc cuối đoạn
+  function addRun(p, text, after) {
+    const d = p.ownerDocument, r = d.createElementNS(W, 'w:r'), base = after && kids(after, 'rPr')[0];
+    if (base) { const pr = base.cloneNode(true); ['b', 'bCs'].forEach((n) => kids(pr, n).forEach((x) => x.remove())); r.append(pr); }
+    const t = d.createElementNS(W, 'w:t'); setT(t, text); r.append(t);
+    if (after) after.after(r); else p.append(r);
+  }
+  // Thay đoạn ký tự [a, b) bằng value, giữ định dạng của các run xung quanh
+  function splice(p, a, b, value) {
+    const segs = segments(p), hit = segs.filter((s) => s.edit && s.b > a && s.a < b);
+    if (hit.length) {
+      hit.forEach((s, i) => setT(s.el, s.t.slice(0, Math.max(0, a - s.a)) + (i ? '' : value) + s.t.slice(Math.max(0, b - s.a))));
+      return;
+    }
+    const prev = [...segs].reverse().find((s) => s.a < a) || segs[segs.length - 1];
+    addRun(p, value, prev && prev.el.parentNode);
+  }
+  const setAll = (p, value) => splice(p, 0, textOf(p).length, value);
+
+  // ---------- dữ liệu -> nhãn ----------
+  const DOTS = /^[\s….·_\-–]*$/;
+  const PARTY_RE = [['tvqlda', /quản lý dự án|qlda/i], ['tvgs', /giám sát|tvgs/i], ['tvtk', /thiết kế/i], ['tn', /thí nghiệm/i], ['cdt', /chủ đầu tư/i], ['nttc', /nhà thầu|thi công/i]];
+  const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+
+  function labelsOf(R, data, proj, number) {
+    const f = data.f || {}, map = [];
+    const val = (k) => { const v = f[k]; if (v == null || v === '') return ''; const t = R.fieldType(k); return t === 'date' ? R.fmtDate(v) : t === 'dt' ? R.fmtDT(v) : String(v); };
+    const work = val('cong_viec_nghiem_thu') || val('ten_cong_viec') || val('doi_tuong_nghiem_thu');
+    const add = (value, ...names) => { if (value) names.forEach((n) => map.push([n, String(value)])); };
+    Object.keys(f).forEach((k) => add(val(k), R.fieldLabel(k)));
+    add(work, 'Công việc nghiệm thu', 'Tên công việc nghiệm thu', 'Tên công việc', 'Đối tượng nghiệm thu');
+    add(val('ten_vat_lieu'), 'Tên vật liệu', 'Vật liệu nghiệm thu', 'Đối tượng nghiệm thu');
+    add(val('vi_tri'), 'Vị trí', 'Vị trí sử dụng');
+    add(val('tg_bat_dau'), 'Thời gian bắt đầu'); add(val('tg_ket_thuc'), 'Thời gian kết thúc');
+    add(proj.du_an, 'Dự án', 'Tên dự án', 'Công trình', 'Tên công trình');
+    add(proj.dia_diem, 'Địa điểm xây dựng', 'Địa điểm');
+    add(proj.goi_thau, 'Gói thầu', 'Tên gói thầu');
+    add(proj.hang_muc, 'Hạng mục', 'Hạng mục công trình');
+    add(proj.chu_dau_tu, 'Chủ đầu tư');
+    add(proj.tvqlda, 'Tư vấn quản lý dự án', 'Tư vấn QLDA');
+    add(proj.tvgs, 'Tư vấn giám sát', 'Đơn vị tư vấn giám sát', 'Kính gửi');
+    add(proj.tvtk, 'Tư vấn thiết kế', 'Đơn vị thiết kế');
+    add(proj.nttc, 'Nhà thầu thi công', 'Đơn vị thi công', 'Nhà thầu');
+    add(proj.don_vi_thi_nghiem, 'Đơn vị thí nghiệm');
+    add(number, 'Số');
+    const seen = new Set();
+    return map.filter(([n]) => !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())).sort((a, b) => b[0].length - a[0].length)
+      .map(([n, v]) => ({ re: new RegExp(`^\\s*(?:(?:[-–+•*]|\\d+[.)]|[a-zđ][.)])\\s*)?(?:đại\\s+diện\\s+)?${rx(n)}\\s*:`, 'i'), cell: new RegExp(`^\\s*${rx(n)}\\s*:?\\s*$`, 'i'), name: n, v }));
+  }
+
+  // ---------- điền một thân văn bản; trả về số vị trí đã điền ----------
+  function fillBody(body, R, data, proj, number) {
+    let count = 0;
+    const labels = labelsOf(R, data, proj, number), f = data.f || {};
+    const done = new Set();
+    all(body, 't').forEach((t) => { t.textContent = t.textContent.normalize('NFC'); });
+
+    // 1) mã {{khóa}} (tùy chọn)
+    for (const p of all(body, 'p')) {
+      const found = [...textOf(p).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].reverse();
+      for (const m of found) {
+        const k = m[1], v = k === 'so' ? number : f[k] != null && f[k] !== '' ? (R.fieldType(k) === 'date' ? R.fmtDate(f[k]) : R.fieldType(k) === 'dt' ? R.fmtDT(f[k]) : f[k]) : proj[k];
+        splice(p, m.index, m.index + m[0].length, typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+        count++; done.add(p);
+      }
+    }
+
+    // 2) thành phần tham gia: dòng "Ông (Bà): … Chức vụ: …" (đoạn văn hoặc dòng bảng)
+    const people = (role) => {
+      let list = ((data.parties || {})[role] || []).filter((x) => x.ho_ten || x.chuc_vu);
+      if (!list.length) list = (proj.nhan_su || []).filter((x) => x.party === role && (x.ho_ten || x.chuc_vu));
+      return list;
+    };
+    const PERSON = /(Ông\s*(\/\s*Bà|\(\s*Bà\s*\))?|Bà)\s*:/i, ROLE = /Chức\s*vụ\s*:/i;
+    const rowOf = (p) => { for (let e = p.parentNode; e && e !== body; e = e.parentNode) if (e.localName === 'tr') return e; return null; };
+    const groups = [];
+    let party = '', group = null;
+    for (const p of all(body, 'p')) {
+      const s = textOf(p), row = rowOf(p), unit = row || p;
+      if (PERSON.test(s)) {
+        if (!group || group.party !== party) groups.push((group = { party, units: [] }));
+        if (!group.units.includes(unit)) group.units.push(unit);
+      } else if (!row && s.trim() && s.length < 160 && !/^\s*Căn cứ/i.test(s)) {
+        const hit = PARTY_RE.find(([, re]) => re.test(s));
+        if (hit) { party = hit[0]; group = null; }
+      }
+    }
+    const fillPerson = (unit, x) => {
+      const ps = unit.localName === 'p' ? [unit] : all(unit, 'p');
+      const put = (re, value, until) => {
+        const i = ps.findIndex((p) => re.test(textOf(p)));
+        if (i < 0) return;
+        const s = textOf(ps[i]), m = re.exec(s), from = m.index + m[0].length, rest = s.slice(from);
+        const stop = until ? rest.search(until) : -1;
+        const end = stop < 0 ? s.length : from + stop;
+        if (unit.localName === 'tr' && DOTS.test(s.slice(from, end)) && ps[i + 1] && !PERSON.test(textOf(ps[i + 1])) && !ROLE.test(textOf(ps[i + 1]))) { setAll(ps[i + 1], value); done.add(ps[i + 1]); }
+        else splice(ps[i], from, end, ' ' + value + (stop < 0 ? '' : '    '));
+        done.add(ps[i]); count++;
+      };
+      put(PERSON, x.ho_ten || '……………………', /\t|Chức\s*vụ/i);
+      put(ROLE, x.chuc_vu || '……………', /\t/);
+    };
+    for (const g of groups) {
+      const list = g.party ? people(g.party) : [];
+      if (!list.length) continue;
+      while (g.units.length < list.length) { const last = g.units[g.units.length - 1], copy = last.cloneNode(true); last.after(copy); g.units.push(copy); }
+      g.units.forEach((u, i) => fillPerson(u, list[i] || { ho_ten: '', chuc_vu: '' }));
+    }
+
+    // 3) bảng dữ liệu (danh mục vật liệu, mẫu…): khớp theo tiêu đề cột
+    const key = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const cellText = (c) => all(c, 'p').map(textOf).join(' ');
+    for (const tbl of all(body, 'tbl')) {
+      const rows = kids(tbl, 'tr');
+      for (const [id, values] of Object.entries(data.t || {})) {
+        const cols = (data.cols || {})[id], filled = (values || []).filter((r) => r.some((c, i) => c && !(cols && R.stt(cols[i]))));
+        if (!cols || !filled.length || rows.length < 2) continue;
+        const head = kids(rows[0], 'tc').map((c) => key(cellText(c)));
+        const at = cols.map((c) => head.indexOf(key(c)));
+        if (at.filter((i) => i >= 0).length < 2) continue;
+        let last = rows[1];
+        filled.forEach((r, n) => {
+          let tr = kids(tbl, 'tr')[n + 1];
+          if (!tr) { tr = last.cloneNode(true); last.after(tr); }
+          last = tr;
+          const cells = kids(tr, 'tc');
+          at.forEach((i, c) => { if (i < 0 || !cells[i]) return; const ps = all(cells[i], 'p'); setAll(ps[0], String(r[c] || '')); ps.slice(1).forEach((p) => setAll(p, '')); ps.forEach((p) => done.add(p)); });
+          count++;
+        });
+        break;
+      }
+    }
+
+    // 4) "Nhãn: giá trị" trong đoạn văn, hoặc ô nhãn + ô trống bên cạnh
+    for (const p of all(body, 'p')) {
+      if (done.has(p)) continue;
+      const s = textOf(p);
+      const cell = p.parentNode.localName === 'tc' ? p.parentNode : null, next = cell && cell.nextElementSibling;
+      const beside = next && next.localName === 'tc' && DOTS.test(cellText(next)) ? all(next, 'p')[0] : null;
+      const hit = labels.find((l) => l.re.test(s) || (beside && l.cell.test(s)));
+      if (!hit) continue;
+      const m = hit.re.exec(s);
+      if (beside && (!m || DOTS.test(s.slice(m[0].length)))) { setAll(beside, hit.v); done.add(beside); }
+      else {
+        const from = m[0].length + /^ */.exec(s.slice(m[0].length))[0].length;   // chừa dấu cách sau nhãn để giá trị không ăn theo định dạng đậm
+        const tab = s.indexOf('\t', from);
+        const end = tab > 0 && !DOTS.test(s.slice(from, tab)) ? tab : s.length;
+        splice(p, from, end, (from === m[0].length ? ' ' : '') + hit.v);
+      }
+      done.add(p); count++;
+    }
+
+    // 5) dòng ngày lập: "Đà Nẵng, ngày … tháng … năm …"
+    const day = R.fmtDate(f.ngay_lap);
+    if (day) {
+      const DATE = /ngày[\s….\d_/]*tháng[\s….\d_/]*năm[\s….\d_]*$/i;
+      for (const p of all(body, 'p')) {
+        const s = textOf(p), m = DATE.exec(s);
+        if (!m || done.has(p) || s.trim().length > 70 || /căn cứ|:/i.test(s)) continue;
+        splice(p, m.index, s.length, day);
+        const place = /^(\s*)([^,]*),/.exec(s);
+        if (place && (f.dia_diem_lap || proj.tinh_thanh)) splice(p, place[1].length, place[1].length + place[2].length, f.dia_diem_lap || proj.tinh_thanh);
+        count++;
+        break;
+      }
+    }
+    return count;
+  }
+
+  // ---------- file docx ----------
+  const parseXml = (bytes) => { const d = new DOMParser().parseFromString(dec.decode(bytes), 'application/xml'); if (d.getElementsByTagName('parsererror').length) throw new Error('Không đọc được nội dung file Word.'); return d; };
+  async function open(buf) {
+    const files = await unzip(buf);
+    if (!files.has('word/document.xml')) throw new Error('File không phải .docx hợp lệ.');
+    return files;
+  }
+  // items: [{data, number}] -> một file .docx, mỗi biên bản bắt đầu ở trang mới
+  async function fill(buf, R, proj, items) {
+    const files = await open(buf), xml = parseXml(files.get('word/document.xml')), body = all(xml, 'body')[0];
+    const sect = kids(body, 'sectPr')[0] || null;
+    const original = [...body.children].filter((c) => c !== sect).map((c) => c.cloneNode(true));
+    original.forEach((c) => c.remove());
+    [...body.children].forEach((c) => { if (c !== sect) c.remove(); });
+    let count = 0;
+    items.forEach((it, i) => {
+      const box = xml.createElementNS(W, 'w:body');
+      original.forEach((c) => box.append(c.cloneNode(true)));
+      count += fillBody(box, R, it.data, proj, it.number);
+      if (i) {
+        ['bookmarkStart', 'bookmarkEnd'].forEach((n) => all(box, n).forEach((x) => x.remove()));
+        const p = xml.createElementNS(W, 'w:p'), r = xml.createElementNS(W, 'w:r'), br = xml.createElementNS(W, 'w:br');
+        br.setAttributeNS(W, 'w:type', 'page'); r.append(br); p.append(r); body.insertBefore(p, sect);
+      }
+      [...box.children].forEach((c) => body.insertBefore(c, sect));
+    });
+    [...xml.getElementsByTagNameNS('*', 'docPr')].forEach((d, i) => d.setAttribute('id', String(i + 1)));
+    files.set('word/document.xml', enc.encode(new XMLSerializer().serializeToString(xml)));
+    return { blob: await zip(files), files, count };
+  }
+
+  const toB64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+  const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  function download(blob, name) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  // Dữ liệu mẫu có đủ mọi nhãn, dùng để đếm xem file tải lên nhận diện được bao nhiêu vị trí
+  async function inspect(buf, R, tpl) {
+    const f = {}; [...(tpl.fields || []), 'ngay_lap'].forEach((k) => (f[k] = ['date', 'dt'].includes(R.fieldType(k)) ? '2026-01-01T08:00' : 'x'));
+    const proj = {}; ['du_an', 'dia_diem', 'goi_thau', 'hang_muc', 'tinh_thanh', 'chu_dau_tu', 'tvqlda', 'tvgs', 'tvtk', 'nttc', 'don_vi_thi_nghiem'].forEach((k) => (proj[k] = 'x'));
+    proj.nhan_su = ['cdt', 'tvqlda', 'tvtk', 'tvgs', 'nttc', 'tn'].map((party) => ({ party, ho_ten: 'x', chuc_vu: 'x' }));
+    const t = {}, cols = {};
+    (tpl.tables || []).forEach((tb) => { cols[tb.id] = tb.columns; t[tb.id] = [tb.columns.map(() => 'x')]; });
+    return (await fill(buf, R, proj, [{ data: { f, t, cols }, number: '1' }])).count;
+  }
+
+  window.QLDocx = { fill, inspect, zip, toB64, fromB64, download };
+})();

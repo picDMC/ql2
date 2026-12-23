@@ -67,6 +67,34 @@
   }
   const printLimited = async (html) => { const x = await takeExport(html); if (x == null) return; printRoot.innerHTML = x; window.print(); };
   const wordLimited = async (html, file) => { const x = await takeExport(html); if (x != null) QLWord.save(x, file); return x != null; };
+  // Xuất Word cho danh sách [{tpl, doc}]: biểu mẫu nào dự án đã tải mẫu riêng thì điền vào mẫu (.docx), còn lại dùng mẫu có sẵn (.doc)
+  async function exportDocs(proj, items, base) {
+    try {
+      const own = proj.draft ? [] : await api('GET', `/projects/${proj.id}/templates`);
+      const has = new Set(own.map((x) => x.code));
+      const html = (list) => list.map((x) => R.renderDoc(x.tpl, x.doc, proj, CAT)).join('\n');
+      if (!items.some((x) => has.has(x.tpl.code))) return await wordLimited(html(items), base + '.doc');
+      const files = {};   // tải mẫu trước khi trừ lượt xuất
+      for (const code of new Set(items.map((x) => x.tpl.code))) if (has.has(code)) files[code] = QLDocx.fromB64((await api('GET', `/projects/${proj.id}/templates/${code}`)).content);
+      const s = await api('POST', '/export-slot');
+      const list = s.max_pages ? items.slice(0, s.max_pages) : items;
+      if (s.max_pages) toast(`Bản miễn phí: ${list.length < items.length ? `chỉ xuất ${list.length}/${items.length} biên bản đầu, ` : ''}còn ${s.left} lượt hôm nay.`);
+      const out = new Map();
+      for (const code of Object.keys(files)) {
+        const group = list.filter((x) => x.tpl.code === code).map((x) => ({ number: x.doc.number, data: { ...x.doc.data, cols: Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns])) } }));
+        if (group.length) out.set(`${base}-${code}.docx`, (await QLDocx.fill(files[code], R, proj.data, group)).blob);
+      }
+      const plain = list.filter((x) => !has.has(x.tpl.code));
+      if (plain.length) out.set(base + '.doc', new Blob(['\ufeff', QLWord.build(html(plain))], { type: 'application/msword' }));
+      if (out.size === 1) { const [[name, blob]] = out; QLDocx.download(blob, name); }
+      else {   // nhiều file: gói zip để trình duyệt không chặn tải
+        const parts = new Map();
+        for (const [name, blob] of out) parts.set(name, new Uint8Array(await blob.arrayBuffer()));
+        QLDocx.download(await QLDocx.zip(parts), base + '.zip');
+      }
+      return true;
+    } catch (e) { fail(e); return false; }
+  }
   // ---------- bộ nhớ đệm: bấm là hiện ngay, dữ liệu mới tải ngầm ----------
   const STORE = 'qlcl_cache';   // hồ sơ + danh sách dự án của lần trước, để mở web là thấy ngay
   const cache = new Map();      // url -> { t: lúc tải, p: Promise<chuỗi JSON> }
@@ -457,7 +485,7 @@
     const d = readDraft();
     const proj = { id: 'new', name: '', data: (d && d.data) || blankProject(), party: 'quan_tri', can_edit: true, draft: true };
     ownsCur = true;
-    cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, prefetch: () => {}, saveDraft, clearDraft, canWrite: true, wordLimited, themeBtn, userBox, needLogin }, proj);
+    cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, prefetch: () => {}, saveDraft, clearDraft, canWrite: true, exportDocs, themeBtn, userBox, needLogin }, proj);
   }
 
   // ---------- trang dự án ----------
@@ -467,7 +495,7 @@
     const [proj, data] = await Promise.all([pre || api('GET', '/projects/' + id), extra]);
     setTitle(proj.name); ownsCur = !!proj.can_edit;
     prefetch(`/projects/${id}/documents`); prefetch(`/projects/${id}/members`);   // bấm sang tab là có sẵn
-    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, prefetch, canWrite: canWrite(), wordLimited, themeBtn, userBox, needLogin }, proj); return; }
+    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, prefetch, canWrite: canWrite(), exportDocs, themeBtn, userBox, needLogin }, proj); return; }
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án'], ['comments', 'Bình luận']];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),
@@ -517,7 +545,7 @@
       const all = h('input', { type: 'checkbox', checked: true, on: { change: (e) => items.forEach((t) => (checks[t.code].checked = e.target.checked)) } });
       return h('div', { class: 'card' }, h('label', { class: 'group-head' }, all, ' ' + g), h('div', { class: 'stdbox' }, boxes));
     }));
-    let pages = '';
+    let pages = '', gathered = [];
     const run = async () => {
       const codes = Object.keys(checks).filter((c) => checks[c].checked);
       if (!codes.length) return toast('Chọn ít nhất một biểu mẫu.', true);
@@ -526,13 +554,14 @@
         if (from.value) q.set('from', from.value); if (to.value) q.set('to', to.value);
         const docs = await api('GET', `/projects/${proj.id}/print?` + q);
         const html = docs.map((d) => R.renderDoc(tplByCode(d.template_code), d, proj, CAT)).join('\n');
+        gathered = docs.map((d) => ({ tpl: tplByCode(d.template_code), doc: d }));
         printRoot.innerHTML = ''; pages = html; prev.innerHTML = html; prev.hidden = !docs.length;
         info.textContent = docs.length ? `${docs.length} biên bản sẵn sàng, xếp theo nhóm và số biên bản.` : 'Không có biên bản nào khớp lựa chọn.';
         printBtn.disabled = !docs.length; wordBtn.disabled = !ME.guest && !docs.length;
       } catch (e) { fail(e); }
     };
     printBtn = h('button', { class: 'btn alt', disabled: true, on: { click: () => printLimited(pages) } }, 'In tất cả / Lưu PDF');
-    wordBtn = h('button', { class: 'btn ok', disabled: !ME.guest, on: { click: () => ME.guest ? needLogin() : wordLimited(pages, `${slug(proj.name)}-${new Date().toISOString().slice(0, 10)}.doc`) } }, 'Tải file Word');
+    wordBtn = h('button', { class: 'btn ok', disabled: !ME.guest, on: { click: () => ME.guest ? needLogin() : exportDocs(proj, gathered, `${slug(proj.name)}-${new Date().toISOString().slice(0, 10)}`) } }, 'Tải file Word');
     body.append(h('div', { class: 'card' },
       h('div', { class: 'grid2' }, h('div', { class: 'fld' }, h('label', {}, 'Cập nhật từ ngày'), from), h('div', { class: 'fld' }, h('label', {}, 'Đến ngày'), to))),
       h('h3', {}, 'Biểu mẫu cần in'), tplBox,
@@ -761,7 +790,7 @@
     const pvBtn = h('button', { class: 'btn alt', on: { click: togglePrev } }, 'Xem trước');
     const acts = [pvBtn,
       h('button', { class: 'btn alt', on: { click: () => printLimited(R.renderDoc(tpl, doc, proj, CAT)) } }, 'In / Lưu PDF')];
-    acts.splice(1, 0, h('button', { class: 'btn', on: { click: () => ME.guest ? needLogin() : wordLimited(R.renderDoc(tpl, doc, proj, CAT), `${slug(tpl.code + '-' + (doc.number || ''))}.doc`) } }, 'Tải file Word'));
+    acts.splice(1, 0, h('button', { class: 'btn', on: { click: () => ME.guest ? needLogin() : exportDocs(proj, [{ tpl, doc }], slug(tpl.code + '-' + (doc.number || ''))) } }, 'Tải file Word'));
     if (editable) acts.push(h('button', { class: 'btn alt', on: { click: async () => { if (!confirm('Xóa biên bản này?')) return; try { dirty = false; await api('DELETE', '/documents/' + id); location.hash = `#/p/${proj.id}/docs`; } catch (e) { fail(e); } } } }, 'Xóa'));
 
     shell(h('div', {},
