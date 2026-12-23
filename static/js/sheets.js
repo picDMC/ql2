@@ -284,13 +284,14 @@
     const esc = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     const groups = new Map(pickGroups(rows, picked).map((g) => [g.w, g]));
     const roman = (n) => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((out, [v, s]) => { while (n >= v) { out += s; n -= v; } return out; }, '');
-    const tr = (cells, style = '') => `<tr style="${style}">${cells.map((c, i) => `<td style="text-align:${i === 1 || i === 2 ? 'left' : 'center'}">${esc(c)}</td>`).join('')}</tr>`;
+    const red = (c, i, fixed) => (c && c !== '-' && !(fixed && i === 1) ? `<span style="color:#ff0000">${esc(c)}</span>` : esc(c));   // dữ liệu tự điền màu đỏ
+    const tr = (cells, style = '') => `<tr style="${style}">${cells.map((c, i) => `<td style="text-align:${i === 1 || i === 2 ? 'left' : 'center'}">${red(c, i, cells[0] === '-')}</td>`).join('')}</tr>`;
     let hm = '', n = 0, body = '';
     rows.forEach((r) => {
       if (!r) return;
       if (kindOf(r) === 'hm') { hm = r.ten; return; }
       const g = groups.get(r); if (!g) return;
-      if (hm) { body += tr([roman(++n), hm, '', '', ''], 'font-weight:bold;color:#0000ff'); hm = ''; }
+      if (hm) { body += tr([roman(++n), hm, '', '', ''], 'font-weight:bold'); hm = ''; }
       const no = r.stt, cv = show('d', r.ngay_cv), lm = show('d', r.ngay_lm);
       body += tr([no, r.ten, '', cv, ''], 'font-weight:bold') + tr(['-', 'Phiếu yêu cầu nghiệm thu', `${no}/PYC`, lm, '']) + tr(['-', 'Biên bản nghiệm thu xây dựng', `${no}/CV`, cv, '']);
     });

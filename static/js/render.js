@@ -41,12 +41,28 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nl = (s) => esc(s).replace(/\n/g, '<br>');
   const p2 = (n) => String(n).padStart(2, '0');
-  function fmtDate(v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ''); return m ? `ngày ${m[3]} tháng ${m[2]} năm ${m[1]}` : ''; }
-  function fmtDT(v) { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v || ''); return m ? `${m[4]} giờ ${m[5]}, ngày ${m[3]} tháng ${m[2]} năm ${m[1]}` : ''; }
+  function fmtDateRaw(v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ''); return m ? `ngày ${m[3]} tháng ${m[2]} năm ${m[1]}` : ''; }
+  function fmtDTRaw(v) { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v || ''); return m ? `${m[4]} giờ ${m[5]}, ngày ${m[3]} tháng ${m[2]} năm ${m[1]}` : ''; }
+  // giữ dấu màu khi định dạng ngày
+  const keepMark = (fn) => (v) => (typeof v === 'string' && v[0] === '\uE000' ? `\uE000${fn(v.slice(1, -1))}\uE001` : fn(v));
+  const fmtDate = keepMark(fmtDateRaw), fmtDT = keepMark(fmtDTRaw);
   const fieldLabel = (k) => (FIELDS[k] ? FIELDS[k][0] : k);
   const fieldType = (k) => (FIELDS[k] ? FIELDS[k][1] : 'text');
 
   const stt = (c) => /^(STT|Số TT)$/i.test(c);
+
+  // ---------- file Word: chữ tự điền màu đỏ (đánh dấu dữ liệu, dựng xong đổi dấu thành thẻ màu) ----------
+  const RED_KEYS = ['du_an', 'dia_diem', 'goi_thau', 'hang_muc', 'tinh_thanh', 'chu_dau_tu', 'tvqlda', 'tvgs', 'tvtk', 'nttc', 'don_vi_thi_nghiem', 'nttc_lien_danh', 'hop_dong_so', 'hop_dong_ngay'];
+  const mark = (v) => (typeof v === 'string' && v ? `\uE000${v}\uE001` : v);
+  const markKeys = (o, keys) => { const out = { ...o }; (keys || Object.keys(out)).forEach((k) => (out[k] = mark(out[k]))); return out; };
+  function renderRed(tpl, doc, project, catalog) {
+    const d = doc.data || {};
+    const data = { ...d, f: markKeys(d.f || {}),
+      parties: Object.fromEntries(Object.entries(d.parties || {}).map(([k, list]) => [k, list.map((x) => markKeys(x, ['ho_ten', 'chuc_vu']))])),
+      t: Object.fromEntries(Object.entries(d.t || {}).map(([k, rows]) => [k, rows.map((r) => r.map(mark))])) };
+    return renderDoc(tpl, { ...doc, number: mark(doc.number), data }, markKeys(project.data || project, RED_KEYS), catalog)
+      .replace(/\uE000/g, '<span style="color:#ff0000">').replace(/\uE001/g, '</span>');
+  }
   const projOrg = (project, role) => {
     const d = project.data || project;
     if (role === 'nttc') return d.nttc || '';
@@ -173,5 +189,5 @@
       xe_be_tong: 'Đổ bê tông', su_co: 'Sự cố, gián đoạn và biện pháp xử lý', coc: 'Tổng hợp theo cọc', ds_coc: 'Danh sách cọc' };
     return m[tb.id] || tb.id;
   }
-  return { FIELDS, PARTY, SIGN, CONC, esc, fmtDate, fmtDT, fieldLabel, fieldType, defaultData, renderDoc, tbTitle, projOrg, stt };
+  return { FIELDS, PARTY, SIGN, CONC, esc, fmtDate, fmtDT, fieldLabel, fieldType, defaultData, renderDoc, renderRed, tbTitle, projOrg, stt };
 });

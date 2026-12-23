@@ -71,16 +71,20 @@
     } catch (e) { fail(e); return null; }
   }
   const printLimited = async (html) => { const x = await takeExport(html); if (x == null) return; printRoot.innerHTML = x; window.print(); };
-  const wordLimited = async (html, file) => { const x = await takeExport(html); if (x != null) QLWord.save(x, file); return x != null; };
   // Xuất Word cho danh sách [{tpl, doc}]: biểu mẫu nào dự án đã tải mẫu riêng thì điền vào mẫu (.docx), còn lại dùng mẫu có sẵn (.doc)
+  const FILE_NAMES = { PYC: 'phieu-yeu-cau', 'BBNT-CV': 'nghiem-thu-cong-viec', 'BBLM-BT': 'lay-mau-hien-truong', 'BBLM-VL': 'vat-lieu-dau-vao', 'MAU-NKTC': 'nhat-ky' };
   async function exportDocs(proj, items, base, toc) {
     try {
       const own = proj.draft ? [] : await api('GET', `/projects/${proj.id}/templates`);
       const has = new Set(own.map((x) => x.code));
-      const html = (list) => list.map((x) => R.renderDoc(x.tpl, x.doc, proj, CAT)).join('\n');
-      if (!toc && !items.some((x) => has.has(x.tpl.code))) return await wordLimited(html(items), base + '.doc');
+      const html = (list) => list.map((x) => R.renderRed(x.tpl, x.doc, proj, CAT)).join('\n');
       const files = {};   // tải mẫu trước khi trừ lượt xuất
       for (const code of new Set(items.map((x) => x.tpl.code))) if (has.has(code)) files[code] = QLDocx.fromB64((await api('GET', `/projects/${proj.id}/templates/${code}`)).content);
+      // PYC và BBNT công việc đang dùng cùng một file mẫu thì hai file xuất ra giống nhau: chỉ xuất biên bản
+      if (files.PYC && files['BBNT-CV'] && QLDocx.toB64(files.PYC) === QLDocx.toB64(files['BBNT-CV'])) {
+        items = items.filter((x) => x.tpl.code !== 'PYC'); delete files.PYC;
+        toast('Sheet Phiếu yêu cầu và Biên bản nghiệm thu đang dùng cùng một file mẫu: chỉ xuất 1 file.', true);
+      }
       const s = await api('POST', '/export-slot');
       const list = s.max_pages ? items.slice(0, s.max_pages) : items;
       if (s.max_pages) toast(`Bản miễn phí: ${list.length < items.length ? `chỉ xuất ${list.length}/${items.length} biên bản đầu, ` : ''}còn ${s.left} lượt hôm nay.`);
@@ -92,10 +96,10 @@
       catch (e) { fail(e); skip = 'MAU-NKTC'; delete files[skip]; }
       for (const code of Object.keys(files)) {
         const group = list.filter((x) => x.tpl.code === code).map((x) => ({ number: x.doc.number, data: { ...x.doc.data, cols: Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns])) } }));
-        if (group.length) out.set(`${base}-${code}.docx`, (await QLDocx.fill(files[code], R, proj.data, group)).blob);
+        if (group.length) out.set(`${base}-${FILE_NAMES[code] || code}.docx`, (await QLDocx.fill(files[code], R, proj.data, group)).blob);
       }
       const plain = list.filter((x) => !has.has(x.tpl.code) && x.tpl.code !== skip);
-      if (plain.length) out.set(base + '.doc', doc(html(plain)));
+      for (const code of new Set(plain.map((x) => x.tpl.code))) out.set(`${base}-${FILE_NAMES[code] || code}.doc`, doc(html(plain.filter((x) => x.tpl.code === code))));   // mỗi loại 1 file
       if (!out.size) return false;
       if (out.size === 1) { const [[name, blob]] = out; QLDocx.download(blob, name); }
       else {   // nhiều file: gói zip để trình duyệt không chặn tải
