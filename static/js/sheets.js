@@ -11,7 +11,7 @@
     ['ngay_lm', 'Ngày lấy mẫu thí nghiệm hiện trường', 92, '', 'd'], ['gio_lm', 'Giờ lấy mẫu thí nghiệm hiện trường', 92, '', 't'], ['ngay_vk', 'Ngày tháo dỡ ván khuôn', 88, 'b', 'd'], ['gio_vk', 'Giờ tháo dỡ ván khuôn', 88, 'b', 't'],
     ['may', 'Máy thi công', 110, 'p'], ['ngay_nghi', 'Số ngày nghỉ không thi công', 72, 'b', 'n'], ['ten_tt', 'Tên công tác thực tế theo công tác thi công', 140], ['ngay_ntx', 'Số ngày nghiệm thu', 72, 'b', 'n']];
   const VL = [['stt', 'STT', 48], ['ma', 'Mã vật liệu', 92], ['ten', 'Tên vật liệu', 300], ['nguon', 'Nguồn gốc, nhà sản xuất', 170], ['dv', 'Đơn vị', 60], ['kl', 'Khối lượng', 90, 'r', 'n'], ['ly_trinh', 'Vị trí sử dụng', 130],
-    ['so_mau', 'Số lượng mẫu', 80, '', 'n'], ['ngay_nt', 'Ngày nghiệm thu vật liệu', 90, 'p', 'd'], ['gio_nt', 'Giờ nghiệm thu vật liệu', 90, 'p', 't'],
+    ['so_mau', 'Số lượng mẫu', 80, '', 'n'],
     ['ngay_lm', 'Ngày lấy mẫu thí nghiệm', 90, '', 'd', 'LẤY MẪU THÍ NGHIỆM', 'Ngày', 'gy'], ['gio_lm', 'Giờ lấy mẫu thí nghiệm', 80, '', 't', 'LẤY MẪU THÍ NGHIỆM', 'Giờ', 'gy'],
     ['ngay_phieu', 'Ngày gửi phiếu yêu cầu', 90, '', 'd', 'PHIẾU YC', 'Ngày', 'gy'], ['gio_phieu', 'Giờ gửi phiếu yêu cầu', 80, '', 't', 'PHIẾU YC', 'Giờ', 'gy'],
     ['ngay_cv', 'Ngày nghiệm thu công việc', 90, '', 'd', 'NGHIỆM THU CV', 'Ngày', 'gg'], ['gio_cv', 'Giờ nghiệm thu công việc', 80, '', 't', 'NGHIỆM THU CV', 'Giờ', 'gg']];
@@ -21,7 +21,7 @@
   const INFO = [['du_an', 'Tên dự án (in trên biên bản)'], ['dia_diem', 'Địa điểm xây dựng'], ['goi_thau', 'Gói thầu'], ['hang_muc', 'Hạng mục chính'], ['tinh_thanh', 'Tỉnh/thành (ghi ở ngày lập)'],
     ['chu_dau_tu', 'Chủ đầu tư'], ['tvqlda', 'Tư vấn quản lý dự án'], ['tvgs', 'Tư vấn giám sát'], ['tvtk', 'Tư vấn thiết kế'], ['nttc', 'Nhà thầu thi công'], ['nttc_lien_danh', 'Thành viên liên danh'],
     ['hop_dong_so', 'Số hợp đồng thi công'], ['hop_dong_ngay', 'Ngày ký hợp đồng', 'd'], ['don_vi_thi_nghiem', 'Đơn vị thí nghiệm']];
-  const DEFAULT_LINKS = { PYC: { td: 'ngay_phieu' }, 'BBNT-CV': { td: 'ngay_nt' }, 'BBNT-VL-A': { vl: 'ngay_nt' }, 'BBLM-VL': { vl: 'ngay_lm' } };
+  const DEFAULT_LINKS = { PYC: { td: 'ngay_phieu' }, 'BBNT-CV': { td: 'ngay_nt' }, 'BBNT-VL-A': { vl: 'ngay_cv' }, 'BBLM-VL': { vl: 'ngay_lm' } };
 
   const PROVINCES = ['An Giang', 'Bắc Ninh', 'Cà Mau', 'Cần Thơ', 'Cao Bằng', 'Đà Nẵng', 'Đắk Lắk', 'Điện Biên', 'Đồng Nai', 'Đồng Tháp', 'Gia Lai', 'Hà Nội', 'Hà Tĩnh', 'Hải Phòng', 'TP. Hồ Chí Minh', 'Huế', 'Hưng Yên',
     'Khánh Hòa', 'Lai Châu', 'Lâm Đồng', 'Lạng Sơn', 'Lào Cai', 'Nghệ An', 'Ninh Bình', 'Phú Thọ', 'Quảng Ngãi', 'Quảng Ninh', 'Quảng Trị', 'Sơn La', 'Tây Ninh', 'Thái Nguyên', 'Thanh Hóa', 'Tuyên Quang', 'Vĩnh Long'];
@@ -126,8 +126,8 @@
     const name = row.ten_tt || row.ten || '';
     const work = name + (row.ly_trinh ? ' – ' + row.ly_trinh : '');
     const sample = tpl.code.startsWith('BBLM');
-    const cv = sheet === 'vl' && tpl.code === 'BBNT-CV';
-    const day = (sample ? row.ngay_lm : (cv && row.ngay_cv) || row.ngay_nt) || '', time = (sample ? row.gio_lm : (cv && row.gio_cv) || row.gio_nt) || '';
+    const vl = sheet === 'vl';
+    const day = (sample ? row.ngay_lm : vl ? row.ngay_cv : row.ngay_nt) || '', time = (sample ? row.gio_lm : vl ? row.gio_cv : row.gio_nt) || '';
     const put = (k, v) => { if (k in f && v) f[k] = v; };
     put('ngay_lap', row[dateKey]);
     ['cong_viec_nghiem_thu', 'ten_cong_viec', 'doi_tuong_nghiem_thu'].forEach((k) => put(k, work));
@@ -149,6 +149,9 @@
     const templates = CAT.templates.filter((t) => t.kind !== 'chi_muc_danh_muc');
     const saved = proj.data.bang || {};
     const bang = { v: saved.v || 0, tiendo: saved.tiendo || [], vatlieu: saved.vatlieu || [], links: saved.links || JSON.parse(JSON.stringify(DEFAULT_LINKS)) };
+    // Dữ liệu cũ: 2 cột "nghiệm thu vật liệu" đã bỏ, chuyển sang cột "Nghiệm thu CV"
+    bang.vatlieu.forEach((r) => { if (r) for (const k of ['ngay', 'gio']) { if (r[k + '_nt'] && !r[k + '_cv']) r[k + '_cv'] = r[k + '_nt']; delete r[k + '_nt']; } });
+    Object.values(bang.links).forEach((l) => { if (l.vl === 'ngay_nt') l.vl = 'ngay_cv'; });
     const draft = !!proj.draft;   // chưa đặt tên: chỉ giữ trên trình duyệt cho tới khi bấm Lưu
     let current = sessionStorage.getItem('sheet:' + proj.id) || (draft ? 'vl' : 'td');
     let saveBtn = null;
@@ -276,7 +279,7 @@
           [h('option', { value: '' }, ''), ...dates.map((c) => h('option', { value: c[0], selected: c[0] === cur }, c[1]))]);
         const chk = h('input', { type: 'checkbox', checked: !!cur, disabled: !canEdit, 'aria-label': 'Liên kết ' + code, on: { change: (e) => {
           const l = bang.links[code] || (bang.links[code] = {});
-          if (e.target.checked) l[sheet] = sel.value || (dates.some((c) => c[0] === 'ngay_nt') ? 'ngay_nt' : dates[0][0]); else delete l[sheet];
+          if (e.target.checked) l[sheet] = sel.value || (sheet === 'vl' ? 'ngay_cv' : 'ngay_nt'); else delete l[sheet];
           sel.disabled = !e.target.checked; if (e.target.checked) sel.value = l[sheet]; changed();
         } } });
         return [h('td', { class: 'mid' }, chk), h('td', {}, sel)];
