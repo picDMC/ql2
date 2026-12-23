@@ -1,4 +1,4 @@
-/* Bảng tính kiểu Excel: 4 sheet (Thiết lập, Thông tin, Nghiệm thu vật liệu, Tiến độ), nhập Excel dự toán, xuất Word theo biểu mẫu liên kết. */
+/* Bảng tính kiểu Excel: 4 sheet (Thiết lập, Thông tin, Danh mục HS, Tiến độ), nhập Excel dự toán, xuất Word theo biểu mẫu liên kết. */
 (function () {
   const R = window.Render;
 
@@ -11,11 +11,13 @@
     ['ngay_lm', 'Ngày lấy mẫu thí nghiệm hiện trường', 92, '', 'd'], ['gio_lm', 'Giờ lấy mẫu thí nghiệm hiện trường', 92, '', 't'], ['ngay_vk', 'Ngày tháo dỡ ván khuôn', 88, 'b', 'd'], ['gio_vk', 'Giờ tháo dỡ ván khuôn', 88, 'b', 't'],
     ['may', 'Máy thi công', 110, 'p'], ['ngay_nghi', 'Số ngày nghỉ không thi công', 72, 'b', 'n'], ['ten_tt', 'Tên công tác thực tế theo công tác thi công', 140], ['ngay_ntx', 'Số ngày nghiệm thu', 72, 'b', 'n']];
   const VL = [['stt', 'STT', 48], ['ma', 'Mã vật liệu', 92], ['ten', 'Tên vật liệu', 300], ['nguon', 'Nguồn gốc, nhà sản xuất', 170], ['dv', 'Đơn vị', 60], ['kl', 'Khối lượng', 90, 'r', 'n'], ['ly_trinh', 'Vị trí sử dụng', 130],
-    ['so_mau', 'Số lượng mẫu', 80, '', 'n'], ['ngay_phieu', 'Ngày gửi phiếu yêu cầu', 90, 'p', 'd'], ['ngay_nt', 'Ngày nghiệm thu vật liệu', 90, 'p', 'd'], ['gio_nt', 'Giờ nghiệm thu vật liệu', 90, 'p', 't'],
-    ['ngay_lm', 'Ngày lấy mẫu', 90, '', 'd'], ['gio_lm', 'Giờ lấy mẫu', 80, '', 't']];
+    ['so_mau', 'Số lượng mẫu', 80, '', 'n'], ['ngay_nt', 'Ngày nghiệm thu vật liệu', 90, 'p', 'd'], ['gio_nt', 'Giờ nghiệm thu vật liệu', 90, 'p', 't'],
+    ['ngay_lm', 'Ngày lấy mẫu thí nghiệm', 90, '', 'd', 'LẤY MẪU THÍ NGHIỆM', 'Ngày', 'gy'], ['gio_lm', 'Giờ lấy mẫu thí nghiệm', 80, '', 't', 'LẤY MẪU THÍ NGHIỆM', 'Giờ', 'gy'],
+    ['ngay_phieu', 'Ngày gửi phiếu yêu cầu', 90, '', 'd', 'PHIẾU YC', 'Ngày', 'gy'], ['gio_phieu', 'Giờ gửi phiếu yêu cầu', 80, '', 't', 'PHIẾU YC', 'Giờ', 'gy'],
+    ['ngay_cv', 'Ngày nghiệm thu công việc', 90, '', 'd', 'NGHIỆM THU CV', 'Ngày', 'gg'], ['gio_cv', 'Giờ nghiệm thu công việc', 80, '', 't', 'NGHIỆM THU CV', 'Giờ', 'gg']];
   const COLS = { td: TD, vl: VL };
   const ROWKEY = { td: 'tiendo', vl: 'vatlieu' };
-  const SHEETS = [['thietlap', 'Thiết lập'], ['thongtin', 'Thông tin'], ['vl', 'Nghiệm thu vật liệu'], ['td', 'Tiến độ']];
+  const SHEETS = [['thietlap', 'Thiết lập'], ['thongtin', 'Thông tin'], ['vl', 'Danh mục HS'], ['td', 'Tiến độ']];
   const INFO = [['du_an', 'Tên dự án (in trên biên bản)'], ['dia_diem', 'Địa điểm xây dựng'], ['goi_thau', 'Gói thầu'], ['hang_muc', 'Hạng mục chính'], ['tinh_thanh', 'Tỉnh/thành (ghi ở ngày lập)'],
     ['chu_dau_tu', 'Chủ đầu tư'], ['tvqlda', 'Tư vấn quản lý dự án'], ['tvgs', 'Tư vấn giám sát'], ['tvtk', 'Tư vấn thiết kế'], ['nttc', 'Nhà thầu thi công'], ['nttc_lien_danh', 'Thành viên liên danh'],
     ['hop_dong_so', 'Số hợp đồng thi công'], ['hop_dong_ngay', 'Ngày ký hợp đồng', 'd'], ['don_vi_thi_nghiem', 'Đơn vị thí nghiệm']];
@@ -124,7 +126,8 @@
     const name = row.ten_tt || row.ten || '';
     const work = name + (row.ly_trinh ? ' – ' + row.ly_trinh : '');
     const sample = tpl.code.startsWith('BBLM');
-    const day = (sample ? row.ngay_lm : row.ngay_nt) || '', time = (sample ? row.gio_lm : row.gio_nt) || '';
+    const cv = sheet === 'vl' && tpl.code === 'BBNT-CV';
+    const day = (sample ? row.ngay_lm : (cv && row.ngay_cv) || row.ngay_nt) || '', time = (sample ? row.gio_lm : (cv && row.gio_cv) || row.gio_nt) || '';
     const put = (k, v) => { if (k in f && v) f[k] = v; };
     put('ngay_lap', row[dateKey]);
     ['cong_viec_nghiem_thu', 'ten_cong_viec', 'doi_tuong_nghiem_thu'].forEach((k) => put(k, work));
@@ -227,7 +230,27 @@
       return h('div', { class: 'xl-scroll' }, h('table', { class: 'xl-form' },
         h('tr', {}, h('th', {}, 'Mục'), h('th', {}, 'Nội dung')),
         INFO.map(([k, label, type]) => h('tr', {}, h('td', {}, label), h('td', {}, h('input', { type: type === 'd' ? 'date' : 'text', value: proj.data[k] || '', disabled: !owner, 'aria-label': label, on: { input: (e) => { proj.data[k] = e.target.value; changed(true); } } }))))),
-        h('p', { class: 'xl-note' }, owner ? 'Người ký biên bản khai báo ở ' : 'Chỉ quản trị viên được sửa sheet này. Người ký xem ở ', h('a', { href: `#/p/${proj.id}/settings` }, 'Thông tin dự án'), '.'));
+        h('p', { class: 'xl-note' }, owner ? 'Thành phần các bên ký hồ sơ: điền bên dưới, biên bản tự lấy tên và chức vụ.' : 'Chỉ quản trị viên được sửa sheet này.'),
+        signTable());
+    }
+
+    // ----- Thành phần các bên ký hồ sơ -----
+    const SIGNERS = [['cdt', 'Chủ đầu tư'], ['tvgs', 'Tư vấn giám sát'], ['nttc', 'Nhà thầu thi công'], ['tvtk', 'Tư vấn thiết kế'], ['tvqlda', 'Tư vấn quản lý dự án'], ['tn', 'Đơn vị thí nghiệm']];
+    const SIGN_ROWS = 8;
+    function signTable() {
+      const all = proj.data.nhan_su || [];
+      const slots = SIGNERS.map(([party]) => {
+        const list = all.filter((x) => x.party === party).map((x) => ({ ...x }));
+        while (list.length < SIGN_ROWS) list.push({ party, ho_ten: '', chuc_vu: '' });
+        return list;
+      });
+      const rest = all.filter((x) => !SIGNERS.some(([p]) => p === x.party));
+      const set = (x, k, v) => { x[k] = v; proj.data.nhan_su = [...slots.flat().filter((y) => y.ho_ten || y.chuc_vu), ...rest]; changed(true); };
+      const input = (x, k, label) => h('input', { type: 'text', value: x[k] || '', disabled: !owner, 'aria-label': label, on: { input: (e) => set(x, k, e.target.value) } });
+      return h('table', { class: 'xl-sign' }, SIGNERS.map(([, title], i) => h('tbody', {},
+        h('tr', { class: 'party' }, h('th', { colspan: 4 }, title)),
+        slots[i].map((x, n) => h('tr', {}, h('td', { class: 'lb' }, 'Ông (Bà):'), h('td', {}, input(x, 'ho_ten', `${title}: họ tên ${n + 1}`)),
+          h('td', { class: 'lb' }, 'Chức vụ:'), h('td', {}, input(x, 'chuc_vu', `${title}: chức vụ ${n + 1}`)))))));
     }
 
     // ----- Thiết lập: biểu mẫu liên kết -----
@@ -247,7 +270,7 @@
       return h('div', { class: 'xl-scroll' },
         h('p', { class: 'xl-note lead' }, 'Tick biểu mẫu cần xuất cho từng sheet và chọn cột lấy ngày lập. Khi bấm Xuất: số biên bản = số dòng đã chọn × số biểu mẫu được tick.', canEdit ? null : h('b', {}, ' Bạn đang ở chế độ chỉ đọc.')),
         h('table', { class: 'xl-form links' },
-        h('tr', {}, ['Mã biểu', 'Tên biểu mẫu', 'Link Tiến độ', 'Ngày lập lấy từ cột', 'Link vật liệu', 'Ngày lập lấy từ cột'].map((t) => h('th', {}, t))),
+        h('tr', {}, ['Mã biểu', 'Tên biểu mẫu', 'Link Tiến độ', 'Ngày lập lấy từ cột', 'Link Danh mục HS', 'Ngày lập lấy từ cột'].map((t) => h('th', {}, t))),
         templates.map((t) => h('tr', {}, h('td', {}, t.code), h('td', {}, t.name), cell(t.code, 'td'), cell(t.code, 'vl')))));
     }
 
@@ -281,9 +304,15 @@
         const width = 44 + cols.reduce((a, c) => a + c[2], 0);
         const colEls = [h('col', { style: 'width:44px' }), cols.map((c) => h('col', { style: `width:${c[2]}px` }))];
         const allBox = h('input', { type: 'checkbox', 'aria-label': 'Chọn tất cả', checked: view.some((i) => !blank(rows[i])) && view.every((i) => blank(rows[i]) || checked.has(rows[i])), on: { change: (e) => { view.forEach((i) => { if (!blank(rows[i])) e.target.checked ? checked.add(rows[i]) : checked.delete(rows[i]); }); render(); } } });
-        const head = h('tr', { class: 'head' }, h('th', {}, 'Chọn', h('br'), allBox), cols.map((c, ci) => h('th', { class: c[3] || '' }, c[1], h('span', { class: 'rz', on: { mousedown: (e) => resize(e, ci) } }))));
+        const grouped = cols.some((c) => c[5]), rz = (ci) => h('span', { class: 'rz', on: { mousedown: (e) => resize(e, ci) } }), span = grouped ? 2 : null;
+        const head = h('tr', { class: 'head' }, h('th', { rowspan: span }, 'Chọn', h('br'), allBox), cols.map((c, ci) => {
+          if (!c[5]) return h('th', { class: c[3] || '', rowspan: span }, c[1], rz(ci));
+          if (cols[ci - 1] && cols[ci - 1][5] === c[5]) return null;   // cột tiếp theo của cùng nhóm
+          return h('th', { class: 'grp ' + c[7], colspan: cols.filter((x) => x[5] === c[5]).length }, c[5]);
+        }));
+        const sub = grouped ? h('tr', { class: 'sub' }, cols.map((c, ci) => (c[5] ? h('th', { class: c[7] }, c[6], rz(ci)) : null))) : null;
         const frow = h('tr', { class: 'filt' }, h('th', {}), cols.map((c) => h('th', {}, h('button', { type: 'button', class: filters[c[0]] ? 'on' : '', 'aria-label': 'Lọc ' + c[1], on: { click: (e) => filterMenu(e, c) } }, '▼'))));
-        const colgroup = h('colgroup', {}, colEls), thead = h('thead', {}, head, frow);
+        const colgroup = h('colgroup', {}, colEls), thead = h('thead', {}, head, sub, frow);
         table.style.width = width + 'px';
         if (tbody.parentNode !== table) table.replaceChildren(colgroup, thead, tbody);
         else { table.replaceChild(colgroup, table.children[0]); table.replaceChild(thead, table.children[1]); }
@@ -606,7 +635,7 @@
       const total = list.length * linked.length;
       if (total > 30 && !confirm(`Sẽ xuất ${total} biên bản (${list.length} dòng × ${linked.length} biểu mẫu). Tiếp tục?\nMuốn ít hơn: bỏ tick biểu mẫu ở sheet Thiết lập.`)) return;
       const html = list.map((row, i) => linked.map((t) => R.renderDoc(t, docFromRow(t, row, sheet, bang.links[t.code][sheet], proj, row.stt || String(i + 1)), proj, CAT)).join('\n')).join('\n');
-      if (!await ctx.wordLimited(html, `${slug(proj.name)}-${sheet === 'vl' ? 'vat-lieu' : 'tien-do'}-${new Date().toISOString().slice(0, 10)}.doc`)) return;
+      if (!await ctx.wordLimited(html, `${slug(proj.name)}-${sheet === 'vl' ? 'danh-muc-hs' : 'tien-do'}-${new Date().toISOString().slice(0, 10)}.doc`)) return;
       if (ME.pro) toast(`Đã xuất ${list.length * linked.length} biên bản.`);
     }
 

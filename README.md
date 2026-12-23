@@ -10,7 +10,7 @@ Web app lập hồ sơ quản lý chất lượng công trình xây dựng: biê
 
 ## Bảng tính kiểu Excel
 
-Mở dự án là vào bảng tính, sheet ở thanh dưới: **Thiết lập** (chọn biểu mẫu được link và cột lấy ngày lập) · **Thông tin** · **Nghiệm thu vật liệu** · **Tiến độ**.
+Mở dự án là vào bảng tính, sheet ở thanh dưới: **Thiết lập** (chọn biểu mẫu được link và cột lấy ngày lập) · **Thông tin** · **Danh mục HS** · **Tiến độ**.
 - **Nhập excel**: đọc file dự toán bất kỳ (.xlsx, .xls, .csv), tự đoán cột, cho chỉnh trước khi nhập (`static/js/excel-import.js`, chép từ Dự toán IO).
 - **Xuất Word**: mỗi dòng được tick "Chọn" xuất đủ các biểu mẫu đã link, gộp một file `.doc`.
 - Phím tắt: mũi tên, Enter, Tab, F2, Delete, Insert (chèn hàng), Ctrl+C/X/V (dán từ Excel được), Ctrl+Z; chuột phải để chèn/xóa hàng.

@@ -357,7 +357,7 @@
       await working(form, 'Đang đăng ký…', async () => { try {
         const r = await Auth.signUp(name.value.trim(), email.value.trim(), pw.value);
         if (r.needConfirm) authPop('Kiểm tra email', h('p', {}, 'Đã gửi thư xác nhận. Bấm liên kết trong thư rồi đăng nhập.'), h('a', { href: '#/login' }, 'Về đăng nhập'));
-        else {   // đăng ký xong: vào ngay sheet Nghiệm thu vật liệu (còn dự án dùng thử thì về danh sách để chuyển lên)
+        else {   // đăng ký xong: vào ngay sheet Danh mục HS (còn dự án dùng thử thì về danh sách để chuyển lên)
           closeAuth(); ME = null;
           try { sessionStorage.removeItem('sheet:new'); } catch (e) { /* bỏ qua */ }
           location.hash = !readDraft() && QLLocal.count() ? '#/projects' : '#/new'; route();

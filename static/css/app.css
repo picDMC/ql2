@@ -365,3 +365,14 @@ dialog.name-dlg{width:min(420px,94vw)}
 .name-dlg h3{margin-top:0}.name-dlg .bar{margin-top:14px;gap:8px}
 /* điện thoại: nhường chỗ cho các nút, bảng Thiết lập cuộn ngang thay vì bóp cột */
 @media (max-width:600px){.xl-tools .hd-btn b,.xl-tools .hd-user small,.xl-sep{display:none}.xl-row1{gap:4px;padding:6px}.xl-tools{gap:4px}table.xl-form.links{min-width:780px}}
+/* tiêu đề 2 tầng ở Danh mục HS */
+.xl tr.head th.grp{height:44px;font-weight:700}.xl tr.sub th{top:44px;height:28px;font-size:12px}
+.xl thead th.gy{background:#ffff99}.xl thead th.gg{background:#ccffcc}
+/* thành phần ký hồ sơ */
+table.xl-sign{border-collapse:collapse;margin:0 12px 20px;width:min(900px,calc(100% - 24px));font-family:"Times New Roman",serif;font-size:15px;border:2px solid #00c}
+.xl-sign tr.party th{background:#0070c0;color:#fff;text-align:left;padding:5px 20px}
+.xl-sign td{border-bottom:1px dotted #0089c7;border-right:1px solid #ddd;padding:0}
+.xl-sign td.lb{width:104px;text-align:right;padding:0 10px;color:#00c;font-weight:700;white-space:nowrap}
+.xl-sign input{width:100%;box-sizing:border-box;border:0;border-radius:0;padding:4px 6px;background:transparent}
+.xl-sign tbody+tbody tr.party th{border-top:14px solid #fff}
+@media (max-width:600px){.xl-sign td.lb{width:1%;padding:0 4px;font-size:13px}}
