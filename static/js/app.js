@@ -301,7 +301,7 @@
     <div class="pay-head"><b>Nâng cấp Pro</b><span>Không giới hạn dự án · xuất/in không giới hạn · 20 thành viên/dự án · 2 thiết bị</span></div>
     <table class="pay-plans">
       <tr><td><b>Free</b><small>2 dự án, 3 lần xuất/ngày, 10 trang, 2 thành viên, 1 thiết bị</small></td><td class="pay-price"><b>0 VNĐ</b></td><td></td></tr>
-      <tr><td><b>Pro 3 tháng</b></td><td class="pay-price"><b>0 VNĐ</b></td><td><code>3T</code></td></tr>
+      <tr><td><b>Pro 3 tháng</b></td><td class="pay-price"><b>499.000 VNĐ</b></td><td><code>3T</code></td></tr>
       <tr class="pay-hot"><td><b>Doanh nghiệp</b><span class="pay-off">-50%</span></td><td class="pay-price"><s>3.980.000 VNĐ</s><b>1.990.000 VNĐ</b></td><td><code>DN</code></td></tr>
     </table>
     <div class="pay-qr"><img src="/qr-techcombank.png" alt="QR chuyển khoản Techcombank"><div><span>Quét mã QR bằng app ngân hàng, hoặc chuyển khoản thủ công:</span><b>Techcombank</b><span class="pay-stk">2786 2786 2786</span><span>HKD BỒI DƯỠNG NGHIỆP VỤ KỸ SƯ XÂY DỰNG ĐÀ NẴNG</span></div></div>
