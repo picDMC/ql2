@@ -56,15 +56,18 @@
     }
   }
   const isGuest = () => !Auth.session();
-  // Người tạo dự án (và admin) được sửa; thành viên được mời chỉ xem và bình luận. ownsCur đặt khi mở dự án/biên bản.
+  // Quản trị dự án (và admin hệ thống) được sửa; vai trò khác chỉ xem/bình luận. ownsCur đặt khi mở dự án/biên bản.
   let ownsCur = false;
   const canWrite = () => !!ME && (!!ME.guest || ME.role === 'admin' || ownsCur);
   // Mọi tài khoản (kể cả Free) thấy đủ nút Nhập Excel, Xuất Word; Free vẫn bị giới hạn số dự án, lượt xuất/in và số trang. Quản trị hệ thống (người dùng, dự án người khác) vẫn chỉ admin.
   // Khách (chưa đăng nhập) thấy đủ nút như admin, bấm vào thì nhắc đăng nhập.
   const needLogin = () => loginPage('Bạn cần đăng nhập mới sử dụng được đầy đủ tất cả các chức năng.');
   // Lấy 1 lượt xuất/in rồi cắt theo giới hạn bản quyền. Trả null nếu không được xuất.
+  // Khách: chỉ xem và in thử (10 trang đầu, đóng dấu chìm), không xuất file.
+  const WATERMARK = '<div class="wm" aria-hidden="true">BẢN DÙNG THỬ · HSCL.IO.VN</div>';
   async function takeExport(html) {
     try {
+      if (ME.guest) { toast('Bản in thử có đóng dấu chìm. Đăng nhập để in bản sạch.'); return QLWord.limit(html, 10).html + WATERMARK; }
       const s = await api('POST', '/export-slot'), r = QLWord.limit(html, s.max_pages);
       if (s.max_pages) toast(`Bản miễn phí: ${r.cut ? `chỉ xuất ${s.max_pages}/${r.total} trang đầu, ` : ''}còn ${s.left} lượt hôm nay.`);
       return r.html;
@@ -74,6 +77,7 @@
   // Xuất Word cho danh sách [{tpl, doc}]: biểu mẫu nào dự án đã tải mẫu riêng thì điền vào mẫu (.docx), còn lại dùng mẫu có sẵn (.doc)
   const FILE_NAMES = { PYC: 'phieu-yeu-cau', 'BBNT-CV': 'nghiem-thu-cong-viec', 'BBLM-BT': 'lay-mau-hien-truong', 'BBLM-VL': 'vat-lieu-dau-vao', 'MAU-NKTC': 'nhat-ky' };
   async function exportDocs(proj, items, base, toc) {
+    if (ME.guest) { needLogin(); return false; }
     try {
       const own = proj.draft ? [] : await api('GET', `/projects/${proj.id}/templates`);
       const has = new Set(own.map((x) => x.code));
@@ -254,7 +258,7 @@
       h('header', { class: 'top' },
         h('div', { class: 'hd-tools' }, themeBtn(),
           h('span', { class: 'hd-ic cloud', title: guest ? 'Đang lưu trên trình duyệt này' : 'Lưu trên đám mây', html: IC_CLOUD }), userBox())),
-      guest ? h('div', { class: 'trial' }, 'Đang dùng thử (tối đa 2 dự án, 3 lần xuất/in mỗi ngày, 10 trang đầu): dữ liệu lưu ngay trên trình duyệt này (xóa dữ liệu duyệt web là mất). Muốn lưu đám mây, làm việc nhiều người và phân vai trò: ',
+      guest ? h('div', { class: 'trial' }, 'Đang dùng thử (tối đa 2 dự án, chỉ xem và in thử 10 trang có đóng dấu chìm, chưa xuất được file): dữ liệu lưu ngay trên trình duyệt này (xóa dữ liệu duyệt web là mất). Muốn lưu đám mây, làm việc nhiều người và phân vai trò: ',
         h('a', { href: '#/login' }, 'đăng nhập / đăng ký'), '. ', h('a', { href: '#/account', on: { click: (e) => { e.preventDefault(); promoModal(); } } }, 'Xem bảng giá'), '.') : null,
       h('main', { class: 'wrap' }, content));
   }
@@ -275,8 +279,8 @@
     const words = String(ME.name || ME.email || '?').trim().split(/\s+/);
     const initials = (words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0].slice(0, 2)).toUpperCase();
     const row = (k, v) => h('div', { class: 'acct-row' }, h('span', {}, k), h('b', {}, v));
-    const plan = pro ? [row('Gói', 'Bản quyền Pro'), row('Hiệu lực đến', !admin && ME.pro_until ? new Date(ME.pro_until).toLocaleDateString('vi-VN') : 'Không thời hạn'), row('Giới hạn', 'Không giới hạn')]
-        : [row('Gói', 'Miễn phí'), row('Dự án', 'Tối đa 2'), row('Xuất/in', '3 lần/ngày, 10 trang/lần')];
+    const plan = pro ? [row('Gói', 'Bản quyền Pro'), row('Hiệu lực đến', !admin && ME.pro_until ? new Date(ME.pro_until).toLocaleDateString('vi-VN') : 'Không thời hạn'), ...(admin ? [row('Giới hạn', 'Không giới hạn')] : [row('Dự án, xuất/in', 'Không giới hạn'), row('Thành viên', 'Tối đa 20/dự án'), row('Thiết bị cùng lúc', '2')])]
+        : [row('Gói', 'Miễn phí'), row('Dự án', 'Tối đa 2'), row('Xuất/in', '3 lần/ngày, 10 trang/lần'), row('Thành viên', 'Tối đa 2/dự án'), row('Thiết bị cùng lúc', '1')];
     const d = modal('Tài khoản', h('div', { class: 'acct-body' },
       h('div', { class: 'acct-user' }, h('span', { class: 'acct-ava', 'aria-hidden': 'true' }, initials),
         h('div', { class: 'acct-info' }, h('b', {}, ME.name), h('span', { class: 'muted small' }, ME.email), h('span', { class: 'tag' }, admin ? 'Quản trị hệ thống' : 'Người dùng'))),
@@ -300,9 +304,9 @@
   }
   // Thông tin gói Pro (giống web dự toán)
   const PAY_HTML = `<div class="pay">
-    <div class="pay-head"><b>Nâng cấp Pro</b><span>Không giới hạn dự án · xuất/in không giới hạn số lần và số trang</span></div>
+    <div class="pay-head"><b>Nâng cấp Pro</b><span>Không giới hạn dự án · xuất/in không giới hạn · 20 thành viên/dự án · 2 thiết bị</span></div>
     <table class="pay-plans">
-      <tr><td><b>Free</b><small>2 dự án, 3 lần xuất/ngày, 10 trang</small></td><td class="pay-price"><b>0 VNĐ</b></td><td></td></tr>
+      <tr><td><b>Free</b><small>2 dự án, 3 lần xuất/ngày, 10 trang, 2 thành viên, 1 thiết bị</small></td><td class="pay-price"><b>0 VNĐ</b></td><td></td></tr>
       <tr><td><b>Pro 3 tháng</b></td><td class="pay-price"><b>0 VNĐ</b></td><td><code>3T</code></td></tr>
       <tr class="pay-hot"><td><b>Doanh nghiệp</b><span class="pay-off">-50%</span></td><td class="pay-price"><s>3.980.000 VNĐ</s><b>1.990.000 VNĐ</b></td><td><code>DN</code></td></tr>
     </table>
@@ -434,7 +438,7 @@
     const order = CAT.templates.map((t) => t.code);
     let np = 0, nd = 0, bad = 0;
     if (!ME.pro && ME.role !== 'admin') {
-      const have = (await api('GET', '/projects')).filter((p) => p.party === 'quan_tri').length;
+      const have = (await api('GET', '/projects')).filter((p) => p.owned).length;
       if (have + QLLocal.count() > 2) throw new Error('Bản miễn phí chỉ được 2 dự án, không đủ chỗ để chuyển. Mua bản quyền rồi chuyển.');
     }
     for (const x of QLLocal.dump()) {
@@ -641,10 +645,10 @@
         h('button', { class: 'btn', on: { click: async () => { if (ME.guest) return needLogin(); try { await api('POST', `/projects/${proj.id}/members`, { email: email.value, party: party.value }); projectPage(proj.id, 'members'); } catch (e) { fail(e); } } } }, 'Thêm thành viên'))) : null,
       h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Họ tên'), h('th', {}, 'Email'), h('th', {}, 'Vai trò'), owner ? h('th', {}) : null),
         rows.map((m) => h('tr', {}, h('td', {}, m.name), h('td', {}, m.email),
-          h('td', {}, owner ? h('select', { on: { change: async (e) => { try { await api('PUT', `/projects/${proj.id}/members/${m.id}`, { party: e.target.value }); toast('Đã đổi vai trò.'); } catch (x) { fail(x); } } } },
+          h('td', {}, owner && !m.is_owner ? h('select', { on: { change: async (e) => { try { await api('PUT', `/projects/${proj.id}/members/${m.id}`, { party: e.target.value }); toast('Đã đổi vai trò.'); } catch (x) { fail(x); } } } },
             PARTIES.map((p) => h('option', { value: p, selected: p === m.party }, partyName(p)))) : partyName(m.party)),
-          owner ? h('td', {}, h('button', { class: 'btn alt sm', on: { click: async () => { if (!confirm('Gỡ ' + m.name + ' khỏi dự án?')) return; try { await api('DELETE', `/projects/${proj.id}/members/${m.id}`); projectPage(proj.id, 'members'); } catch (e) { fail(e); } } } }, 'Gỡ')) : null))),
-      h('p', { class: 'muted small' }, 'Chỉ quản trị viên được tạo, sửa hồ sơ và quản lý thành viên. Chủ đầu tư, TVQLDA, TVGS được xem và bình luận; các vai trò khác chỉ xem.'));
+          owner ? h('td', {}, m.is_owner ? 'Người tạo' : h('button', { class: 'btn alt sm', on: { click: async () => { if (!confirm('Gỡ ' + m.name + ' khỏi dự án?')) return; try { await api('DELETE', `/projects/${proj.id}/members/${m.id}`); projectPage(proj.id, 'members'); } catch (e) { fail(e); } } } }, 'Gỡ')) : null))),
+      h('p', { class: 'muted small' }, 'Chỉ quản trị dự án được sửa hồ sơ và quản lý thành viên. Chủ đầu tư, TVQLDA, TVGS được xem và bình luận; các vai trò khác chỉ xem.'));
   }
 
   function settingsTab(body, proj) {
@@ -868,11 +872,10 @@
     if (!ME.manage_users) { location.hash = '#/projects'; return; }
     const users = await api('GET', '/users');
     shell(h('div', {}, h('h2', {}, 'Người dùng'),
-      h('p', { class: 'muted small' }, 'Người dùng tự đăng ký ở màn hình đăng nhập (quên mật khẩu thì dùng "Quên mật khẩu" để nhận thư đặt lại). Quản trị chỉ đổi quyền và khóa/mở khóa tại đây.'),
-      h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Họ tên'), h('th', {}, 'Email'), h('th', {}, 'Quyền'), h('th', {}, 'Trạng thái'), h('th', {})),
+      h('p', { class: 'muted small' }, 'Người dùng tự đăng ký ở màn hình đăng nhập (quên mật khẩu thì dùng "Quên mật khẩu" để nhận thư đặt lại). Quản trị khóa/mở khóa tại đây; quyền quản trị hệ thống khai báo ở biến ADMIN_EMAILS trên máy chủ.'),
+      h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Họ tên'), h('th', {}, 'Email'), h('th', {}, 'Gói'), h('th', {}, 'Trạng thái'), h('th', {})),
         users.map((u) => h('tr', {}, h('td', {}, u.name), h('td', {}, u.email),
-          h('td', {}, h('select', { on: { change: async (e) => { try { await api('PATCH', '/users/' + u.id, { role: e.target.value }); toast('Đã đổi quyền.'); } catch (x) { fail(x); usersPage(); } } } },
-            h('option', { value: 'user', selected: u.role === 'user' }, 'Người dùng'), h('option', { value: 'admin', selected: u.role === 'admin' }, 'Quản trị'))),
+          h('td', {}, u.role === 'admin' ? 'Admin' : u.pro ? 'Pro' : 'Free'),
           h('td', {}, u.active ? 'Đang dùng' : 'Đã khóa'),
           h('td', {}, h('button', { class: 'btn alt sm', on: { click: async () => { try { await api('PATCH', '/users/' + u.id, { active: !u.active }); usersPage(); } catch (e) { fail(e); } } } }, u.active ? 'Khóa' : 'Mở khóa')))))), 'users');
   }

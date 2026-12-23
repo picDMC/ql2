@@ -1,6 +1,9 @@
 """Bản quyền: cột plan/pro_until của public.profiles (migration 005), kích hoạt bằng select public.activate_pro(...) trong Supabase.
 
-Bản miễn phí: tối đa FREE_PROJECTS dự án, FREE_EXPORTS lần xuất/in mỗi ngày (giờ VN), mỗi lần FREE_PAGES trang đầu.
+Ba lớp quyền:
+  1. Gói (khách, Free, Pro) quyết định hạn mức (file này + devices.py). Khách chỉ chạy ở trình duyệt.
+  2. Vai trò trong dự án quyết định được làm gì với dữ liệu (routers/api.py).
+  3. Quản trị hệ thống: chỉ xác định theo ADMIN_EMAILS, không giới hạn.
 """
 import os
 
@@ -12,6 +15,7 @@ from .. import db
 FREE_PROJECTS = int(os.getenv('FREE_PROJECTS', '2'))
 FREE_PAGES = int(os.getenv('FREE_PAGES', '10'))
 FREE_EXPORTS = int(os.getenv('FREE_EXPORTS_PER_DAY', '3'))
+MEMBER_LIMITS = {'free': int(os.getenv('FREE_MEMBERS', '2')), 'pro': int(os.getenv('PRO_MEMBERS', '20'))}   # mỗi dự án, không tính người tạo
 _TODAY = "(now() at time zone 'Asia/Ho_Chi_Minh')::date"
 
 
@@ -33,6 +37,22 @@ def profile(uid):
 
 def is_pro(user):
     return user['role'] == 'admin' or bool(user.get('pro'))
+
+
+def check_new_member(actor, project_id):
+    """Hạn mức thành viên tính theo gói của người tạo dự án; quản trị hệ thống không giới hạn."""
+    from .auth import admin_emails
+    if actor['role'] == 'admin':
+        return
+    owner_id = db.one('SELECT created_by FROM public.projects WHERE id=%s', (project_id,))['created_by']
+    owner = profile(owner_id)
+    if owner and owner['email'].lower() in admin_emails():
+        return
+    plan = 'pro' if owner and owner.get('pro') else 'free'
+    n = db.one('SELECT count(*) AS n FROM public.project_members WHERE project_id=%s AND user_id<>%s', (project_id, owner_id))['n']
+    if n >= MEMBER_LIMITS[plan]:
+        more = ' Nâng cấp Pro để thêm người.' if plan == 'free' else ''
+        raise HTTPException(402, f'Dự án {"Free" if plan == "free" else "Pro"} chỉ được mời tối đa {MEMBER_LIMITS[plan]} thành viên.{more}')
 
 
 def check_new_project(user):

@@ -1,8 +1,8 @@
-"""Đăng nhập bằng Supabase Auth; phân quyền theo bảng public.profiles (role admin/user, active).
+"""Đăng nhập bằng Supabase Auth; hồ sơ, gói và khóa tài khoản theo bảng public.profiles.
 
 - Trình duyệt đăng nhập trực tiếp với Supabase (supabase-js) và gửi access_token trong header `Authorization: Bearer ...`.
 - Máy chủ xác thực token bằng GET {SUPABASE_URL}/auth/v1/user (đúng với mọi kiểu khoá JWT của Supabase, không thêm thư viện), nhớ kết quả 5 phút.
-- Email trong ADMIN_EMAILS (biến môi trường) luôn là quản trị hệ thống.
+- Quản trị hệ thống CHỈ xác định theo ADMIN_EMAILS (biến môi trường); cột role trong CSDL không cấp quyền.
 - Fail-closed: thiếu SUPABASE_URL/SUPABASE_ANON_KEY thì xác thực trả 503.
 """
 import hashlib
@@ -111,7 +111,7 @@ def forget_profile(uid):
 
 
 def ensure_profile(uid, email, name):
-    """Hồ sơ người dùng (public.profiles). Thường do trigger tạo khi đăng ký; tự tạo nếu thiếu. Email trong ADMIN_EMAILS => quản trị."""
+    """Hồ sơ người dùng (public.profiles). Thường do trigger tạo khi đăng ký; tự tạo nếu thiếu. role tính theo ADMIN_EMAILS."""
     key = str(uid).lower()
     hit = _profiles.get(key)
     if hit and hit[0] > time.monotonic():
@@ -123,9 +123,7 @@ def ensure_profile(uid, email, name):
         db.run('INSERT INTO public.profiles (id, email, name, role) VALUES (%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING',
                (uid, email, name or email.split('@')[0], 'admin' if want_admin else 'user'))
         p = license.profile(uid)
-    elif want_admin and p['role'] != 'admin':
-        db.run("UPDATE public.profiles SET role = 'admin' WHERE id = %s", (uid,))
-        p['role'] = 'admin'
+    p['role'] = 'admin' if want_admin else 'user'
     if len(_profiles) > _CACHE_MAX:
         _profiles.clear()
     _profiles[key] = (time.monotonic() + _PROFILE_TTL, dict(p))
@@ -143,13 +141,13 @@ def current_user(request: Request):
         raise HTTPException(403, 'Tài khoản đã bị khóa.')
     from . import devices
     devices.touch(p['id'], request)
-    if p['pro'] and p['role'] != 'admin':
-        devices.enforce(p['id'], request)
+    if p['role'] != 'admin':   # quản trị không giới hạn thiết bị
+        devices.enforce(p['id'], request, devices.DEVICE_LIMIT if p['pro'] else devices.FREE_DEVICES)
     return p
 
 
 def is_system_admin(request: Request):
-    """Email đăng nhập có trong ADMIN_EMAILS (không tính quyền 'admin' gán trong CSDL hay bản Pro)."""
+    """Email đăng nhập có trong ADMIN_EMAILS (không tính bản Pro)."""
     return _verify(bearer(request))[1] in admin_emails()
 
 

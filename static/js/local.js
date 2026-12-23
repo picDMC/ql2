@@ -3,7 +3,7 @@
 // Đăng nhập (tài khoản) mới có: lưu đám mây, nhiều người cùng làm, phân vai trò từng bên.
 (function () {
   const KEY = 'qlcl_local_v1';
-  const FREE = { projects: 2, pages: 10, exports: 3 };   // giới hạn bản miễn phí (khớp app/core/license.py)
+  const FREE = { projects: 2 };   // khách dùng thử cục bộ; in thử có đóng dấu chìm (xem app.js)
   const PARTIES = ['quan_tri', 'cdt', 'tvqlda', 'tvtk', 'tvgs', 'nttc', 'tn', 'xem'];
   let mem = null, cat = null;     // mem: dự phòng khi trình duyệt chặn localStorage
 
@@ -59,14 +59,6 @@
     body = body || {};
 
     if (p[0] === 'catalog') return C;
-    if (p[0] === 'export-slot') {
-      const day = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);   // ngày theo giờ VN
-      let u = {}; try { u = JSON.parse(localStorage.getItem('qlcl_export') || '{}'); } catch (e) { /* bỏ qua */ }
-      const n = u.day === day ? u.n : 0;
-      if (n >= FREE.exports) throw bad(402, `Bản miễn phí chỉ được xuất/in ${FREE.exports} lần mỗi ngày (đã hết lượt hôm nay).`);
-      try { localStorage.setItem('qlcl_export', JSON.stringify({ day, n: n + 1 })); } catch (e) { /* bị chặn */ }
-      return { max_pages: FREE.pages, left: FREE.exports - n - 1 };
-    }
     if (p[0] === 'auth' && p[1] === 'me') return { user: ME };
 
     if (p[0] === 'projects') {

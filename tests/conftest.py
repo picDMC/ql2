@@ -62,4 +62,5 @@ def make_user(email):
     from app import db
     uid = str(uuid.uuid4())
     db.run('insert into auth.users (id, email) values (%s,%s) on conflict do nothing', (uid, email))
-    return uid, {'Authorization': f'Bearer t|{uid}|{email}'}
+    return uid, {'Authorization': f'Bearer t|{uid}|{email}', 'X-Device-Id': uid,
+                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537'}

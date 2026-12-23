@@ -64,6 +64,7 @@ table.list tr.row{cursor:pointer} table.list tr.row:hover{background:#f7fafc}
 .preview{background:#9aa6b2;padding:20px;overflow:auto}
 .group-head{margin:22px 0 6px;font-weight:600;color:var(--steel-d)}
 .print-root{display:none}
+.wm{display:none}
 /* Trang biên bản (xem trước và in) */
 .sheet{background:#fff;font-family:var(--form);font-size:13.5pt;line-height:1.4;color:#000;width:210mm;min-height:297mm;margin:0 auto 16px;padding:20mm 15mm 20mm 25mm}
 .sheet .qh{text-align:center} .sheet h1{text-align:center;font-size:15pt;margin:14px 0 6px}
@@ -81,6 +82,7 @@ table.list tr.row{cursor:pointer} table.list tr.row:hover{background:#f7fafc}
   html,body{background:#fff}
   #app{display:none!important}
   .print-root{display:block!important}
+  .wm{display:block;position:fixed;top:45%;left:0;right:0;text-align:center;font:700 34pt sans-serif;color:rgba(200,30,30,.22);transform:rotate(-35deg);pointer-events:none;z-index:9;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .sheet{margin:0;width:210mm;min-height:297mm;page-break-after:always;break-after:page;box-shadow:none}
   .sheet:last-child{page-break-after:auto;break-after:auto}
   .sheet table.grid tr{page-break-inside:avoid}

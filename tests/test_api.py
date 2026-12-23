@@ -16,11 +16,9 @@ def test_toan_bo_luong(client):
     assert c.get('/api/users', headers=gs).status_code == 403
     assert len(c.get('/api/users', headers=admin).json()) == 3
     assert me['manage_users'] is True
-    assert c.patch(f'/api/users/{gs_id}', headers=admin, json={'role': 'admin'}).status_code == 200
+    assert c.patch(f'/api/users/{gs_id}', headers=admin, json={'role': 'admin'}).json()['role'] == 'user'   # chỉ ADMIN_EMAILS
     assert c.get('/api/auth/me', headers=gs).json()['user']['manage_users'] is False
-    assert c.get('/api/users', headers=gs).status_code == 403                          # quyền admin nhưng không có trong ADMIN_EMAILS
     assert c.patch(f'/api/users/{tc_id}', headers=gs, json={'role': 'admin'}).status_code == 403
-    assert c.patch(f'/api/users/{gs_id}', headers=admin, json={'role': 'user'}).status_code == 200
 
     p = c.post('/api/projects', headers=admin, json={'name': 'Dự án thử', 'data': {'du_an': 'X'}}).json()
     assert p['id']
@@ -78,8 +76,8 @@ def test_toan_bo_luong(client):
     assert c.get('/api/projects', headers=tc).status_code == 403
     admin_id = me['id']
     assert c.patch(f'/api/users/{admin_id}', headers=admin, json={'active': False}).status_code == 400   # không tự khóa mình
-    dv = c.get('/api/my-devices', headers={**gs, 'X-Device-Id': 'abcdef123456', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537'})
+    dv = c.get('/api/my-devices', headers=gs)
     assert dv.status_code == 200
-    again = c.get('/api/my-devices', headers={**gs, 'X-Device-Id': 'abcdef123456'}).json()['devices']
+    again = c.get('/api/my-devices', headers=gs).json()['devices']
     assert len(again) == 1 and again[0]['current'] and again[0]['label'].startswith('Chrome')   # thiết bị được ghi nhận
     assert c.get('/api/health').json()['ok'] is True

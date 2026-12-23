@@ -5,13 +5,23 @@ import hashlib
 import json
 import os
 import re
+import time
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from .. import db
 from ..core import license
-from ..core.auth import audit, current_user, forget_profile, is_system_admin, new_id, now_iso, system_admin
+from ..core.auth import (
+    admin_emails,
+    audit,
+    current_user,
+    forget_profile,
+    is_system_admin,
+    new_id,
+    now_iso,
+    system_admin,
+)
 
 router = APIRouter(prefix='/api')
 
@@ -35,8 +45,9 @@ def parse(s):
 
 
 def user_out(u):
-    return {'id': u['id'], 'email': u['email'], 'name': u['name'], 'role': u['role'], 'active': bool(u['active']),
-            'pro': u['role'] == 'admin' or bool(u.get('pro')), 'pro_until': u.get('pro_until'), 'plan_type': u.get('plan_type')}
+    role = 'admin' if u['email'].lower() in admin_emails() else 'user'
+    return {'id': u['id'], 'email': u['email'], 'name': u['name'], 'role': role, 'active': bool(u['active']),
+            'pro': role == 'admin' or bool(u.get('pro')), 'pro_until': u.get('pro_until'), 'plan_type': u.get('plan_type')}
 
 
 # ---------- Hệ thống ----------
@@ -78,23 +89,22 @@ def export_slot(u=Depends(current_user)):
 # ---------- Người dùng (quản trị) ----------
 @router.get('/users')
 def users_list(_a=Depends(system_admin)):
-    return [user_out(r) for r in db.all_('SELECT id::text AS id, email, name, role, active FROM public.profiles ORDER BY name')]
+    return [user_out(license.profile(r['id'])) for r in db.all_('SELECT id::text AS id FROM public.profiles ORDER BY name')]
 
 
 @router.patch('/users/{uid}')
 def users_patch(uid: str, body: dict = Body(...), a=Depends(system_admin)):
-    u = db.one('SELECT id::text AS id, email, name, role, active FROM public.profiles WHERE id::text = %s', (uid,))
+    u = db.one('SELECT id::text AS id, name, active FROM public.profiles WHERE id::text = %s', (uid,))
     if not u:
         return err(404, 'Không tìm thấy người dùng.')
     name = (str(body['name']).strip() or u['name']) if body.get('name') is not None else u['name']
-    role = ('admin' if body['role'] == 'admin' else 'user') if body.get('role') else u['role']
     active = bool(body['active']) if body.get('active') is not None else u['active']
-    if u['id'] == a['id'] and (not active or role != 'admin'):
-        return err(400, 'Không thể tự khóa hoặc hạ quyền chính mình.')
-    db.run('UPDATE public.profiles SET name=%s, role=%s, active=%s WHERE id::text=%s', (name, role, active, uid))
+    if u['id'] == a['id'] and not active:
+        return err(400, 'Không thể tự khóa chính mình.')
+    db.run('UPDATE public.profiles SET name=%s, active=%s WHERE id::text=%s', (name, active, uid))
     forget_profile(u['id'])
     audit(a['id'], 'user_update', uid)
-    return user_out(db.one('SELECT id::text AS id, email, name, role, active FROM public.profiles WHERE id::text = %s', (uid,)))
+    return user_out(license.profile(u['id']))
 
 
 # ---------- Dự án ----------
@@ -102,13 +112,32 @@ PROJECT_COLS = ', p.id, p.name, p.data, p.updated_at'
 _MEMBER_JOIN = ' LEFT JOIN public.project_members m ON m.project_id = p.id AND m.user_id = %s'
 
 
-def _allow(user, row, need=None):
-    """Xét quyền từ dòng (created_by, my_party) đã lấy kèm trong truy vấn."""
-    party = 'quan_tri' if user['role'] == 'admin' else row['my_party']
+_viewed = {}   # (admin, dự án) -> lần ghi nhật ký gần nhất: tối đa 1 lần/giờ
+
+
+def _log_admin_view(user, project_id):
+    key, now = (user['id'], project_id), time.monotonic()
+    if now - _viewed.get(key, -3600) >= 3600:
+        if len(_viewed) > 5000:
+            _viewed.clear()
+        _viewed[key] = now
+        audit(user['id'], 'admin_view', project_id)
+
+
+def _allow(user, project_id, row, need=None):
+    """Quyền theo vai trò trong dự án, từ dòng (created_by, my_party). need: 'edit' = quản trị dự án; 'owner' = người tạo (xóa dự án)."""
+    owner = row['created_by'] == user['id']
+    if user['role'] == 'admin':
+        if not owner and not row['my_party']:   # xem dự án người khác
+            _log_admin_view(user, project_id)
+        return 'quan_tri'
+    party = 'quan_tri' if owner else row['my_party']
     if not party:
         raise HTTPException(403, 'Bạn chưa được thêm vào dự án này.')
-    if need and user['role'] != 'admin' and row['created_by'] != user['id']:   # 'edit' / 'owner': chỉ người tạo dự án hoặc admin
-        raise HTTPException(403, 'Chỉ người tạo dự án được sửa hồ sơ. Bạn chỉ được xem và bình luận.')
+    if need == 'owner' and not owner:
+        raise HTTPException(403, 'Chỉ người tạo dự án được xóa dự án.')
+    if need == 'edit' and party != 'quan_tri':
+        raise HTTPException(403, 'Chỉ quản trị dự án được sửa hồ sơ. Bạn chỉ được xem (CĐT, TVQLDA, TVGS được bình luận).')
     return party
 
 
@@ -118,7 +147,7 @@ def access(user, project_id, need=None, cols=''):
                  + ' WHERE p.id = %s AND p.deleted = 0', (user['id'], project_id))
     if not row:
         raise HTTPException(404, 'Không tìm thấy dự án.')
-    return _allow(user, row, need), row
+    return _allow(user, project_id, row, need), row
 
 
 def guard(user, project_id, need=None):
@@ -136,7 +165,8 @@ def projects_list(u=Depends(current_user)):
     else:
         rows = db.all_("SELECT p.id, p.name, '{}' AS data, p.updated_at, m.party AS party, p.created_by FROM public.projects p JOIN public.project_members m ON m.project_id = p.id "
                        'WHERE p.deleted = 0 AND m.user_id = %s ORDER BY p.updated_at DESC', (u['id'],))
-    return [{**project_out(p, p['party']), 'can_edit': u['role'] == 'admin' or p['created_by'] == u['id']} for p in rows]
+    return [{**project_out(p, p['party']), 'can_edit': u['role'] == 'admin' or p['created_by'] == u['id'] or p['party'] == 'quan_tri',
+             'owned': p['created_by'] == u['id']} for p in rows]
 
 
 @router.post('/projects')
@@ -156,12 +186,12 @@ def projects_create(body: dict = Body(...), u=Depends(current_user)):
 @router.get('/projects/{pid}')
 def projects_get(pid: str, u=Depends(current_user)):
     party, p = access(u, pid, cols=PROJECT_COLS)
-    return {**project_out(p, party), 'can_edit': u['role'] == 'admin' or p['created_by'] == u['id']}
+    return {**project_out(p, party), 'can_edit': party == 'quan_tri'}
 
 
 @router.put('/projects/{pid}')
 def projects_update(pid: str, body: dict = Body(...), u=Depends(current_user)):
-    party, cur = access(u, pid, 'owner', ', p.data')
+    party, cur = access(u, pid, 'edit', ', p.data')
     name = str(body.get('name') or '').strip()
     if not name:
         return err(400, 'Nhập tên dự án.')
@@ -178,7 +208,7 @@ def projects_update(pid: str, body: dict = Body(...), u=Depends(current_user)):
 
 @router.put('/projects/{pid}/sheets')
 def sheets_save(pid: str, body: dict = Body(...), u=Depends(current_user)):
-    """Lưu bảng tính (Tiến độ, Vật liệu, Thiết lập): mọi vai trò được sửa; kiểm tra phiên bản."""
+    """Lưu bảng tính (Tiến độ, Vật liệu, Thiết lập): chỉ quản trị dự án được sửa; kiểm tra phiên bản."""
     _party, cur = access(u, pid, 'edit', ', p.data')
     bang = body.get('bang')
     if not isinstance(bang, dict):
@@ -205,10 +235,19 @@ def projects_delete(pid: str, u=Depends(current_user)):
     return {'ok': True}
 
 
+def _is_creator(pid, user_id):
+    return db.one('SELECT id FROM public.projects WHERE id = %s AND created_by = %s', (pid, user_id)) is not None
+
+
+def _is_member(pid, user_id):
+    return db.one('SELECT user_id FROM public.project_members WHERE project_id = %s AND user_id = %s', (pid, user_id)) is not None
+
+
 @router.get('/projects/{pid}/members')
 def members_list(pid: str, u=Depends(current_user)):
     guard(u, pid)
-    return db.all_('SELECT p.id::text AS id, p.name, p.email, m.party FROM public.project_members m JOIN public.profiles p ON p.id::text = m.user_id '
+    return db.all_('SELECT p.id::text AS id, p.name, p.email, m.party, pr.created_by = m.user_id AS is_owner FROM public.project_members m '
+                   'JOIN public.profiles p ON p.id::text = m.user_id JOIN public.projects pr ON pr.id = m.project_id '
                    'WHERE m.project_id = %s ORDER BY p.name', (pid,))
 
 
@@ -219,35 +258,40 @@ def _set_member(pid, user_id, party):
 
 @router.post('/projects/{pid}/members')
 def members_add(pid: str, body: dict = Body(...), u=Depends(current_user)):
-    guard(u, pid, 'owner')
+    guard(u, pid, 'edit')
     m = db.one('SELECT id::text AS id FROM public.profiles WHERE lower(email) = %s AND active', (str(body.get('email') or '').strip().lower(),))
     if not m:
         return err(404, 'Không có tài khoản với email này. Người đó cần đăng ký tài khoản (màn hình đăng nhập) trước.')
     party = str(body.get('party') or 'nttc')
     if party not in PARTIES:
         return err(400, 'Vai trò không hợp lệ.')
+    if _is_creator(pid, m['id']):
+        return err(400, 'Người tạo dự án luôn là quản trị dự án.')
+    if not _is_member(pid, m['id']):
+        license.check_new_member(u, pid)
     _set_member(pid, m['id'], party)
     return {'ok': True}
 
 
 @router.put('/projects/{pid}/members/{user_id}')
 def members_set(pid: str, user_id: str, body: dict = Body(...), u=Depends(current_user)):
-    guard(u, pid, 'owner')
+    guard(u, pid, 'edit')
     party = str(body.get('party') or '')
     if party not in PARTIES:
         return err(400, 'Vai trò không hợp lệ.')
-    if not db.one('SELECT id FROM public.profiles WHERE id::text = %s', (user_id,)):
-        return err(404, 'Không tìm thấy người dùng.')
+    if _is_creator(pid, user_id):
+        return err(400, 'Không đổi được vai trò của người tạo dự án.')
+    if not _is_member(pid, user_id):   # thêm mới phải qua POST để kiểm tra hạn mức
+        return err(404, 'Người này chưa là thành viên dự án.')
     _set_member(pid, user_id, party)
     return {'ok': True}
 
 
 @router.delete('/projects/{pid}/members/{user_id}')
 def members_delete(pid: str, user_id: str, u=Depends(current_user)):
-    guard(u, pid, 'owner')
-    owners = db.all_("SELECT user_id FROM public.project_members WHERE project_id = %s AND party = 'quan_tri'", (pid,))
-    if len(owners) == 1 and owners[0]['user_id'] == user_id:
-        return err(400, 'Dự án cần ít nhất một quản trị dự án.')
+    guard(u, pid, 'edit')
+    if _is_creator(pid, user_id):
+        return err(400, 'Không gỡ được người tạo dự án.')
     db.run('DELETE FROM public.project_members WHERE project_id = %s AND user_id = %s', (pid, user_id))
     return {'ok': True}
 
@@ -332,7 +376,7 @@ def check_doc(doc_id, user, need=None):
         raise HTTPException(404, 'Không tìm thấy biên bản.')
     if not d['project_id']:
         raise HTTPException(404, 'Không tìm thấy dự án.')
-    _allow(user, d, need)
+    _allow(user, d['project_id'], d, need)
     return d
 
 
@@ -345,7 +389,7 @@ def docs_get(did: str, include: str = '', u=Depends(current_user)):
     party, p = access(u, d['project_id'], cols=PROJECT_COLS if with_project else '')
     out = {**doc_out(d, True), 'party': party}
     if with_project:
-        out['project'] = {**project_out(p, party), 'can_edit': u['role'] == 'admin' or p['created_by'] == u['id']}
+        out['project'] = {**project_out(p, party), 'can_edit': party == 'quan_tri'}
     return out
 
 

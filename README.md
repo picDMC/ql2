@@ -52,7 +52,7 @@ render.yaml · Dockerfile · generate-config.sh · .github/workflows/ci.yml
    - `qlcl-frontend`: `API_BASE_URL` (địa chỉ `qlcl-api`), `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
    - `qlcl-api`: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `FRONTEND_URL` (địa chỉ `qlcl-frontend`, nhiều địa chỉ cách nhau dấu phẩy; sai sẽ bị CORS chặn), `ADMIN_EMAILS`.
 3. Mở `<qlcl-api>/api/health` phải thấy `database: supabase-postgresql`.
-4. Đăng ký tài khoản bằng email trong `ADMIN_EMAILS`: đó là quản trị hệ thống. Người khác tự đăng ký, sau đó quản trị dự án thêm họ vào dự án (tab Thành viên). Quản trị đổi quyền/khóa người dùng ở menu Người dùng.
+4. Đăng ký tài khoản bằng email trong `ADMIN_EMAILS`: đó là quản trị hệ thống. Người khác tự đăng ký, sau đó quản trị dự án thêm họ vào dự án (tab Thành viên). Quản trị khóa/mở khóa người dùng ở menu Người dùng.
 
 Tải bản sao lưu JSON của một dự án ở tab Thông tin dự án.
 
@@ -65,8 +65,22 @@ Giữ nguyên `DATABASE_URL`, chạy `001_init.sql`. Mỗi người dùng cũ đ
 Chạy thêm `scripts/migrations/005_license.sql` **trước khi deploy**. Nên chạy thêm `006_indexes.sql` (chỉ mục tăng tốc). Kích hoạt sau khi nhận chuyển khoản, trong Supabase → SQL Editor:
 `select public.activate_pro('khach@example.com', 'biz', 'ghi chú');` (gói 1m, 3m, 6m, 1y, biz).
 
-Miễn phí: 2 dự án, 3 lần xuất/in mỗi ngày, 10 trang (biên bản) đầu. Bản quyền: không giới hạn, đủ chức năng như quản trị (Nhập Excel, Xuất Word), dùng cùng lúc 2 thiết bị (`DEVICE_LIMIT`); không có quyền quản trị người dùng và dự án của người khác.
-Người tạo dự án được sửa; người được mời chỉ xem, bình luận. Các giới hạn xuất/dùng thử thực hiện ở trình duyệt nên người rành kỹ thuật có thể vượt qua.
+### Phân quyền 3 lớp
+
+1. **Gói** quyết định hạn mức:
+
+| | Khách | Free | Pro | Admin |
+|---|---|---|---|---|
+| Lưu dữ liệu | Trình duyệt | Đám mây | Đám mây | Đám mây |
+| Số dự án | 2 (cục bộ) | 2 | ∞ | ∞ |
+| Xuất, in | In thử có đóng dấu chìm, 10 trang | 3 lần/ngày, 10 trang | ∞ | ∞ |
+| Mời thành viên / dự án | ✗ | 2 | 20 | ∞ |
+| Thiết bị cùng lúc | – | 1 | 2 | ∞ |
+
+2. **Vai trò trong dự án**: Quản trị dự án được sửa hồ sơ, quản lý thành viên; CĐT, TVQLDA, TVGS xem và bình luận; vai trò khác chỉ xem. Chỉ người tạo (hoặc admin) được xóa dự án.
+3. **Admin hệ thống** chỉ theo `ADMIN_EMAILS`: menu Người dùng, xem mọi dự án (ghi `audit` hành động `admin_view`).
+
+Biến tùy chỉnh: `FREE_PROJECTS`, `FREE_EXPORTS_PER_DAY`, `FREE_PAGES`, `FREE_MEMBERS`, `PRO_MEMBERS`, `FREE_DEVICES`, `DEVICE_LIMIT`. Giới hạn số trang và in thử thực hiện ở trình duyệt nên người rành kỹ thuật có thể vượt qua.
 
 ## Chạy trên máy
 

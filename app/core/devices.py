@@ -16,7 +16,8 @@ from .auth import background, now_iso
 
 log = logging.getLogger('devices')
 IDLE_MIN = 10            # quá số phút này không hoạt động thì coi là "đang nghỉ"
-DEVICE_LIMIT = int(os.getenv('DEVICE_LIMIT', '2'))   # tài khoản bản quyền: số thiết bị dùng cùng lúc (0 = tắt)
+DEVICE_LIMIT = int(os.getenv('DEVICE_LIMIT', '2'))   # Pro: số thiết bị dùng cùng lúc (0 = tắt)
+FREE_DEVICES = int(os.getenv('FREE_DEVICES', '1'))   # Free (0 = tắt)
 DEVICE_IDLE_MIN = int(os.getenv('DEVICE_IDLE_MIN', '15'))
 KEEP = 20                # mỗi người giữ tối đa số thiết bị gần nhất
 _ID = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
@@ -79,10 +80,10 @@ def _prune(uid):
         log.warning('Không dọn được thiết bị cũ', exc_info=True)
 
 
-def enforce(uid, request: Request):
-    """Trong các thiết bị hoạt động DEVICE_IDLE_MIN phút gần đây, chỉ DEVICE_LIMIT thiết bị vào sớm nhất được dùng. Lỗi CSDL => không chặn."""
+def enforce(uid, request: Request, limit):
+    """Trong các thiết bị hoạt động DEVICE_IDLE_MIN phút gần đây, chỉ `limit` thiết bị vào sớm nhất được dùng. Lỗi CSDL => không chặn."""
     from datetime import datetime, timedelta, timezone
-    if DEVICE_LIMIT <= 0 or request.url.path.endswith(('/auth/me', '/my-devices')):
+    if limit <= 0 or request.url.path.endswith(('/auth/me', '/my-devices')):
         return
     did = device_id(request)
     if did:
@@ -95,13 +96,13 @@ def enforce(uid, request: Request):
         except Exception:  # noqa: BLE001
             log.warning('Không kiểm tra được số thiết bị', exc_info=True)
             return
-        if did in ids[:DEVICE_LIMIT]:
+        if did in ids[:limit]:
             if len(_allowed) > 5000:
                 _allowed.clear()
             _allowed[(uid, did)] = time.monotonic() + _OK_TTL
-        if did not in ids[DEVICE_LIMIT:]:
+        if did not in ids[limit:]:
             return
-    raise HTTPException(403, f'Tài khoản chỉ dùng cùng lúc trên {DEVICE_LIMIT} thiết bị. Ngừng dùng thiết bị khác {DEVICE_IDLE_MIN} phút rồi thử lại.')
+    raise HTTPException(403, f'Tài khoản chỉ dùng cùng lúc trên {limit} thiết bị. Ngừng dùng thiết bị khác {DEVICE_IDLE_MIN} phút rồi thử lại.')
 
 
 def listing(uid, current):
