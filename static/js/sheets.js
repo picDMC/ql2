@@ -122,6 +122,34 @@
     return String(v);
   }
   const isHeading = (r) => String(r.ma || '').trim().toUpperCase() === 'HM';
+  // ---------- Danh mục HS: phân loại dòng công tác (ct) / vật liệu (vl) / nhân công (nc) / máy (m) ----------
+  const NORM_CODE = /^([a-z]{2}[.\s]?\d{4,5}[a-z]?|tt)$/i;   // mã định mức (AB.11312) hoặc TT (tạm tính)
+  const WORK_NAME = /^(công tác|đào|đắp|đổ|xây|trát|lát|ốp|láng|sơn|bả|quét|lắp|tháo|phá|gia công|sản xuất|ván khuôn|vận chuyển|bốc|xúc|san|đầm|đóng|ép|khoan|làm|thi công|rải|trải|cán)(?=[\s,.:]|$)/;
+  function kindOf(r) {
+    if (isHeading(r)) return 'hm';
+    if (r.loai) return r.loai;   // đã xác định khi nhập Excel hoặc người dùng đổi tay
+    const ma = String(r.ma || '').trim(), dv = String(r.dv || '').trim().toLowerCase(), ten = String(r.ten || '').normalize('NFC').trim().toLowerCase();
+    if (NORM_CODE.test(ma)) return 'ct';
+    if (dv === 'công' || /^nhân công(?=[\s,.:]|$)/.test(ten) || /^n\d/i.test(ma)) return 'nc';
+    if (dv === 'ca' || /^máy khác/.test(ten) || /^m\d{2,}/i.test(ma)) return 'm';
+    if (/^100\s*m/.test(dv) || (WORK_NAME.test(ten) && !['kg', 'lít', 'lit'].includes(dv))) return 'ct';
+    return 'vl';
+  }
+  const isLabor = (r) => !!r && ['nc', 'm'].includes(kindOf(r));
+  // STT: công tác 1, 2, 3…; vật liệu thuộc công tác 1.1, 1.2…; nhân công, máy không đánh số
+  function renumber(rows) {
+    let n = 0, sub = 0, parent = 0;
+    rows.forEach((r) => {
+      if (!r) return;
+      const k = kindOf(r);
+      let stt = '';
+      if (k === 'hm') parent = 0;
+      else if (r.ten && k === 'ct') { parent = ++n; sub = 0; stt = String(n); }
+      else if (r.ten && k === 'vl') stt = parent ? `${parent}.${++sub}` : String(++n);
+      if (stt) r.stt = stt; else delete r.stt;
+    });
+  }
+
   function derive(r) {
     const a = Date.parse(r.ngay_bd), b = Date.parse(r.ngay_kt);
     if (/^\d{4}-/.test(r.ngay_bd || '') && /^\d{4}-/.test(r.ngay_kt || '') && b >= a) r.so_ngay = String(Math.round((b - a) / 864e5) + 1 - (parseInt(r.ngay_nghi, 10) || 0));
@@ -448,6 +476,8 @@
       const scroll = h('div', { class: 'xl-scroll rel' }, table, px, hint);
       let editing = false;
       const redoSt = [];
+      const isVL = sheet === 'vl';
+      let onlyVL = false;   // menu chuột phải "Chỉ hiện vật liệu": ẩn nhân công, máy
       const tbody = h('tbody'), rowCache = new Map();   // giữ lại các dòng không đổi, chỉ dựng lại dòng vừa sửa
       let painted = [];
       const snapshot = () => { undo.push(JSON.stringify(rows)); redoSt.length = 0; if (undo.length > 50) undo.shift(); };
@@ -458,11 +488,12 @@
       const passes = (row) => Object.entries(filters).every(([k, set]) => !set.has(show((cols.find((c) => c[0] === k) || [])[4], row && row[k])));
 
       function render() {
+        if (isVL) renumber(rows);
         const top = scroll.scrollTop, left = scroll.scrollLeft;
         const filtering = Object.keys(filters).length > 0;
         const total = filtering ? rows.length : Math.max(MIN, rows.length + 10);
         view = [];
-        for (let i = 0; i < total; i++) if (!filtering || (rows[i] && passes(rows[i]))) view.push(i);
+        for (let i = 0; i < total; i++) if ((!filtering || (rows[i] && passes(rows[i]))) && !(onlyVL && isLabor(rows[i]))) view.push(i);
         const width = 44 + cols.reduce((a, c) => a + c[2], 0);
         const colEls = [h('col', { style: 'width:44px' }), cols.map((c) => h('col', { style: `width:${c[2]}px` }))];
         const allBox = h('input', { type: 'checkbox', 'aria-label': 'Chọn tất cả', checked: view.some((i) => !blank(rows[i])) && view.every((i) => blank(rows[i]) || checked.has(rows[i])), on: { change: (e) => { view.forEach((i) => { if (!blank(rows[i])) e.target.checked ? checked.add(rows[i]) : checked.delete(rows[i]); }); render(); } } });
@@ -488,7 +519,7 @@
         const row = rows[i], sig = row ? JSON.stringify(row) : '';
         const hit = rowCache.get(i);
         if (hit && hit.row === row && hit.sig === sig) { hit.tr.firstChild.firstChild.checked = !!row && checked.has(row); return hit.tr; }
-        const tr = h('tr', { class: row && isHeading(row) ? 'hm' : '' },
+        const tr = h('tr', { class: row && isHeading(row) ? 'hm' : isVL && row && row.ten && kindOf(row) === 'ct' ? 'ct' : '' },
           h('td', { class: 'sel' }, h('input', { type: 'checkbox', 'aria-label': 'Chọn dòng ' + (i + 1), checked: !!row && checked.has(row), disabled: blank(row), on: { change: (e) => { e.target.checked ? checked.add(row) : checked.delete(row); px.focus({ preventScroll: true }); go(i, -1); } } })),
           cols.map((c, ci) => { const f = row && row._f && row._f[c[0]]; return h('td', { 'data-r': i, 'data-c': ci, class: c[4] ? 'num' : '', style: cellStyle(f) }, row ? display(c[4], row[c[0]], f) : ''); }));
         if (hit && hit.tr.parentNode === tbody) hit.tr.replaceWith(tr);
@@ -628,11 +659,19 @@
       px.addEventListener('cut', (e) => { if (editing) return; e.preventDefault(); e.clipboardData.setData('text/plain', copyText()); clearSel(); });
       px.addEventListener('paste', (e) => { if (editing) return; e.preventDefault(); paste(e.clipboardData.getData('text/plain')); });
 
+      function setKind(k) {
+        if (!canEdit) return;
+        const list = box().rs.filter((r) => rows[r] && !isHeading(rows[r]));
+        if (!list.length) return;
+        snapshot(); list.forEach((r) => { rows[r].loai = k; }); commit();
+      }
       table.addEventListener('contextmenu', (e) => {
-        if (!canEdit || !e.target.closest('td[data-c]')) return;
+        if ((!canEdit && !isVL) || !e.target.closest('td[data-c]')) return;
         e.preventDefault();
         const item = (label, fn) => h('button', { type: 'button', on: { click: () => { closeMenu(); fn(); px.focus({ preventScroll: true }); } } }, label);
-        popup(e.clientX, e.clientY, item('Chèn hàng', insertRows), item('Xóa hàng', deleteRows), item('Xóa nội dung', clearSel));
+        popup(e.clientX, e.clientY, canEdit ? [item('Chèn hàng', insertRows), item('Xóa hàng', deleteRows), item('Xóa nội dung', clearSel)] : null,
+          isVL ? item(onlyVL ? 'Hiện tất cả' : 'Chỉ hiện vật liệu', () => { onlyVL = !onlyVL; render(); }) : null,
+          isVL && canEdit ? [item('Đặt là công tác', () => setKind('ct')), item('Đặt là vật liệu', () => setKind('vl'))] : null);
       });
       function filterMenu(e, col) {
         const [k, , , , type] = col;
@@ -691,7 +730,7 @@
       render();
       return {
         el: scroll,
-        selected: () => rows.filter((r) => checked.has(r) && !isHeading(r)),
+        selected: () => rows.filter((r) => checked.has(r) && !isHeading(r) && !(onlyVL && isLabor(r))),
         flush: () => endEdit(true),
         sig: () => JSON.stringify(rows),
         refresh: () => { undo.length = redoSt.length = 0; render(); },
@@ -734,16 +773,19 @@
       const FIELDS = [['ma', 'code'], ['ten', 'name'], ['dv', 'unit'], ['kl', 'qty']];
       const read = ({ sheet: sh, opts: o }) => {
         const text = (c) => { if (!c || c.v == null) return ''; if (typeof c.v === 'number') return String(Math.round(c.v * 1e6) / 1e6).replace('.', ','); const s = String(c.v).trim(); return o.tcvn ? window.DtioExcel.tcvn3(s) : s; };
-        const out = []; let noQty = 0;
+        const out = []; let noQty = 0, group = '';
         for (let r = Math.max(0, o.start - 1), end = Math.min(sh.nrows, o.end || sh.nrows); r < end; r++) {
           const row = sh.rows[r]; if (!row) continue;
           const x = {};
           FIELDS.forEach(([k, f]) => { if (o.cols[f] >= 0) { const v = text(row[o.cols[f]]); if (v) x[k] = v; } });
           if (!x.ten) continue;
+          const g = /^(?:[a-d]|[ivx]+|\d)?[\s.)\-]*(vật liệu|nhân công|máy(?: thi công)?)\s*:?$/.exec(x.ten.normalize('NFC').toLowerCase());
+          if (g && !x.dv) { group = g[1] === 'vật liệu' ? 'vl' : g[1] === 'nhân công' ? 'nc' : 'm'; continue; }
           if (/^\(?\d+\)?$/.test(x.ten)) continue;          // dòng đánh số cột
-          if (/^(hạng mục|hm)([\s:.\-]|$)/i.test(x.ten.normalize('NFC'))) { out.push({ ma: 'HM', ten: x.ten }); continue; }
+          if (/^(hạng mục|hm)([\s:.\-]|$)/i.test(x.ten.normalize('NFC'))) { out.push({ ma: 'HM', ten: x.ten }); group = ''; continue; }
           if (!x.ma && !x.dv) continue;                        // diễn giải, tiêu đề, tổng cộng
           if (!x.kl) noQty++;
+          if (NORM_CODE.test(x.ma || '')) group = ''; else if (group) x.loai = group;
           out.push(x);
         }
         let n = 0; out.forEach((x) => { if (!isHeading(x)) x.stt = String(++n); });

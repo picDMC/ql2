@@ -108,7 +108,7 @@ table.xl{table-layout:fixed;border-collapse:separate;border-spacing:0;user-selec
 .xl td{height:19px;border-bottom:1px dashed #555;font:14px/18px "Times New Roman",serif;white-space:nowrap;text-overflow:ellipsis;cursor:cell}
 .xl td.num,.xl td.sel{text-align:center}
 .xl td.sel input{vertical-align:middle;margin:0}
-.xl tr.hm td{font-weight:700}
+.xl tr.hm td,.xl tr.ct td{font-weight:700}
 .xl td.cur{background:#fff;box-shadow:inset 0 0 0 2px #217346}
 .xl-scroll.rel{position:relative}
 .xl-px{position:absolute;z-index:3;opacity:0;border:0;padding:0 3px;margin:0;outline:0;font:14px/18px "Times New Roman",serif;background:#fff;box-sizing:border-box;border-radius:0}
