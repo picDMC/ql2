@@ -387,7 +387,7 @@
         if (r.needConfirm) authPop('Kiểm tra email', h('p', {}, 'Đã gửi thư xác nhận. Bấm liên kết trong thư rồi đăng nhập.'), h('a', { href: '#/login' }, 'Về đăng nhập'));
         else {   // đăng ký xong: vào ngay sheet Danh mục HS (còn dự án dùng thử thì về danh sách để chuyển lên)
           closeAuth(); ME = null;
-          try { sessionStorage.removeItem('sheet:new'); } catch (e) { /* bỏ qua */ }
+          try { localStorage.removeItem('sheet:new'); } catch (e) { /* bỏ qua */ }
           location.hash = !readDraft() && QLLocal.count() ? '#/projects' : '#/new'; route();
         }
       } catch (x) { err.textContent = x.message; } });
@@ -478,9 +478,14 @@
   // ---------- bản nháp: mở web là nhập được ngay, chỉ tạo dự án khi bấm Lưu ----------
   const DRAFT = 'qlcl_draft';
   const readDraft = () => { try { return JSON.parse(localStorage.getItem(DRAFT) || 'null'); } catch (e) { return null; } };
-  const saveDraft = (proj) => { try { localStorage.setItem(DRAFT, JSON.stringify({ data: proj.data })); } catch (e) { toast('Trình duyệt không giữ được bản nháp. Hãy bấm Lưu.', true); } };
+  const saveDraft = (proj) => { try { localStorage.setItem(DRAFT, JSON.stringify({ data: proj.data })); saveLast('#/new'); } catch (e) { toast('Trình duyệt không giữ được bản nháp. Hãy bấm Lưu.', true); } };
   const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch (e) { /* bị chặn */ } };
-  const afterLogin = () => (readDraft() ? '#/new' : '#/projects');
+  // ---------- nhớ dự án/biên bản đang làm (riêng từng tài khoản) để mở lại khi vào web ----------
+  const lastKey = () => 'qlcl_last_' + (isGuest() ? 'guest' : uidNow());
+  const readLast = () => { try { const v = localStorage.getItem(lastKey()) || ''; return /^#\/(new|p\/[^/]+(\/\w+)?|d\/[^/]+)$/.test(v) ? v : ''; } catch (e) { return ''; } };
+  const saveLast = (hash) => { try { localStorage.setItem(lastKey(), hash); } catch (e) { /* bị chặn */ } };
+  let restored = '';   // địa chỉ vừa tự mở lại; nếu dự án đã bị xóa/mất quyền thì về danh sách
+  const afterLogin = () => (readDraft() ? '#/new' : (!QLLocal.count() && readLast()) || '#/projects');
   async function draftPage() {
     const d = readDraft();
     const proj = { id: 'new', name: '', data: (d && d.data) || blankProject(), party: 'quan_tri', can_edit: true, draft: true };
@@ -904,12 +909,16 @@
       }
       shown = location.hash;
       if (!parts[0] || parts[0] === 'new') return await draftPage();
-      if (parts[0] === 'p' && parts[1]) return await projectPage(parts[1], parts[2] || 'sheet', pre);
-      if (parts[0] === 'd' && parts[1]) return await docPage(parts[1], pre);
+      if ((parts[0] === 'p' || parts[0] === 'd') && parts[1]) {
+        if (parts[0] === 'p') await projectPage(parts[1], parts[2] || 'sheet', pre); else await docPage(parts[1], pre);
+        restored = '';
+        return saveLast('#/' + parts.join('/'));
+      }
       if (parts[0] === 'users' && !ME.guest) return await usersPage();
       return await projectsPage();
     } catch (e) {
       if (e.status === 401) return;
+      if (restored === '#/' + parts.join('/') && (e.status === 403 || e.status === 404)) { restored = ''; saveLast(''); location.hash = '#/projects'; return; }
       root.replaceChildren(h('div', { class: 'wrap' }, h('div', { class: 'card' }, h('p', { class: 'err' }, e.message), h('a', { href: '#/projects' }, 'Về danh sách dự án'))));
     }
   }
@@ -920,5 +929,9 @@
     if (ev === 'SIGNED_OUT') dropCache(true);
     if (ME && !ME.guest && (ev === 'SIGNED_OUT' || (ev === 'SIGNED_IN' && ses && ses.user && ses.user.id !== ME.id))) { ME = null; setTimeout(() => { if (!ME) route(); }, 0); }
   });
-  route();
+  // Mở web (không chỉ định trang cụ thể): vào lại dự án đang làm gần nhất
+  Auth.ready.then(() => {
+    const last = /^(#\/?(new|projects)?)?$/.test(location.hash) ? readLast() : '';
+    if (last) { history.replaceState(null, '', last); restored = last; }
+  }).catch(() => { /* route() tự báo lỗi */ }).then(route);
 })();

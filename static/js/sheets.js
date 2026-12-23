@@ -156,7 +156,7 @@
     bang.vatlieu.forEach((r) => { if (r) for (const k of ['ngay', 'gio']) { if (r[k + '_nt'] && !r[k + '_cv']) r[k + '_cv'] = r[k + '_nt']; delete r[k + '_nt']; } });
     Object.values(bang.links).forEach((l) => { if (l.vl === 'ngay_nt') l.vl = 'ngay_cv'; });
     const draft = !!proj.draft;   // chưa đặt tên: chỉ giữ trên trình duyệt cho tới khi bấm Lưu
-    let current = sessionStorage.getItem('sheet:' + proj.id) || (draft ? 'vl' : 'td');
+    let current = localStorage.getItem('sheet:' + proj.id) || (draft ? 'vl' : 'td');
     let saveBtn = null;
     let dirty = false, timer = null, chain = Promise.resolve(), blocked = false, infoDirty = false;
 
@@ -210,7 +210,7 @@
         const data = { ...proj.data, du_an: proj.data.du_an || name, bang: { ...bang, v: 0 } };
         const p = await api('POST', '/projects', { name, data });
         ctx.clearDraft();
-        try { sessionStorage.setItem('sheet:' + p.id, current); } catch (e) { /* bỏ qua */ }
+        try { localStorage.setItem('sheet:' + p.id, current); } catch (e) { /* bỏ qua */ }
         location.hash = `#/p/${p.id}/sheet`; toast('Đã lưu dự án.');
       } catch (e) { fail(e); }
       creating = false;
@@ -227,7 +227,7 @@
       flushDoc = null;
       if (grid) grid.destroy();
       grid = null;
-      tabs.replaceChildren(...SHEETS.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current), class: k === current ? 'on' : '', on: { click: () => { current = k; try { sessionStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
+      tabs.replaceChildren(...SHEETS.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current), class: k === current ? 'on' : '', on: { click: () => { current = k; try { localStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
       if (COLS[current]) { grid = makeGrid(current); stage.replaceChildren(grid.el); }
       else if (DOC_SHEETS[current]) stage.replaceChildren(docSheet(current));
       else stage.replaceChildren(current === 'thongtin' ? infoSheet() : linkSheet());
