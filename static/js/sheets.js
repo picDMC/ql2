@@ -252,7 +252,7 @@
       const row = { ten: g.w.ten, ly_trinh: g.w.ly_trinh, ngay_nt: last.ngay_cv, gio_nt: last.gio_cv,
         ngay_lap: tpl.code === 'PYC' ? last.ngay_phieu || last.ngay_cv : last.ngay_cv };
       const doc = docFromRow(tpl, row, 'td', 'ngay_lap', proj, tpl.code === 'PYC' ? pyc : `${no}/CV`), f = doc.data.f;
-      if ('so_pyc' in f) f.so_pyc = pyc;
+      f.so_pyc = pyc;   // mẫu Word riêng cần số phiếu kể cả khi biểu mẫu gốc không khai báo
       // dòng "Bắt đầu / Kết thúc" trong file Word cần giờ kể cả khi biểu mẫu gốc không khai báo (PYC)
       for (const [k, t] of [['tg_bat_dau', last.gio_cv], ['tg_ket_thuc', last.gio_cv_kt]]) if (ISO.test(last.ngay_cv || '') && /^\d\d:/.test(t || '')) f[k] = `${last.ngay_cv}T${t}`;
       return { tpl, doc };

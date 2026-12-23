@@ -71,7 +71,10 @@
       hit.forEach((s, i) => setT(s.el, s.t.slice(0, Math.max(0, a - s.a)) + (i ? '' : value) + s.t.slice(Math.max(0, b - s.a))));
       return;
     }
-    const prev = [...segs].reverse().find((s) => s.a < a) || segs[segs.length - 1];
+    // vị trí kẹp giữa các dấu Tab: chèn đúng chỗ, không đẩy chữ xuống cuối đoạn
+    const next = segs.find((s) => s.a >= a);
+    if (next) { const t = p.ownerDocument.createElementNS(W, 'w:t'); setT(t, value); next.el.before(t); return; }
+    const prev = segs[segs.length - 1];
     addRun(p, value, prev && prev.el.parentNode);
   }
   const setAll = (p, value) => splice(p, 0, textOf(p).length, value);
@@ -149,7 +152,9 @@
       const put = (re, value, until) => {
         const i = ps.findIndex((p) => re.test(textOf(p)));
         if (i < 0) return;
-        const s = textOf(ps[i]), m = re.exec(s), from = m.index + m[0].length, rest = s.slice(from);
+        const s = textOf(ps[i]), m = re.exec(s), label = m.index + m[0].length;
+        const lead = /^\s*(?=[….·_])/.exec(s.slice(label));   // giữ Tab đứng trước dãy chấm
+        const from = label + (lead ? lead[0].length : 0), rest = s.slice(from);
         const stop = until ? rest.search(until) : -1;
         const end = stop < 0 ? s.length : from + stop;
         if (unit.localName === 'tr' && DOTS.test(s.slice(from, end)) && ps[i + 1] && !PERSON.test(textOf(ps[i + 1])) && !ROLE.test(textOf(ps[i + 1]))) { setAll(ps[i + 1], value); done.add(ps[i + 1]); }
@@ -205,6 +210,19 @@
         m.slice(1).forEach((part) => { spans.push([pos, pos + part.length]); pos += part.length; });
         const put = (i, text) => splice(p, spans[i][0], spans[i][1], text);
         put(9, ' ' + v[1]); put(7, ` ${v[2]} `); put(5, ` ${v[3]} `); put(3, ' ' + v[5]); put(1, v[4] + ' ');   // thay từ phải sang trái
+        done.add(p); count++;
+      }
+    }
+
+    // 4b) số biên bản / số phiếu nằm giữa dòng: "BIÊN BẢN SỐ: ……/CV", "Phiếu yêu cầu nghiệm thu số: …../PYC"
+    for (const p of all(body, 'p')) {
+      if (done.has(p)) continue;
+      const found = [...textOf(p).matchAll(/(số\s*:?)([\s….·_]*\d*[\s….·_]*)\/\s*(CV|PYC)(?![\p{L}\d])/giu)].reverse();
+      for (const m of found) {
+        const stem = String((m[3].toUpperCase() === 'PYC' && f.so_pyc) || number || '').split('/')[0];
+        if (!stem) continue;
+        const from = m.index + m[1].length;
+        splice(p, from, from + m[2].length, ' ' + stem);
         done.add(p); count++;
       }
     }
