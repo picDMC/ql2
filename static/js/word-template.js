@@ -110,6 +110,106 @@
       .map(([n, v]) => ({ re: new RegExp(`^\\s*(?:(?:[-–+•*]|\\d+[.)]|[a-zđ][.)])\\s*)?(?:đại\\s+diện\\s+)?${rx(n)}\\s*:`, 'i'), cell: new RegExp(`^\\s*${rx(n)}\\s*:?\\s*$`, 'i'), name: n, v }));
   }
 
+  // ---------- chữ tự điền hiển thị màu đỏ: đánh dấu khi điền, tách run và tô màu sau cùng ----------
+  const ON = '\uE000', OFF = '\uE001', MARKS = /[\uE000\uE001]/g;
+  const mark = (v) => (/[^\s….·_]/.test(v) ? ON + v + OFF : v);
+  const AFTER_COLOR = ['spacing', 'w', 'kern', 'position', 'sz', 'szCs', 'highlight', 'u', 'effect', 'shd', 'vertAlign', 'lang'];
+  function redden(r) {
+    const d = r.ownerDocument;
+    let pr = kids(r, 'rPr')[0];
+    if (!pr) r.prepend(pr = d.createElementNS(W, 'w:rPr'));
+    kids(pr, 'color').forEach((x) => x.remove());
+    const c = d.createElementNS(W, 'w:color'); c.setAttributeNS(W, 'w:val', 'FF0000');
+    pr.insertBefore(c, [...pr.children].find((x) => AFTER_COLOR.includes(x.localName)) || null);
+  }
+  function colorize(body) {
+    for (const p of all(body, 'p')) {
+      let red = false;
+      for (const r of all(p, 'r')) {
+        if (!red && !all(r, 't').some((t) => t.textContent.includes(ON))) continue;
+        const pr = kids(r, 'rPr')[0], parts = [];
+        const push = (node) => { const last = parts[parts.length - 1]; if (last && last.red === red) last.nodes.push(node); else parts.push({ red, nodes: [node] }); };
+        for (const c of [...r.children]) {
+          if (c === pr) continue;
+          if (c.localName !== 't') { push(c); continue; }
+          for (const s of c.textContent.split(/([\uE000\uE001])/)) {
+            if (s === ON) red = true;
+            else if (s === OFF) red = false;
+            else if (s) { const t = c.cloneNode(false); setT(t, s); push(t); }
+          }
+        }
+        for (const part of parts) {
+          const run = r.cloneNode(false);
+          if (pr) run.append(pr.cloneNode(true));
+          run.append(...part.nodes);
+          if (part.red) redden(run);
+          r.before(run);
+        }
+        r.remove();
+      }
+    }
+    all(body, 't').forEach((t) => { if (MARKS.test(t.textContent)) t.textContent = t.textContent.replace(MARKS, ''); });
+  }
+
+  // ---------- tên người ký (đã tick "Ký" ở sheet Thông tin) dưới tiêu đề ô ký ----------
+  const SIGN_RE = [['tvgs', /TƯ VẤN GIÁM SÁT|TVGS|GIÁM SÁT TRƯỞNG/], ['kt', /KỸ THUẬT.*(THI CÔNG|TRỰC TIẾP)/], ['cht', /CHỈ HUY TRƯỞNG|(NHÀ THẦU|ĐƠN VỊ)( THI CÔNG)?$/],
+    ['tvqlda', /QUẢN LÝ DỰ ÁN/], ['tvtk', /THIẾT KẾ$/], ['tn', /THÍ NGHIỆM$/], ['cdt', /CHỦ ĐẦU TƯ$/]];
+  function signerOf(proj, role) {
+    const party = role === 'kt' || role === 'cht' ? 'nttc' : role;
+    const list = (proj.nhan_su || []).filter((x) => x.party === party && x.ky && x.ho_ten);
+    if (party !== 'nttc') return list[0];
+    const cht = (x) => /chỉ huy|CHT/i.test(x.chuc_vu || ''), kt = (x) => /kỹ thuật/i.test(x.chuc_vu || '');
+    return role === 'cht' ? list.find(cht) || list.find((x) => !kt(x)) : list.find(kt) || list.filter((x) => !cht(x)).pop();
+  }
+  function headingRole(ps) {
+    const s = ps.map((p) => textOf(p).trim()).filter((x) => x && !/^\(.*\)$/.test(x)).join(' ').replace(/\s+/g, ' ').normalize('NFC');
+    if (!s || s.length > 90 || /[:\d]/.test(s) || s !== s.toLocaleUpperCase('vi')) return '';
+    const hit = SIGN_RE.find(([, re]) => re.test(s));
+    return hit ? hit[0] : '';
+  }
+  // chừa khoảng trống để ký rồi ghi tên vào dòng cuối
+  function writeName(ps, style, name) {
+    let at = ps.length - 1;
+    while (at >= 0 && !textOf(ps[at]).trim()) at--;
+    const blanks = ps.slice(at + 1);
+    let last = ps[ps.length - 1];
+    for (let n = blanks.length; n < 4; n++) {
+      const p = style.cloneNode(false), pr = kids(style, 'pPr')[0];
+      if (pr) { const c = pr.cloneNode(true); kids(c, 'sectPr').forEach((x) => x.remove()); p.append(c); }
+      last.after(p); last = p;
+    }
+    const run = all(style, 'r').find((r) => all(r, 't').length), rPr = run && kids(run, 'rPr')[0];
+    addRun(last, mark(name), null);
+    if (rPr) kids(last, 'r').pop().prepend(rPr.cloneNode(true));
+  }
+  function fillSigners(body, proj) {
+    let count = 0;
+    const put = (role, ps, style) => { const x = role && signerOf(proj, role); if (x) { writeName(ps, style, x.ho_ten); count++; } };
+    for (const tbl of all(body, 'tbl')) {
+      if (/CỘNG\s*H(ÒA|OÀ)/i.test(all(tbl, 'p').map(textOf).join(' ').normalize('NFC'))) continue;   // bảng tiêu đề, không phải bảng ký
+      const rows = kids(tbl, 'tr');
+      rows.forEach((tr, i) => kids(tr, 'tc').forEach((tc, j) => {
+        const ps = kids(tc, 'p'), heads = ps.filter((p) => textOf(p).trim()), role = headingRole(ps);
+        if (!role) return;
+        const below = rows[i + 1] && kids(rows[i + 1], 'tc')[j];
+        const space = below && !all(below, 'p').some((p) => textOf(p).trim()) ? kids(below, 'p') : null;
+        put(role, space && space.length ? space : ps, heads[heads.length - 1]);
+      }));
+    }
+    // tiêu đề ký đặt ngoài bảng
+    const list = kids(body, 'p');
+    for (let i = 0; i < list.length; i++) {
+      if (!headingRole([list[i]])) continue;
+      const heads = [list[i]];
+      while (list[i + 1] && textOf(list[i + 1]).trim() && headingRole([...heads, list[i + 1]])) heads.push(list[++i]);
+      const blanks = [];
+      while (list[i + 1] && !textOf(list[i + 1]).trim()) blanks.push(list[++i]);
+      if (list[i + 1] && blanks.length < 2) continue;
+      put(headingRole(heads), [...heads, ...blanks], heads[heads.length - 1]);
+    }
+    return count;
+  }
+
   // ---------- điền một thân văn bản; trả về số vị trí đã điền ----------
   function fillBody(body, R, data, proj, number) {
     let count = 0;
@@ -122,7 +222,7 @@
       const found = [...textOf(p).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].reverse();
       for (const m of found) {
         const k = m[1], v = k === 'so' ? number : f[k] != null && f[k] !== '' ? (R.fieldType(k) === 'date' ? R.fmtDate(f[k]) : R.fieldType(k) === 'dt' ? R.fmtDT(f[k]) : f[k]) : proj[k];
-        splice(p, m.index, m.index + m[0].length, typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+        splice(p, m.index, m.index + m[0].length, typeof v === 'string' || typeof v === 'number' ? mark(String(v)) : '');
         count++; done.add(p);
       }
     }
@@ -157,8 +257,8 @@
         const from = label + (lead ? lead[0].length : 0), rest = s.slice(from);
         const stop = until ? rest.search(until) : -1;
         const end = stop < 0 ? s.length : from + stop;
-        if (unit.localName === 'tr' && DOTS.test(s.slice(from, end)) && ps[i + 1] && !PERSON.test(textOf(ps[i + 1])) && !ROLE.test(textOf(ps[i + 1]))) { setAll(ps[i + 1], value); done.add(ps[i + 1]); }
-        else splice(ps[i], from, end, ' ' + value + (stop < 0 ? '' : '    '));
+        if (unit.localName === 'tr' && DOTS.test(s.slice(from, end)) && ps[i + 1] && !PERSON.test(textOf(ps[i + 1])) && !ROLE.test(textOf(ps[i + 1]))) { setAll(ps[i + 1], mark(value)); done.add(ps[i + 1]); }
+        else splice(ps[i], from, end, ' ' + mark(value) + (stop < 0 ? '' : '    '));
         done.add(ps[i]); count++;
       };
       put(PERSON, x.ho_ten || '……………………', /\t|Chức\s*vụ/i);
@@ -188,7 +288,7 @@
           if (!tr) { tr = last.cloneNode(true); last.after(tr); }
           last = tr;
           const cells = kids(tr, 'tc');
-          at.forEach((i, c) => { if (i < 0 || !cells[i]) return; const ps = all(cells[i], 'p'); setAll(ps[0], String(r[c] || '')); ps.slice(1).forEach((p) => setAll(p, '')); ps.forEach((p) => done.add(p)); });
+          at.forEach((i, c) => { if (i < 0 || !cells[i]) return; const ps = all(cells[i], 'p'); setAll(ps[0], mark(String(r[c] || ''))); ps.slice(1).forEach((p) => setAll(p, '')); ps.forEach((p) => done.add(p)); });
           count++;
         });
         break;
@@ -196,7 +296,7 @@
     }
 
     // 4) "- Bắt đầu:   giờ   , ngày ….. tháng ….. năm 2026" (và Kết thúc)
-    for (const [re, value] of [[/bắt\s*đầu\s*:/i, f.tg_bat_dau], [/kết\s*thúc\s*:/i, f.tg_ket_thuc]]) {
+    for (const [re, value] of [[/bắt\s*đầu(?:\s*nghiệm\s*thu)?\s*:/i, f.tg_bat_dau], [/kết\s*thúc(?:\s*nghiệm\s*thu)?\s*:/i, f.tg_ket_thuc]]) {
       const v = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(value || '');
       if (!v) continue;
       for (const p of all(body, 'p')) {
@@ -208,8 +308,8 @@
         const spans = [];
         let pos = from;
         m.slice(1).forEach((part) => { spans.push([pos, pos + part.length]); pos += part.length; });
-        const put = (i, text) => splice(p, spans[i][0], spans[i][1], text);
-        put(9, ' ' + v[1]); put(7, ` ${v[2]} `); put(5, ` ${v[3]} `); put(3, ' ' + v[5]); put(1, v[4] + ' ');   // thay từ phải sang trái
+        const put = (i, text, tail = '') => splice(p, spans[i][0], spans[i][1], text.replace(/\S+/, mark) + tail);
+        put(9, ' ' + v[1]); put(7, ` ${v[2]} `); put(5, ` ${v[3]} `); put(3, ' ' + v[5]); put(1, v[4], ' ');   // thay từ phải sang trái
         done.add(p); count++;
       }
     }
@@ -222,7 +322,7 @@
         const stem = String((m[3].toUpperCase() === 'PYC' && f.so_pyc) || number || '').split('/')[0];
         if (!stem) continue;
         const from = m.index + m[1].length;
-        splice(p, from, from + m[2].length, ' ' + stem);
+        splice(p, from, from + m[2].length, ' ' + mark(stem));
         done.add(p); count++;
       }
     }
@@ -237,8 +337,8 @@
       if (!hit) continue;
       const m = hit.re.exec(s);
       const below = p.nextElementSibling, dotted = m && DOTS.test(s.slice(m[0].length)) && below && below.localName === 'p' && /^(?=.*(…|\.{4}))[\s….·_]+$/.test(textOf(below));
-      if (beside && (!m || DOTS.test(s.slice(m[0].length)))) { setAll(beside, hit.v); done.add(beside); }
-      else if (dotted) { setAll(below, hit.v); done.add(below); }   // chỗ chấm nằm ở dòng dưới
+      if (beside && (!m || DOTS.test(s.slice(m[0].length)))) { setAll(beside, mark(hit.v)); done.add(beside); }
+      else if (dotted) { setAll(below, mark(hit.v)); done.add(below); }   // chỗ chấm nằm ở dòng dưới
       else {
         const from = m[0].length + /^ */.exec(s.slice(m[0].length))[0].length;   // chừa dấu cách sau nhãn để giá trị không ăn theo định dạng đậm
         const tab = s.indexOf('\t', from);
@@ -248,7 +348,7 @@
           const tail = /^[\s….\d_]*\/\s*([^\s…]+)\s*$/.exec(s.slice(from, end));
           if (tail) value = value.split('/')[0] + '/' + tail[1];
         }
-        splice(p, from, end, (from === m[0].length ? ' ' : '') + value);
+        splice(p, from, end, (from === m[0].length ? ' ' : '') + mark(value));
       }
       done.add(p); count++;
     }
@@ -260,13 +360,15 @@
       for (const p of all(body, 'p')) {
         const s = textOf(p), m = DATE.exec(s);
         if (!m || done.has(p) || s.trim().length > 70 || /căn cứ|:/i.test(s)) continue;
-        splice(p, m.index, s.length, day);
+        splice(p, m.index, s.length, mark(day));
         const place = /^(\s*)([^,]*),/.exec(s);
-        if (place && (f.dia_diem_lap || proj.tinh_thanh)) splice(p, place[1].length, place[1].length + place[2].length, f.dia_diem_lap || proj.tinh_thanh);
+        if (place && (f.dia_diem_lap || proj.tinh_thanh)) splice(p, place[1].length, place[1].length + place[2].length, mark(f.dia_diem_lap || proj.tinh_thanh));
         count++;
         break;
       }
     }
+    count += fillSigners(body, proj);
+    colorize(body);
     return count;
   }
 

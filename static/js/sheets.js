@@ -165,19 +165,17 @@
   }
   // plan: { '': {bd, kt} công trình, '<tên hạng mục>': {bd, kt} }
   function autoFill(rows, plan) {
-    const parts = new Map();   // hạng mục -> Map(công tác -> các dòng vật liệu)
+    const parts = new Map();   // hạng mục -> Map(công tác -> các dòng vật liệu, có thể rỗng)
+    const group = (key) => { if (!parts.has(hm)) parts.set(hm, new Map()); const g = parts.get(hm); if (!g.has(key)) g.set(key, []); return g.get(key); };
     let hm = '', work = null;
     rows.forEach((r) => {
       if (!r) return;
       const k = kindOf(r);
       if (k === 'hm') { hm = String(r.ten || '').trim(); work = null; return; }
       if (k === 'ct') work = r;
-      if (k === 'vl' && r.ten) {
-        if (!parts.has(hm)) parts.set(hm, new Map());
-        const g = parts.get(hm), key = work || r;
-        if (!g.has(key)) g.set(key, []);
-        g.get(key).push(r);
-      } else {   // không (còn) là dòng vật liệu: bỏ những gì đã tự điền
+      if (k === 'vl' && r.ten) group(work || r).push(r);
+      else if (k === 'ct' && r.ten) group(r);
+      else {   // không (còn) là dòng vật liệu: bỏ những gì đã tự điền
         if (r._g) { Object.entries(TIMES).forEach(([c, v]) => { if (r[c] === v) delete r[c]; }); if (r.so_ngay_nt === r._g) delete r.so_ngay_nt; delete r._g; }
         if (r._d) setAuto(r, 'ngay_lm', '_d', '');
         if (r._k) setAuto(r, 'ngay_cv', '_k', '');
@@ -187,7 +185,7 @@
       const own = plan[name] || {}, p = own.bd && own.kt ? own : plan[''] || {};
       const ok = ISO.test(p.bd || '') && ISO.test(p.kt || '') && p.kt >= p.bd;
       const span = ok ? Math.round((Date.parse(p.kt) - Date.parse(p.bd)) / 864e5) : 0;
-      [...groups.values()].forEach((list, i) => {
+      [...groups].forEach(([key, list], i) => {
         const day = ok ? addDays(p.bd, groups.size > 1 ? Math.round((i * span) / (groups.size - 1)) : 0) : '';
         list.forEach((r) => {
           if (!r._g) {   // giờ, số ngày: điền 1 lần, sau đó sửa/xóa tùy ý
@@ -199,6 +197,13 @@
           const n = toNum(r.so_ngay_nt || '');
           setAuto(r, 'ngay_cv', '_k', ISO.test(r.ngay_lm || '') && n != null && n >= 0 && n < 3650 ? addDays(r.ngay_lm, n) : '');
         });
+        if (kindOf(key) !== 'ct') return;
+        // dòng tên công tác: luôn có ngày lấy mẫu + ngày, giờ nghiệm thu để lập PYC và BBNT công việc
+        if (!key._w) { for (const c of ['gio_cv', 'gio_cv_kt']) if (!key[c]) key[c] = TIMES[c]; key._w = '1'; }
+        const first = list.map((m) => m.ngay_lm).filter((d) => ISO.test(d || '')).sort()[0];
+        const lastCv = list.map((m) => m.ngay_cv).filter((d) => ISO.test(d || '')).sort().pop();
+        setAuto(key, 'ngay_lm', '_d', first || day);
+        setAuto(key, 'ngay_cv', '_k', lastCv || (ISO.test(key.ngay_lm || '') ? addDays(key.ngay_lm, +daysOf(key.ten)) : ''));
       });
     });
   }
@@ -246,15 +251,16 @@
   // picked: các dòng đã tick (vật liệu hoặc công tác); không tick gì = mọi công tác có vật liệu
   function workDocs(tpl, rows, picked, proj) {
     const sel = new Set(picked);
-    return workGroups(rows).filter((g) => (sel.size ? sel.has(g.w) || g.mats.some((m) => sel.has(m)) : g.mats.length)).map((g) => {
+    return workGroups(rows).filter((g) => !sel.size || sel.has(g.w) || g.mats.some((m) => sel.has(m))).map((g) => {
       const last = g.mats.filter((m) => m.ngay_cv).sort((a, b) => String(a.ngay_cv).localeCompare(String(b.ngay_cv))).pop() || g.mats[0] || {};
       const no = g.w.stt, pyc = `${no}/PYC`;
-      const row = { ten: g.w.ten, ly_trinh: g.w.ly_trinh, ngay_nt: last.ngay_cv, gio_nt: last.gio_cv,
-        ngay_lap: tpl.code === 'PYC' ? last.ngay_phieu || last.ngay_cv : last.ngay_cv };
+      const cv = g.w.ngay_cv || last.ngay_cv, gio = g.w.gio_cv || last.gio_cv, gioKt = g.w.gio_cv_kt || last.gio_cv_kt;
+      const lm = g.w.ngay_lm || last.ngay_lm, day = tpl.code === 'PYC' ? lm : cv;   // phiếu yêu cầu theo ngày lấy mẫu
+      const row = { ten: g.w.ten, ly_trinh: g.w.ly_trinh, ngay_nt: cv, gio_nt: gio, ngay_lap: day };
       const doc = docFromRow(tpl, row, 'td', 'ngay_lap', proj, tpl.code === 'PYC' ? pyc : `${no}/CV`), f = doc.data.f;
       f.so_pyc = pyc;   // mẫu Word riêng cần số phiếu kể cả khi biểu mẫu gốc không khai báo
       // dòng "Bắt đầu / Kết thúc" trong file Word cần giờ kể cả khi biểu mẫu gốc không khai báo (PYC)
-      for (const [k, t] of [['tg_bat_dau', last.gio_cv], ['tg_ket_thuc', last.gio_cv_kt]]) if (ISO.test(last.ngay_cv || '') && /^\d\d:/.test(t || '')) f[k] = `${last.ngay_cv}T${t}`;
+      for (const [k, t] of [['tg_bat_dau', gio], ['tg_ket_thuc', gioKt]]) if (ISO.test(day || '') && /^\d\d:/.test(t || '')) f[k] = `${day}T${t}`; else delete f[k];
       return { tpl, doc };
     });
   }
@@ -503,6 +509,7 @@
         const line = (x, n) => {
           const tr = h('tr', {}, h('td', { class: 'lb' }, 'Ông (Bà):'), h('td', {}, input(x, 'ho_ten', `${title}: họ tên ${n + 1}`)),
             h('td', { class: 'lb' }, 'Chức vụ:'), h('td', {}, input(x, 'chuc_vu', `${title}: chức vụ ${n + 1}`)),
+            h('td', { class: 'ky' }, h('label', { title: 'Điền tên vào ô ký của biên bản' }, h('input', { type: 'checkbox', checked: !!x.ky, disabled: !owner, 'aria-label': `${title}: ký ${n + 1}`, on: { change: (e) => set(x, 'ky', e.target.checked) } }), 'Ký')),
             owner ? h('td', { class: 'rm' }, h('button', { type: 'button', class: 'del', title: 'Xóa dòng', 'aria-label': 'Xóa dòng: ' + title, on: { click: () => remove(x, tr) } }, '−')) : null);
           return tr;
         };
@@ -512,7 +519,7 @@
           body.append(tr); resized(party, slots[i].length); tr.querySelector('input').focus();
         };
         const body = h('tbody', {},
-          h('tr', { class: 'party' }, h('th', { colspan: owner ? 5 : 4 }, title,
+          h('tr', { class: 'party' }, h('th', { colspan: owner ? 6 : 5 }, title,
             owner ? h('button', { type: 'button', class: 'add', title: 'Thêm dòng', 'aria-label': 'Thêm dòng: ' + title, on: { click: add } }, '+') : null)),
           slots[i].map(line));
         return body;
@@ -964,8 +971,8 @@
       if (ME.guest) return ctx.needLogin();
       const picked = build('vl').grid.selected();
       const items = workDocs(templates.find((t) => t.code === code), bang.vatlieu, picked, proj);
-      if (!items.length) return toast('Danh mục HS chưa có công tác nào kèm vật liệu (hoặc chưa tick dòng phù hợp).', true);
-      if (!confirm(`Sẽ xuất ${items.length} ${code === 'PYC' ? 'phiếu yêu cầu' : 'biên bản'} (${picked.length ? 'theo các dòng đã tick' : 'tất cả công tác có vật liệu'}). Tiếp tục?`)) return;
+      if (!items.length) return toast('Danh mục HS chưa có công tác nào (hoặc chưa tick dòng phù hợp).', true);
+      if (!confirm(`Sẽ xuất ${items.length} ${code === 'PYC' ? 'phiếu yêu cầu' : 'biên bản'} (${picked.length ? 'theo các dòng đã tick' : 'tất cả công tác'}). Tiếp tục?`)) return;
       if (active.flush) await active.flush();   // lưu mẫu đang sửa dở trước khi trộn
       if (await ctx.exportDocs(proj, items, `${slug(proj.name)}-${code}-${new Date().toISOString().slice(0, 10)}`) && ME.pro) toast(`Đã xuất ${items.length} văn bản.`);
     }
