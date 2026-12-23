@@ -73,24 +73,27 @@
   const printLimited = async (html) => { const x = await takeExport(html); if (x == null) return; printRoot.innerHTML = x; window.print(); };
   const wordLimited = async (html, file) => { const x = await takeExport(html); if (x != null) QLWord.save(x, file); return x != null; };
   // Xuất Word cho danh sách [{tpl, doc}]: biểu mẫu nào dự án đã tải mẫu riêng thì điền vào mẫu (.docx), còn lại dùng mẫu có sẵn (.doc)
-  async function exportDocs(proj, items, base) {
+  async function exportDocs(proj, items, base, toc) {
     try {
       const own = proj.draft ? [] : await api('GET', `/projects/${proj.id}/templates`);
       const has = new Set(own.map((x) => x.code));
       const html = (list) => list.map((x) => R.renderDoc(x.tpl, x.doc, proj, CAT)).join('\n');
-      if (!items.some((x) => has.has(x.tpl.code))) return await wordLimited(html(items), base + '.doc');
+      if (!toc && !items.some((x) => has.has(x.tpl.code))) return await wordLimited(html(items), base + '.doc');
       const files = {};   // tải mẫu trước khi trừ lượt xuất
       for (const code of new Set(items.map((x) => x.tpl.code))) if (has.has(code)) files[code] = QLDocx.fromB64((await api('GET', `/projects/${proj.id}/templates/${code}`)).content);
       const s = await api('POST', '/export-slot');
       const list = s.max_pages ? items.slice(0, s.max_pages) : items;
       if (s.max_pages) toast(`Bản miễn phí: ${list.length < items.length ? `chỉ xuất ${list.length}/${items.length} biên bản đầu, ` : ''}còn ${s.left} lượt hôm nay.`);
       const out = new Map();
+      const doc = (body) => new Blob(['\ufeff', QLWord.build(body)], { type: 'application/msword' });
+      if (toc) out.set(base + '-muc-luc.doc', doc(toc));
+      if (files['MAU-NKTC']) files['MAU-NKTC'] = await QLDocx.pages(files['MAU-NKTC'], 6, 7);   // nhật ký: chỉ lặp trang 6–7
       for (const code of Object.keys(files)) {
         const group = list.filter((x) => x.tpl.code === code).map((x) => ({ number: x.doc.number, data: { ...x.doc.data, cols: Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns])) } }));
         if (group.length) out.set(`${base}-${code}.docx`, (await QLDocx.fill(files[code], R, proj.data, group)).blob);
       }
       const plain = list.filter((x) => !has.has(x.tpl.code));
-      if (plain.length) out.set(base + '.doc', new Blob(['\ufeff', QLWord.build(html(plain))], { type: 'application/msword' }));
+      if (plain.length) out.set(base + '.doc', doc(html(plain)));
       if (out.size === 1) { const [[name, blob]] = out; QLDocx.download(blob, name); }
       else {   // nhiều file: gói zip để trình duyệt không chặn tải
         const parts = new Map();

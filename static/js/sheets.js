@@ -265,6 +265,50 @@
     });
   }
 
+  // ---------- hộp thoại Xuất ở Danh mục HS ----------
+  const EXPORTS = [['list', 'Xuất list hồ sơ nghiệm thu'], ['xd', 'Xuất biên bản nghiệm thu xây dựng'], ['ht', 'Xuất biên bản vật liệu hiện trường'],
+    ['dv', 'Xuất biên bản vật liệu đầu vào'], ['nk', 'Xuất nhật ký thi công']];
+  const SITE_MIX = /^(bê tông|vữa)/;   // vật liệu lấy mẫu tại hiện trường; còn lại là vật liệu đầu vào
+  const isSiteMix = (r) => SITE_MIX.test(String(r.ten || '').normalize('NFC').trim().toLowerCase());
+  const pickGroups = (rows, picked) => { const sel = new Set(picked); return workGroups(rows).filter((g) => !sel.size || sel.has(g.w) || g.mats.some((m) => sel.has(m))); };
+  function sampleDocs(tpl, rows, picked, proj, site) {
+    const sel = new Set(picked);
+    return pickGroups(rows, picked).flatMap((g) => g.mats.filter((m) => isSiteMix(m) === site && (!sel.size || sel.has(m) || sel.has(g.w)))).map((m) => {
+      const doc = docFromRow(tpl, m, 'vl', 'ngay_lm', proj, m.stt || '');
+      if (ISO.test(m.ngay_lm || '') && /^\d\d:/.test(m.gio_lm_kt || '')) doc.data.f.tg_ket_thuc = `${m.ngay_lm}T${m.gio_lm_kt}`;
+      return { tpl, doc };
+    });
+  }
+  // Mục lục hồ sơ: hạng mục (I, II…) → công tác (1, 2…) → phiếu yêu cầu + biên bản
+  function listHtml(rows, picked) {
+    const esc = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const groups = new Map(pickGroups(rows, picked).map((g) => [g.w, g]));
+    const roman = (n) => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((out, [v, s]) => { while (n >= v) { out += s; n -= v; } return out; }, '');
+    const tr = (cells, style = '') => `<tr style="${style}">${cells.map((c, i) => `<td style="text-align:${i === 1 || i === 2 ? 'left' : 'center'}">${esc(c)}</td>`).join('')}</tr>`;
+    let hm = '', n = 0, body = '';
+    rows.forEach((r) => {
+      if (!r) return;
+      if (kindOf(r) === 'hm') { hm = r.ten; return; }
+      const g = groups.get(r); if (!g) return;
+      if (hm) { body += tr([roman(++n), hm, '', '', ''], 'font-weight:bold;color:#0000ff'); hm = ''; }
+      const no = r.stt, cv = show('d', r.ngay_cv), lm = show('d', r.ngay_lm);
+      body += tr([no, r.ten, '', cv, ''], 'font-weight:bold') + tr(['-', 'Phiếu yêu cầu nghiệm thu', `${no}/PYC`, lm, '']) + tr(['-', 'Biên bản nghiệm thu xây dựng', `${no}/CV`, cv, '']);
+    });
+    return body && `<section class="sheet"><h1>DANH MỤC CHI TIẾT BIÊN BẢN NGHIỆM THU</h1><table class="grid"><tr>${['STT', 'Tên biên bản', 'Ký hiệu', 'Ngày, tháng, năm', 'Ghi chú'].map((t) => `<th style="text-align:center">${t}</th>`).join('')}</tr>${body}</table></section>`;
+  }
+  // Nhật ký: mỗi ngày một bộ, từ ngày bắt đầu đến ngày kết thúc tiến độ (chưa đặt thì theo ngày của công tác)
+  function diaryDocs(rows, picked, proj) {
+    const works = pickGroups(rows, picked).map((g) => g.w), plan = (proj.data.tien_do_tc || {})[''] || {};
+    const days = works.flatMap((r) => [r.ngay_lm, r.ngay_cv]).filter((d) => ISO.test(d || '')).sort();
+    const from = ISO.test(plan.bd || '') ? plan.bd : days[0], to = ISO.test(plan.kt || '') ? plan.kt : days[days.length - 1];
+    const out = [];
+    for (let d = from; d && to && d <= to && out.length < 731; d = addDays(d, 1)) {
+      const names = works.filter((r) => r.ngay_lm <= d && d <= r.ngay_cv).map((r) => r.ten).join('; ');
+      out.push({ tpl: { code: 'MAU-NKTC' }, doc: { number: String(out.length + 1), data: { f: { ngay_lap: d, cong_viec: names }, t: {}, parties: {} } } });
+    }
+    return out;
+  }
+
   // ---------- trang bảng tính ----------
   async function page(ctx, proj) {
     const { h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu } = ctx;
@@ -952,7 +996,40 @@
     }
 
     // ----- Xuất Word -----
+    function chooseExports() {
+      return new Promise((done) => {
+        let out = [];
+        const boxes = EXPORTS.map(([k, label]) => [k, h('input', { type: 'checkbox', checked: true }), label]);
+        const d = h('dialog', { class: 'xl-dialog' }, h('form', { on: { submit: (e) => { e.preventDefault(); out = boxes.filter(([, b]) => b.checked).map(([k]) => k); d.close(); } } },
+          h('h3', {}, 'Xuất file Word'),
+          boxes.map(([, b, label]) => h('label', { class: 'xl-check' }, b, label)),
+          h('div', { class: 'bar' }, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn alt', on: { click: () => d.close() } }, 'Hủy'), h('button', { type: 'submit', class: 'btn' }, 'Xuất'))));
+        d.addEventListener('close', () => { d.remove(); done(out); });
+        document.body.append(d); d.showModal();
+      });
+    }
+    async function exportCatalog() {
+      const what = new Set(await chooseExports());
+      if (!what.size) return;
+      grid.flush();
+      const rows = bang.vatlieu, picked = grid.selected(), tpl = (c) => templates.find((t) => t.code === c);
+      try {
+        const items = [];
+        if (what.has('xd')) items.push(...workDocs(tpl('PYC'), rows, picked, proj), ...workDocs(tpl('BBNT-CV'), rows, picked, proj));
+        if (what.has('ht')) items.push(...sampleDocs(tpl('BBLM-BT'), rows, picked, proj, true));
+        if (what.has('dv')) items.push(...sampleDocs(tpl('BBLM-VL'), rows, picked, proj, false));
+        if (what.has('nk')) {
+          if (!draft && (await listTemplates()).some((m) => m.code === 'MAU-NKTC')) items.push(...diaryDocs(rows, picked, proj));
+          else toast('Bỏ qua nhật ký: chưa tải file Word lên sheet Nhật ký TC.', true);
+        }
+        const toc = what.has('list') ? listHtml(rows, picked) : '';
+        if (!items.length && !toc) return toast('Không có dữ liệu để xuất.', true);
+        if (items.length > 30 && !confirm(`Sẽ xuất ${items.length} biên bản / ngày nhật ký. Tiếp tục?`)) return;
+        if (await ctx.exportDocs(proj, items, `${slug(proj.name)}-ho-so-${new Date().toISOString().slice(0, 10)}`, toc) && ME.pro) toast('Đã xuất hồ sơ.');
+      } catch (e) { fail(e); }
+    }
     async function exportWord() {
+      if (current === 'vl') return exportCatalog();
       const sheet = current, list = grid.selected();
       if (!list.length) return toast('Tick cột "Chọn" ở ít nhất một dòng (không tính dòng hạng mục).', true);
       const linked = templates.filter((t) => (bang.links[t.code] || {})[sheet]);

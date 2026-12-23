@@ -403,6 +403,34 @@
     return { blob: await zip(files), files, count };
   }
 
+  // Cắt file mẫu, chỉ giữ các trang [from, to] (theo ngắt trang / ngắt trang Word đã ghi trong file)
+  async function pages(buf, from, to) {
+    const files = await open(buf), xml = parseXml(files.get('word/document.xml')), body = all(xml, 'body')[0];
+    const hard = (b) => b.getAttributeNS(W, 'type') === 'page';
+    const head = body.children[0];
+    let page = 1, pending = false;
+    for (const block of [...body.children]) {
+      if (block.localName === 'sectPr') continue;
+      const marks = [...block.getElementsByTagNameNS(W, '*')].filter((e) => e.localName === 't' || e.localName === 'lastRenderedPageBreak' || (e.localName === 'br' && hard(e)));
+      const first = marks[0];
+      if (pending || (first && first.localName !== 't') || all(block, 'lastRenderedPageBreak').length || all(block, 'pageBreakBefore').length) { if (block !== head) page++; }
+      pending = all(block, 'br').some((b) => hard(b) && b !== first) || all(block, 'sectPr').length > 0;
+      if (page < from || page > to) block.remove();
+    }
+    if (page < to) throw new Error(`File nhật ký chỉ nhận ra ${page} trang. Mở bằng Word, chèn ngắt trang (Ctrl+Enter) giữa các trang rồi tải lên lại.`);
+    // bỏ ngắt trang thừa ở đầu và cuối đoạn đã cắt (mỗi ngày tự sang trang mới)
+    const blocks = [...body.children].filter((c) => c.localName !== 'sectPr');
+    if (blocks.length) {
+      const first = blocks[0], last = blocks[blocks.length - 1], start = all(first, 't')[0], end = all(last, 't').pop();
+      const before = (x, y) => !!(x.compareDocumentPosition(y) & 4);
+      all(first, 'br').filter((x) => hard(x) && (!start || before(x, start))).forEach((x) => x.remove());
+      all(first, 'pageBreakBefore').forEach((x) => x.remove());
+      all(last, 'br').filter((x) => hard(x) && (!end || before(end, x))).forEach((x) => x.remove());
+    }
+    files.set('word/document.xml', enc.encode(new XMLSerializer().serializeToString(xml)));
+    return (await zip(files)).arrayBuffer();
+  }
+
   const toB64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
   const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   function download(blob, name) {
@@ -520,5 +548,5 @@
     return window.QLWordUI.wrap({ xml, page: el, render, pmap, onChange, save });
   }
 
-  window.QLDocx = { editor, fill, inspect, zip, toB64, fromB64, download };
+  window.QLDocx = { editor, fill, pages, inspect, zip, toB64, fromB64, download };
 })();
