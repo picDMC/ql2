@@ -434,3 +434,24 @@ dialog.proj-dlg{position:fixed;margin:0;z-index:50;padding:0;width:max-content;m
 .proj-x{width:30px;height:30px;border:0;border-radius:4px;background:none;color:inherit;font-size:22px;line-height:1;cursor:pointer}.proj-x:hover{background:#dc2626;color:#fff}
 .proj-body{padding:12px 14px}.proj-list{max-height:55vh;overflow:auto;margin-top:10px}
 [data-theme="dark"] dialog.proj-dlg{background:#171d25}
+
+/* Tiến độ (Gantt) */
+.gt{font-family:"Times New Roman",serif;font-size:13px}
+.gt-row{display:flex;width:max-content;min-height:32px;border-bottom:1px solid #e3e8ee}
+.gt-left{position:sticky;left:0;z-index:2;display:flex;flex:none;width:300px;background:var(--ground,#fff);border-right:2px solid #9bb3cc}
+.gt-left b{flex:none;width:52px;padding:3px 4px;font-weight:400}
+.gt-left span{flex:1;padding:3px 4px;font-style:italic;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;align-self:center}
+.gt-hm .gt-left *{color:#1d3fd0;font-weight:700;font-style:normal}
+.gt-head{position:sticky;top:0;z-index:3;background:var(--ground,#fff)}
+.gt-head .gt-left *{align-self:center;font-style:normal;text-align:center}
+.gt-months,.gt-days{display:flex}
+.gt-months i,.gt-days i{flex:none;box-sizing:border-box;font-style:normal;text-align:center;border-right:1px solid #cfd8e3;line-height:20px;white-space:nowrap;overflow:hidden}
+.gt-days i{width:22px}.gt-days i.sun{color:#c00000}
+.gt-time{position:relative;flex:none;overflow:hidden;background:repeating-linear-gradient(90deg,transparent 0 21px,#8884 21px 22px)}
+.gt-tx{position:absolute;top:50%;transform:translateY(-50%);white-space:nowrap;pointer-events:none}
+.gt-bar{position:absolute;top:50%;height:12px;margin-top:-6px;background:#1f6fe0;border-radius:2px}
+.gt-bar.drag{cursor:grab;touch-action:none}.gt-bar.drag:active{cursor:grabbing}
+.gt-bar.drag i{position:absolute;top:-3px;bottom:-3px;width:7px;cursor:ew-resize}
+.gt-bar i.l{left:-2px}.gt-bar i.r{right:-2px}
+.gt-sum{position:absolute;top:50%;height:8px;margin-top:-4px;border:solid #e0115f;border-width:2px 2px 0}
+@media (max-width:600px){.gt-left{width:170px}.gt-left b{width:34px}}

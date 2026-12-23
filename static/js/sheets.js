@@ -402,8 +402,9 @@
       let p = panes.get(id);
       if (p && !p.stale) return p;
       if (p) { if (p.grid) p.grid.destroy(); p.el.remove(); }
-      p = { el: h('div', { class: 'xl-pane off' }), stale: key === 'thongtin' };   // Thông tin nhẹ: luôn dựng mới
-      if (COLS[key]) { p.grid = makeGrid(key); p.sig = p.grid.sig(); p.el.append(p.grid.el); }
+      p = { el: h('div', { class: 'xl-pane off' }), stale: key === 'thongtin' || key === 'td' };   // Thông tin nhẹ: luôn dựng mới
+      if (key === 'td') p.el.append(ganttSheet());
+      else if (COLS[key]) { p.grid = makeGrid(key); p.sig = p.grid.sig(); p.el.append(p.grid.el); }
       else if (DOC_SHEETS[key]) p.el.append(docSheet(key, p, code));
       else p.el.append(key === 'thongtin' ? infoSheet() : linkSheet(p));
       panes.set(id, p); stage.append(p.el);
@@ -498,6 +499,113 @@
         const m = await api('GET', url); name = m.name; return show(D.fromB64(m.content));
       }).catch((e) => { pane.stale = true; tplList = null; fail(e); });   // lỗi tải: lần mở sau thử lại
       return h('div', { class: 'xl-scroll' }, bar, body);
+    }
+
+    // ----- Tiến độ: biểu đồ Gantt lấy ngày từ Danh mục HS, kéo thanh để đổi ngày -----
+    function ganttSheet() {
+      const W = 22, el = h('div', { class: 'xl-scroll gt' });
+      const t = (iso) => Date.parse(iso), diff = (a, b) => Math.round((t(b) - t(a)) / 864e5);
+      const has = (r) => ISO.test(r.ngay_lm || '') && ISO.test(r.ngay_cv || '') && r.ngay_cv >= r.ngay_lm;
+      // dời / co giãn một công tác; vật liệu đi theo khi dời cả thanh
+      function apply(g, bd, kt, move) {
+        const d = move ? diff(g.w.ngay_lm || bd, bd) : 0;
+        if (d) g.mats.filter((m) => m !== g.w).forEach((m) => {
+          if (ISO.test(m.ngay_lm || '')) { m.ngay_lm = addDays(m.ngay_lm, d); delete m._d; }
+          if (ISO.test(m.ngay_cv || '') && m.ngay_cv !== m._k) m.ngay_cv = addDays(m.ngay_cv, d);
+        });
+        g.w.ngay_lm = bd; g.w.ngay_cv = kt; delete g.w._d; delete g.w._k;
+        autoFill(bang.vatlieu, proj.data.tien_do_tc || {}); changed(); draw();
+      }
+      // nhân công, máy, vật liệu của công tác (ghi cạnh thanh)
+      function resources(rows, g, days) {
+        let nc = 0; const may = [];
+        for (let i = rows.indexOf(g.w) + 1; i < rows.length; i++) {
+          const r = rows[i]; if (!r) continue;
+          const k = kindOf(r); if (k === 'hm' || k === 'ct') break;
+          const q = toNum(r.kl || '');
+          if (k === 'nc') nc += q || 0;
+          if (k === 'm' && r.ten) may.push(r.ten.replace(/^[-\s]+/, '') + (q ? ': ' + Math.ceil(q / days) : ''));
+        }
+        const vl = g.mats.filter((m) => m !== g.w).map((m) => m.ten + (m.kl ? `: ${m.kl} ${m.dv || ''}` : ''));
+        return [nc ? `[NC: ${Math.ceil(nc / days)}]` : '', may.length ? `[MTC: ${may.join('; ')}]` : '', vl.length ? `[VL: ${vl.join('; ')}]` : ''].filter(Boolean).join(', ');
+      }
+      function draw() {
+        const x0 = el.scrollLeft, y0 = el.scrollTop, rows = bang.vatlieu;
+        renumber(rows); autoFill(rows, proj.data.tien_do_tc || {});
+        const groups = new Map(workGroups(rows).map((g) => [g.w, g])), list = [];
+        let hm = null;
+        rows.forEach((r) => {
+          if (!r) return;
+          if (kindOf(r) === 'hm') list.push((hm = { hm: r, kids: [] }));
+          else if (groups.has(r)) { list.push(groups.get(r)); if (hm) hm.kids.push(r); }
+        });
+        if (!groups.size) { el.replaceChildren(h('p', { class: 'xl-note' }, 'Chưa có công tác. Nhập ở sheet Danh mục HS.')); return; }
+        const all = [...groups.keys()].filter(has), today = new Date().toISOString().slice(0, 10);
+        const first = all.map((r) => r.ngay_lm).sort()[0] || today, last = all.map((r) => r.ngay_cv).sort().pop() || first;
+        const from = addDays(first, -7), n = Math.min(Math.max(diff(from, last) + 30, 60), 1500), width = n * W + 'px';
+        const months = [], days = [];
+        for (let i = 0; i < n; i++) {
+          const d = addDays(from, i), label = `Tháng ${+d.slice(5, 7)}/${d.slice(0, 4)}`, m = months[months.length - 1];
+          if (m && m.label === label) m.n++; else months.push({ label, n: 1 });
+          days.push(h('i', { class: new Date(d).getUTCDay() === 0 ? 'sun' : '' }, String(+d.slice(8))));
+        }
+        const head = h('div', { class: 'gt-row gt-head' }, h('div', { class: 'gt-left' }, h('b', {}, 'Id'), h('span', {}, 'Tên công tác')),
+          h('div', {}, h('div', { class: 'gt-months' }, months.map((m) => h('i', { style: `width:${m.n * W}px` }, m.label))), h('div', { class: 'gt-days' }, days)));
+        const at = (d) => diff(from, d) * W;
+        const line = (cls, id, name) => {
+          const time = h('div', { class: 'gt-time', style: 'width:' + width });
+          return { time, row: h('div', { class: 'gt-row ' + cls }, h('div', { class: 'gt-left' }, h('b', {}, id), h('span', { title: name }, name)), time) };
+        };
+        let no = 0;
+        const body = list.map((g) => {
+          if (g.hm) {
+            const { time, row } = line('gt-hm', 'HM_' + ++no, g.hm.ten || ''), kids = g.kids.filter(has);
+            if (kids.length) {
+              const bd = kids.map((r) => r.ngay_lm).sort()[0], kt = kids.map((r) => r.ngay_cv).sort().pop();
+              time.append(h('span', { class: 'gt-sum', style: `left:${at(bd)}px;width:${(diff(bd, kt) + 1) * W}px` }),
+                h('span', { class: 'gt-tx', style: `right:${n * W - at(bd) + 6}px` }, show('d', bd)));
+            }
+            return row;
+          }
+          const w = g.w, { time, row } = line('', w.stt || '', w.ten);
+          if (!has(w)) {
+            if (canEdit) { time.title = 'Nhấp đúp để đặt ngày'; time.addEventListener('dblclick', (e) => { const d = addDays(from, Math.floor((e.clientX - time.getBoundingClientRect().left) / W)); apply(g, d, d, false); }); }
+            return row;
+          }
+          const dur = diff(w.ngay_lm, w.ngay_cv) + 1;
+          const bar = h('span', { class: 'gt-bar' + (canEdit ? ' drag' : ''), title: `${w.ten}\n${show('d', w.ngay_lm)} – ${show('d', w.ngay_cv)} (${dur} ngày)` }, h('i', { class: 'l' }), h('i', { class: 'r' }));
+          const a = h('span', { class: 'gt-tx' }), b = h('span', { class: 'gt-tx' }), res = resources(rows, g, dur);
+          const place = (bd, kt) => {
+            bar.style.left = at(bd) + 'px'; bar.style.width = (diff(bd, kt) + 1) * W + 'px';
+            a.style.right = n * W - at(bd) + 6 + 'px'; a.textContent = show('d', bd);
+            b.style.left = at(kt) + W + 6 + 'px'; b.textContent = show('d', kt) + (res ? ' ' + res : '');
+          };
+          place(w.ngay_lm, w.ngay_cv); time.append(a, bar, b);
+          if (canEdit) bar.addEventListener('pointerdown', (e) => {
+            if (e.button) return;
+            e.preventDefault();
+            const mode = e.target.className || 'm', x = e.clientX;
+            let bd = w.ngay_lm, kt = w.ngay_cv;
+            const moveTo = (ev) => {
+              const d = Math.round((ev.clientX - x) / W);
+              bd = mode === 'r' ? w.ngay_lm : addDays(w.ngay_lm, mode === 'l' ? Math.min(d, dur - 1) : d);
+              kt = mode === 'l' ? w.ngay_cv : addDays(w.ngay_cv, mode === 'r' ? Math.max(d, 1 - dur) : d);
+              place(bd, kt);
+            };
+            const end = (ev) => {
+              window.removeEventListener('pointermove', moveTo); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+              if (ev.type === 'pointercancel') return place(w.ngay_lm, w.ngay_cv);
+              if (bd !== w.ngay_lm || kt !== w.ngay_cv) apply(g, bd, kt, mode !== 'l' && mode !== 'r');
+            };
+            window.addEventListener('pointermove', moveTo); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+          });
+          return row;
+        });
+        el.replaceChildren(head, ...body);
+        el.scrollLeft = x0; el.scrollTop = y0;
+      }
+      draw();
+      return el;
     }
 
     // ----- Thông tin -----
