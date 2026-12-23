@@ -199,7 +199,7 @@
     const guest = !!ME.guest, admin = ME.role === 'admin';
     return h('button', { type: 'button', class: 'hd-user', 'data-acct': '1', 'aria-haspopup': guest ? null : 'menu', title: guest ? 'Đăng nhập' : 'Tài khoản',
       on: { click: (e) => { if (guest) { closeAcct(); location.hash = '#/login'; } else acctMenu(e.currentTarget); } } },
-      h('span', { class: 'hd-btn' + (!admin && ME.pro ? ' pro' : ''), html: IC_USER + `<b>${guest ? 'Đăng nhập' : admin ? 'ADMIN' : ME.pro ? 'PRO' : 'FREE'}</b>` }),
+      h('span', { class: 'hd-btn' + (admin || ME.pro ? ' pro' : ''), html: IC_USER + `<b>${guest ? 'Đăng nhập' : admin || ME.pro ? 'PRO' : 'FREE'}</b>` }),
       guest ? null : h('small', {}, ME.email));
   }
 
@@ -231,8 +231,7 @@
     const words = String(ME.name || ME.email || '?').trim().split(/\s+/);
     const initials = (words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0].slice(0, 2)).toUpperCase();
     const row = (k, v) => h('div', { class: 'acct-row' }, h('span', {}, k), h('b', {}, v));
-    const plan = admin ? [row('Gói', 'Quản trị'), row('Giới hạn', 'Không giới hạn')]
-      : pro ? [row('Gói', 'Bản quyền Pro'), row('Hiệu lực đến', ME.pro_until ? new Date(ME.pro_until).toLocaleDateString('vi-VN') : 'Không thời hạn'), row('Giới hạn', 'Không giới hạn')]
+    const plan = pro ? [row('Gói', 'Bản quyền Pro'), row('Hiệu lực đến', !admin && ME.pro_until ? new Date(ME.pro_until).toLocaleDateString('vi-VN') : 'Không thời hạn'), row('Giới hạn', 'Không giới hạn')]
         : [row('Gói', 'Miễn phí'), row('Dự án', 'Tối đa 2'), row('Xuất/in', '3 lần/ngày, 10 trang/lần')];
     const d = modal('Tài khoản', h('div', { class: 'acct-body' },
       h('div', { class: 'acct-user' }, h('span', { class: 'acct-ava', 'aria-hidden': 'true' }, initials),
