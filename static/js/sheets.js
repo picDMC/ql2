@@ -764,14 +764,7 @@
     const btn = (icon, label, fn, text, cls) => h('button', { type: 'button', class: 'xl-btn' + (text ? ' lbl' : '') + (cls ? ' ' + cls : ''), title: label, 'aria-label': label, on: { ...tip, click: fn } }, ico(icon), text ? h('span', {}, text) : null);
     const sep = () => h('span', { class: 'xl-sep', 'aria-hidden': 'true' });
     const refocus = () => { if (grid) grid.focus(); };
-    const openList = async (e) => {
-      const r = e.currentTarget.getBoundingClientRect();
-      try {
-        const list = await api('GET', '/projects');
-        popup(r.left, r.bottom + 4, h('div', { class: 'vals' }, list.length ? list.map((p) => h('button', { type: 'button', class: p.id === proj.id ? 'cur' : '', on: { click: () => { closeMenu(); location.hash = `#/p/${p.id}/sheet`; } } }, p.name)) : h('span', { class: 'muted' }, 'Chưa có dự án.')),
-          h('button', { type: 'button', on: { click: () => { closeMenu(); location.hash = '#/projects'; } } }, 'Danh sách dự án…'));
-      } catch (x) { fail(x); }
-    };
+    const openList = () => window.QLOpenProjects();
     const newProject = async () => {
       const name = await askName('Dự án mới', ''); if (!name) return;
       try { const p = await api('POST', '/projects', { name, data: blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (x) { fail(x); }

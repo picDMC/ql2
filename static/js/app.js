@@ -311,8 +311,8 @@
     if (document.querySelector('.acct-menu')) return closeAcct();
     const guest = !!ME.guest, go = (hash) => () => { location.hash = hash; };
     const items = guest
-      ? [['Tài khoản', go('#/account')], ['Dự án trên trình duyệt', go('#/projects')], ['Đăng nhập / đăng ký', go('#/login')], ['Thông tin khuyến mãi', promoModal, 'promo']]
-      : [['Tài khoản', accountModal], ['Dự án trên Cloud', go('#/projects')], ['Các thiết bị của tôi', devicesModal], ['Thông tin khuyến mãi', promoModal, 'promo']];
+      ? [['Tài khoản', go('#/account')], ['Dự án trên trình duyệt', projectsDialog], ['Đăng nhập / đăng ký', go('#/login')], ['Thông tin khuyến mãi', promoModal, 'promo']]
+      : [['Tài khoản', accountModal], ['Dự án trên Cloud', projectsDialog], ['Các thiết bị của tôi', devicesModal], ['Thông tin khuyến mãi', promoModal, 'promo']];
     if (!guest && ME.role === 'admin') items.splice(1, 0, ['Người dùng', go('#/users')]);
     const m = h('div', { class: 'acct-menu', role: 'menu' }, items.map(([t, fn, c]) => h('button', { type: 'button', role: 'menuitem', class: c || '', on: { click: (e) => { e.stopPropagation(); closeAcct(); fn(); } } }, t)));
     m.addEventListener('keydown', (e) => {
@@ -442,20 +442,59 @@
   }
 
   // ---------- danh sách dự án ----------
-  function renameProject(p) {
+  function renameProject(p, done = projectsPage) {
     const input = h('input', { type: 'text', value: p.name, 'aria-label': 'Tên dự án' });
     const save = async () => {
       const name = input.value.trim(); if (!name) return toast('Nhập tên dự án.', true);
       try {
         const full = await api('GET', '/projects/' + p.id);   // PUT ghi đè data nên phải lấy bản đầy đủ trước
         await api('PUT', '/projects/' + p.id, { name, data: full.data });
-        d.close(); toast('Đã đổi tên dự án.'); projectsPage();
+        d.close(); toast('Đã đổi tên dự án.'); done();
       } catch (e) { fail(e); }
     };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
     const d = modal('Đổi tên dự án', input, h('div', { class: 'bar', style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn', on: { click: save } }, 'Lưu tên')));
     input.select();
   }
+  // ---------- hộp thoại Dự án nổi: không che phía sau, kéo thả được, cao/rộng theo số dự án ----------
+  let projDlg = null;
+  const closeProjects = () => { if (projDlg) { projDlg.remove(); projDlg = null; } };
+  async function projectsDialog() {
+    let list;
+    try { list = await api('GET', '/projects'); } catch (e) { return fail(e); }
+    const at = projDlg && { left: projDlg.style.left, top: projDlg.style.top };   // vẽ lại thì giữ nguyên vị trí
+    closeProjects();
+    const go = (hash) => { closeProjects(); location.hash = hash; };
+    const name = h('input', { type: 'text', placeholder: 'Tên dự án mới' });
+    const create = async () => {
+      if (!name.value.trim()) return toast('Nhập tên dự án.', true);
+      try { const p = await api('POST', '/projects', { name: name.value, data: blankProject() }); go(`#/p/${p.id}/settings`); } catch (e) { fail(e); }
+    };
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') create(); });
+    const head = h('div', { class: 'proj-head' }, h('b', {}, 'Dự án'), h('button', { type: 'button', class: 'proj-x', title: 'Đóng', 'aria-label': 'Đóng', on: { click: closeProjects } }, '×'));
+    const d = h('dialog', { class: 'proj-dlg', 'aria-label': 'Dự án' }, head,
+      h('div', { class: 'proj-body' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, name), h('button', { type: 'button', class: 'btn', on: { click: create } }, 'Tạo dự án')),
+        list.length ? h('div', { class: 'proj-list' }, h('table', { class: 'list' }, h('tr', {}, ['Dự án', 'Vai trò của bạn', 'Cập nhật', 'Ghi chú'].map((t) => h('th', {}, t))),
+          list.map((p) => h('tr', { class: 'row', on: { click: () => go(`#/p/${p.id}/sheet`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)),
+            h('td', {}, p.can_edit ? h('button', { type: 'button', class: 'btn alt sm', on: { click: (e) => { e.stopPropagation(); renameProject(p, projectsDialog); } } }, 'Đổi tên dự án') : null)))))
+          : h('p', { class: 'muted' }, 'Chưa có dự án nào.')));
+    head.addEventListener('pointerdown', (e) => {
+      if (e.button || e.target.closest('button')) return;
+      const r = d.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      head.setPointerCapture(e.pointerId);
+      head.onpointermove = (m) => {   // không cho kéo ra khỏi màn hình
+        d.style.left = Math.max(0, Math.min(m.clientX - dx, innerWidth - d.offsetWidth)) + 'px';
+        d.style.top = Math.max(0, Math.min(m.clientY - dy, innerHeight - head.offsetHeight)) + 'px';
+      };
+      head.onpointerup = head.onpointercancel = () => { head.onpointermove = null; };
+    });
+    d.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeProjects(); });
+    document.body.append(d); d.show(); projDlg = d;
+    Object.assign(d.style, at || { left: Math.max(0, (innerWidth - d.offsetWidth) / 2) + 'px', top: '80px' });
+  }
+  window.QLOpenProjects = projectsDialog;
+  window.addEventListener('hashchange', closeProjects);
+
   async function projectsPage() {
     const list = await api('GET', '/projects');
     const name = h('input', { type: 'text', placeholder: 'Tên dự án mới' });
