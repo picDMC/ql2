@@ -85,11 +85,6 @@
       const files = {};   // tải mẫu trước khi trừ lượt xuất
       for (const code of new Set(items.map((x) => x.tpl.code))) if (has.has(code)) files[code] = QLDocx.fromB64((await api('GET', `/projects/${proj.id}/templates/${code}`)).content);
         else if (QLDocx.BUILTIN[code]) files[code] = await QLDocx.builtin(code);
-      // PYC và BBNT công việc đang dùng cùng một file mẫu thì hai file xuất ra giống nhau: chỉ xuất biên bản
-      if (files.PYC && files['BBNT-CV'] && QLDocx.toB64(files.PYC) === QLDocx.toB64(files['BBNT-CV'])) {
-        items = items.filter((x) => x.tpl.code !== 'PYC'); delete files.PYC;
-        toast('Sheet Phiếu yêu cầu và Biên bản nghiệm thu đang dùng cùng một file mẫu: chỉ xuất 1 file.', true);
-      }
       const s = slot || await api('POST', '/export-slot');   // slot: máy chủ đã trừ lượt khi trả dữ liệu in
       const list = s.max_pages ? items.slice(0, s.max_pages) : items;
       const total = slot ? slot.total : items.length;
