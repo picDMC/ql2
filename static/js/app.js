@@ -775,12 +775,23 @@
           h('td', {}, u.active ? 'Đang dùng' : 'Đã khóa'),
           h('td', {}, h('button', { class: 'btn alt sm', on: { click: async () => { try { await api('PATCH', '/users/' + u.id, { active: !u.active }); usersPage(); } catch (e) { fail(e); } } } }, u.active ? 'Khóa' : 'Mở khóa')))))), 'users');
   }
+  // Tài khoản / đổi mật khẩu: hộp thoại nổi (có nút ×), không che giao diện đang làm việc
   function accountPage() {
-    if (ME.guest) return shell(h('div', {}, h('h2', {}, 'Tài khoản'), h('div', { class: 'card', style: 'max-width:520px' }, h('p', {}, 'Bạn đang dùng thử, chưa đăng nhập. Mọi chức năng lập hồ sơ đều dùng được, dữ liệu nằm trên trình duyệt này.'), h('p', { class: 'muted small' }, 'Đăng nhập để lưu đám mây, dùng nhiều thiết bị, làm việc nhiều người và phân vai trò. Dữ liệu dùng thử có thể chuyển lên tài khoản.'), h('a', { class: 'btn', href: '#/login' }, 'Đăng nhập / đăng ký'))), 'account');
-    const cur = h('input', { type: 'password', autocomplete: 'current-password' }), nx = h('input', { type: 'password', autocomplete: 'new-password' });
-    shell(h('div', {}, h('h2', {}, 'Tài khoản'), h('div', { class: 'card', style: 'max-width:420px' }, h('p', {}, `${ME.name} · ${ME.email}`),
-      h('div', { class: 'fld' }, h('label', {}, 'Mật khẩu hiện tại'), cur), h('div', { class: 'fld', style: 'margin:10px 0' }, h('label', {}, 'Mật khẩu mới (≥ 8 ký tự, có chữ và số)'), nx),
-      h('button', { class: 'btn', on: { click: async () => { try { const pe = pwErr(nx.value); if (pe) throw new Error(pe); await Auth.signIn(ME.email, cur.value); await Auth.setPassword(nx.value); cur.value = nx.value = ''; toast('Đã đổi mật khẩu.'); } catch (e) { fail(e); } } } }, 'Đổi mật khẩu'))), 'account');
+    if (ME.guest) return authPop('Tài khoản', h('div', {}, h('p', {}, 'Bạn đang dùng thử, chưa đăng nhập. Mọi chức năng lập hồ sơ đều dùng được, dữ liệu nằm trên trình duyệt này.'), h('p', { class: 'muted small' }, 'Đăng nhập để lưu đám mây, dùng nhiều thiết bị, làm việc nhiều người và phân vai trò. Dữ liệu dùng thử có thể chuyển lên tài khoản.'), h('a', { class: 'btn', href: '#/login' }, 'Đăng nhập / đăng ký')), null);
+    const err = h('div', { class: 'err', role: 'alert' });
+    const cur = h('input', { type: 'password', autocomplete: 'current-password', required: true }), nx = h('input', { type: 'password', autocomplete: 'new-password', required: true });
+    const form = h('form', { on: { submit: async (e) => {
+      e.preventDefault(); err.textContent = '';
+      const pe = pwErr(nx.value); if (pe) { err.textContent = pe; return; }
+      await working(form, 'Đang đổi…', async () => {
+        try { await Auth.signIn(ME.email, cur.value); await Auth.setPassword(nx.value); closeAuth(); toast('Đã đổi mật khẩu.'); }
+        catch (x) { err.textContent = x.message; }
+      });
+    } } },
+      h('p', {}, `${ME.name} · ${ME.email}`),
+      h('div', { class: 'fld' }, h('label', {}, 'Mật khẩu hiện tại'), cur), h('div', { class: 'fld', style: 'margin-top:10px' }, h('label', {}, 'Mật khẩu mới (≥ 8 ký tự, có chữ và số)'), nx), showPw(cur, nx),
+      err, h('button', { class: 'btn', type: 'submit' }, 'Đổi mật khẩu'));
+    authPop('Đổi mật khẩu', form, null);
   }
 
   // ---------- định tuyến ----------
@@ -801,13 +812,13 @@
     } catch (e) { if (e.status === 403) { dropCache(true); ME = null; route(); } }
   }
   let shown = null;   // địa chỉ của giao diện đang hiển thị bên dưới
-  const authKind = () => (/^#\/(login|signup)$/.test(location.hash) ? location.hash.slice(2) : '');
-  const openAuth = (kind) => (kind === 'signup' ? signupPage() : loginPage());
+  const authKind = () => (/^#\/(login|signup|account)$/.test(location.hash) ? location.hash.slice(2) : '');
+  const openAuth = (kind) => (kind === 'signup' ? signupPage() : kind === 'account' ? accountPage() : loginPage());
   async function route() {
     closeAcct();
-    // Khách đang xem một trang: chỉ mở hộp thoại, giữ nguyên trang phía sau
+    // Đang xem một trang: chỉ mở hộp thoại, giữ nguyên trang phía sau
     const kind = authKind();
-    if (kind && isGuest() && ME && ME.guest && shown !== null) {
+    if (kind && ME && shown !== null && (kind === 'account' ? isGuest() === !!ME.guest : isGuest() && ME.guest)) {
       history.replaceState(null, '', shown || location.pathname + location.search);
       return openAuth(kind);
     }
@@ -849,7 +860,7 @@
         if (parts[0] === 'login' || parts[0] === 'signup') { location.hash = afterLogin(); return; }
       }
       if (!CAT) { CAT = await catP; CAT.groups = [...new Set(CAT.templates.map((t) => t.group))]; }
-      if (isGuest() && (parts[0] === 'login' || parts[0] === 'signup')) {   // mở thẳng địa chỉ đăng nhập: dựng giao diện chính trước
+      if (parts[0] === 'account' || (isGuest() && (parts[0] === 'login' || parts[0] === 'signup'))) {   // mở thẳng địa chỉ hộp thoại: dựng giao diện chính trước
         await draftPage(); shown = '#/new';
         history.replaceState(null, '', shown);
         return openAuth(parts[0]);
@@ -859,7 +870,6 @@
       if (parts[0] === 'p' && parts[1]) return await projectPage(parts[1], parts[2] || 'sheet', pre);
       if (parts[0] === 'd' && parts[1]) return await docPage(parts[1], pre);
       if (parts[0] === 'users' && !ME.guest) return await usersPage();
-      if (parts[0] === 'account') return accountPage();
       return await projectsPage();
     } catch (e) {
       if (e.status === 401) return;
