@@ -430,6 +430,7 @@ table.xl-form.info{border:2px solid #00c;font-family:"Times New Roman",serif;fon
 
 /* Hộp thoại Dự án nổi (không che nền, kéo được) */
 dialog.proj-dlg{position:fixed;margin:0;z-index:50;padding:0;width:max-content;min-width:min(560px,96vw);max-width:96vw;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);box-shadow:0 10px 30px #0004}
+dialog.proj-dlg::backdrop{background:#0007}
 .proj-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:6px 8px 6px 14px;border-bottom:1px solid var(--line);cursor:move;user-select:none;touch-action:none}
 .proj-x{width:30px;height:30px;border:0;border-radius:4px;background:none;color:inherit;font-size:22px;line-height:1;cursor:pointer}.proj-x:hover{background:#dc2626;color:#fff}
 .proj-body{padding:12px 14px}.proj-list{max-height:55vh;overflow:auto;margin-top:10px}

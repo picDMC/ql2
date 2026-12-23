@@ -80,6 +80,7 @@
       const html = (list) => list.map((x) => R.renderRed(x.tpl, x.doc, proj, CAT)).join('\n');
       const files = {};   // tải mẫu trước khi trừ lượt xuất
       for (const code of new Set(items.map((x) => x.tpl.code))) if (has.has(code)) files[code] = QLDocx.fromB64((await api('GET', `/projects/${proj.id}/templates/${code}`)).content);
+        else if (QLDocx.BUILTIN[code]) files[code] = await QLDocx.builtin(code);
       // PYC và BBNT công việc đang dùng cùng một file mẫu thì hai file xuất ra giống nhau: chỉ xuất biên bản
       if (files.PYC && files['BBNT-CV'] && QLDocx.toB64(files.PYC) === QLDocx.toB64(files['BBNT-CV'])) {
         items = items.filter((x) => x.tpl.code !== 'PYC'); delete files.PYC;
@@ -92,13 +93,13 @@
       const doc = (body) => new Blob(['\ufeff', QLWord.build(body)], { type: 'application/msword' });
       if (toc) out.set(base + '-muc-luc.doc', doc(toc));
       let skip = '';   // nhật ký lỗi thì vẫn xuất các file còn lại
-      if (files['MAU-NKTC']) try { files['MAU-NKTC'] = await QLDocx.pages(files['MAU-NKTC'], 6, 7); }   // nhật ký: chỉ lặp trang 6–7
+      if (has.has('MAU-NKTC') && files['MAU-NKTC']) try { files['MAU-NKTC'] = await QLDocx.pages(files['MAU-NKTC'], 6, 7); }   // nhật ký: chỉ lặp trang 6–7
       catch (e) { fail(e); skip = 'MAU-NKTC'; delete files[skip]; }
       for (const code of Object.keys(files)) {
         const group = list.filter((x) => x.tpl.code === code).map((x) => ({ number: x.doc.number, data: { ...x.doc.data, cols: Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns])) } }));
         if (group.length) out.set(`${base}-${FILE_NAMES[code] || code}.docx`, (await QLDocx.fill(files[code], R, proj.data, group)).blob);
       }
-      const plain = list.filter((x) => !has.has(x.tpl.code) && x.tpl.code !== skip);
+      const plain = list.filter((x) => !has.has(x.tpl.code) && !files[x.tpl.code] && x.tpl.code !== skip);
       for (const code of new Set(plain.map((x) => x.tpl.code))) out.set(`${base}-${FILE_NAMES[code] || code}.doc`, doc(html(plain.filter((x) => x.tpl.code === code))));   // mỗi loại 1 file
       if (!out.size) return false;
       if (out.size === 1) { const [[name, blob]] = out; QLDocx.download(blob, name); }
@@ -209,7 +210,7 @@
   }
   function toast(msg, bad) {
     const t = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status' }, msg);
-    document.body.append(t); setTimeout(() => t.remove(), bad ? 6000 : 3000);
+    ([...document.querySelectorAll('dialog:modal')].pop() || document.body).append(t); setTimeout(() => t.remove(), bad ? 6000 : 3000);
   }
   const fail = (e) => toast(e.message, true);
   const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString('vi-VN') : '');
@@ -466,7 +467,7 @@
     const d = modal('Đổi tên dự án', input, h('div', { class: 'bar', style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn', on: { click: save } }, 'Lưu tên')));
     input.select();
   }
-  // ---------- hộp thoại Dự án nổi: không che phía sau, kéo thả được, cao/rộng theo số dự án ----------
+  // ---------- hộp thoại Dự án: nằm trên cùng, khóa giao diện phía sau, kéo thả được, cao/rộng theo số dự án ----------
   let projDlg = null;
   const closeProjects = () => { if (projDlg) { projDlg.remove(); projDlg = null; } };
   async function projectsDialog() {
@@ -499,7 +500,8 @@
       head.onpointerup = head.onpointercancel = () => { head.onpointermove = null; };
     });
     d.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeProjects(); });
-    document.body.append(d); d.show(); projDlg = d;
+    d.addEventListener('cancel', (e) => { e.preventDefault(); closeProjects(); });
+    document.body.append(d); d.showModal(); projDlg = d;
     Object.assign(d.style, at || { left: Math.max(0, (innerWidth - d.offsetWidth) / 2) + 'px', top: '80px' });
   }
   window.QLOpenProjects = projectsDialog;

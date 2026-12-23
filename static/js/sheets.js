@@ -433,7 +433,7 @@
     function askName(title, value) {
       return new Promise((done) => {
         let out = '';
-        const input = h('input', { type: 'text', value, maxlength: 200, placeholder: 'Ví dụ: Nhà ở gia đình anh A', 'aria-label': 'Tên dự án' });
+        const input = h('input', { type: 'text', value, maxlength: 200, placeholder: 'Ví dụ: Trung tâm hành chính TP. Đà Nẵng', 'aria-label': 'Tên dự án' });
         const d = h('dialog', { class: 'xl-dialog name-dlg' }, h('form', { on: { submit: (e) => { e.preventDefault(); out = input.value.trim(); if (!out) return input.focus(); d.close(); } } },
           h('h3', {}, title), h('div', { class: 'fld' }, h('label', {}, 'Tên dự án'), input),
           h('div', { class: 'bar' }, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn alt', on: { click: () => { out = ''; d.close(); } } }, 'Hủy'), h('button', { type: 'submit', class: 'btn' }, 'Lưu'))));
@@ -546,7 +546,7 @@
         const title = SUB_DOCS[key]
           ? SUB_DOCS[key].map(([c, l]) => h('button', { type: 'button', class: 'btn sm ' + (c === code ? '' : 'alt'), 'aria-pressed': String(c === code), on: { click: () => { if (c !== code) { sub[key] = c; draw(); } } } }, l))
           : [h('b', {}, label)];
-        bar.replaceChildren(...[...title, h('span', { class: 'muted small' }, saved ? name : tpl ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
+        bar.replaceChildren(...[...title, h('span', { class: 'muted small' }, saved ? name : tpl || D.BUILTIN[code] ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
           key === 'm_cv' ? button('Xuất hàng loạt', () => batchWork(code), 'ok') : null,
           key === 'm_nk' ? button('Xuất hàng loạt', batchDiary, 'ok') : null,
           canEdit ? button(saved ? 'Đổi file' : 'Tải file Word lên', pick, 'ok') : null,
@@ -556,6 +556,7 @@
       async function show(buf) {
         saved = !!buf; ed = null;
         let data = buf;
+        if (!data && D.BUILTIN[code]) { name = `${code}.docx`; data = await D.builtin(code); }   // mẫu có sẵn; sửa thì lưu thành mẫu riêng
         if (!data && canEdit) {   // chưa tải file lên: dựng .docx từ mẫu có sẵn (hoặc trang trắng); chỉ lưu khi có sửa
           name = `${code}.docx`;
           data = await window.QLWordUI.fromHtml(tpl ? R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) : '');
@@ -1257,7 +1258,6 @@
       if (ME.guest) return ctx.needLogin();
       try {
         if (active.flush) await active.flush();   // lưu mẫu đang sửa dở trước khi trộn
-        if (!(await listTemplates()).some((m) => m.code === 'MAU-NKTC')) return toast('Hãy tải file Word nhật ký lên sheet Nhật ký TC trước.', true);
         const picked = build('vl').grid.selected();
         renumber(bang.vatlieu); autoFill(bang.vatlieu, proj.data.tien_do_tc || {});
         const items = await diaryItems(bang.vatlieu, picked);
@@ -1278,12 +1278,9 @@
         if (what.has('ht')) items.push(...sampleDocs(tpl('BBLM-BT'), rows, picked, proj, true));
         if (what.has('dv')) items.push(...sampleDocs(tpl('BBLM-VL'), rows, picked, proj, false));
         if (what.has('nk')) {
-          if (!draft && (await listTemplates()).some((m) => m.code === 'MAU-NKTC')) {
-            const diary = await diaryItems(rows, picked);
-            if (!diary) return;
-            items.push(...diary);
-          }
-          else toast('Bỏ qua nhật ký: chưa tải file Word lên sheet Nhật ký TC.', true);
+          const diary = await diaryItems(rows, picked);
+          if (!diary) return;
+          items.push(...diary);
         }
         const toc = what.has('list') ? listHtml(rows, picked) : '';
         if (!items.length && !toc) return toast('Không có dữ liệu để xuất.', true);

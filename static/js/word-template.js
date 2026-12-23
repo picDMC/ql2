@@ -94,7 +94,7 @@
     add(val('ten_vat_lieu'), 'Tên vật liệu', 'Vật liệu nghiệm thu', 'Đối tượng nghiệm thu');
     add(val('vi_tri'), 'Vị trí', 'Vị trí sử dụng');
     // nhật ký thi công: công việc và hao phí theo định mức TT38
-    add(val('cong_viec'), 'Công việc thực hiện', 'Công việc thi công', 'Nội dung công việc', 'Nội dung thi công');
+    add(val('cong_viec'), 'Công việc thực hiện', 'Công việc thi công', 'Công việc triển khai trong ngày', 'Nội dung công việc', 'Nội dung thi công');
     add(val('vat_lieu'), 'Vật liệu', 'Vật liệu sử dụng', 'Vật tư', 'Vật tư, vật liệu');
     add(val('nhan_cong'), 'Nhân công', 'Nhân lực', 'Nhân lực thi công', 'Tình hình nhân lực');
     add(val('may_thi_cong'), 'Máy thi công', 'Thiết bị', 'Thiết bị thi công', 'Máy móc, thiết bị', 'Máy móc, thiết bị thi công');
@@ -564,5 +564,12 @@
     return window.QLWordUI.wrap({ xml, page: el, render, pmap, onChange, save });
   }
 
-  window.QLDocx = { editor, fill, pages, inspect, zip, toB64, fromB64, download };
+  // Mẫu Word có sẵn cho mọi người dùng (dự án chưa tải mẫu riêng thì dùng file này)
+  const BUILTIN = { 'MAU-NKTC': '/data/mau/MAU-NKTC.docx' };
+  async function builtin(code) {
+    const r = await fetch(BUILTIN[code]);
+    if (!r.ok) throw new Error('Không tải được file mẫu có sẵn.');
+    return r.arrayBuffer();
+  }
+  window.QLDocx = { BUILTIN, builtin, editor, fill, pages, inspect, zip, toB64, fromB64, download };
 })();
