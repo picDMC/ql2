@@ -234,6 +234,9 @@
       syncFmt();
     }
 
+    // File .doc đổi sang .docx có thể mất vài thành phần: báo để người dùng kiểm tra
+    const warnLost = (doc) => { if (doc.lost.length) alert(`Đã chuyển sang .docx, nhưng không giữ được: ${doc.lost.join(', ')}.\nNếu cần giữ, hãy mở bằng Word, Lưu thành .docx rồi tải lại.`); };
+
     // ----- Biên bản Word: xem & sửa -----
     let docSaving = Promise.resolve();
     function docSheet(key) {
@@ -258,14 +261,13 @@
       };
       const button = (text, fn, cls) => h('button', { type: 'button', class: 'btn sm ' + (cls || 'alt'), on: { click: fn } }, text);
       const pick = () => {
-        const input = h('input', { type: 'file', accept: '.docx', on: { change: async () => {
+        const input = h('input', { type: 'file', accept: '.doc,.docx', on: { change: async () => {
           const file = input.files[0];
           if (!file) return;
-          if (!/\.docx$/i.test(file.name) || file.size > 2e6) return toast('Chọn file .docx tối đa 2 MB.', true);
           try {
-            const buf = await file.arrayBuffer();
+            const doc = await window.QLDoc.read(file), buf = doc.buf;   // .doc được đổi sang .docx ngay tại đây
             await D.editor(buf, false);   // kiểm tra đọc được trước khi lưu
-            await flush(); name = file.name; await put(new Blob([buf])); await show(buf);
+            await flush(); name = doc.name; await put(new Blob([buf])); await show(buf); warnLost(doc);
           } catch (e) { fail(e); }
         } } });
         input.click();
@@ -278,7 +280,7 @@
           ed && canEdit ? button('Xóa file', async () => { if (!confirm('Xóa file mẫu của sheet này?')) return; try { pending = false; await docSaving; await api('DELETE', url); state.textContent = ''; await show(null); } catch (e) { fail(e); } }) : null].filter(Boolean));
         if (ed) body.replaceChildren(ed.el);
         else if (tpl) body.replaceChildren(h('div', { class: 'preview', html: R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) }));
-        else body.replaceChildren(h('p', { class: 'xl-note' }, 'Tải file .docx lên để xem và chỉnh sửa tại đây.'));
+        else body.replaceChildren(h('p', { class: 'xl-note' }, 'Tải file Word (.doc, .docx) lên để xem và chỉnh sửa tại đây.'));
       }
       flushDoc = flush;
       if (draft) body.replaceChildren(h('p', { class: 'xl-note' }, 'Bấm nút Lưu để đặt tên dự án trước khi dùng sheet này.'));
@@ -360,16 +362,16 @@
         } } }, '✕') : null].filter(Boolean));
       function upload(t) {
         if (draft) return toast('Bấm nút Lưu để đặt tên dự án trước khi tải mẫu.', true);
-        const pick = h('input', { type: 'file', accept: '.docx', on: { change: async () => {
+        const pick = h('input', { type: 'file', accept: '.doc,.docx', on: { change: async () => {
           const file = pick.files[0];
           if (!file) return;
-          if (!/\.docx$/i.test(file.name)) return toast('Chỉ nhận file .docx (mở file .doc bằng Word rồi Lưu thành .docx).', true);
-          if (file.size > 2e6) return toast('File mẫu tối đa 2 MB (hãy nén bớt ảnh trong file).', true);
           try {
-            const buf = await file.arrayBuffer(), n = await window.QLDocx.inspect(buf, R, t);
+            const doc = await window.QLDoc.read(file), buf = doc.buf;
+            if (buf.byteLength > 2e6) return toast('File mẫu tối đa 2 MB (hãy nén bớt ảnh trong file).', true);
+            const n = await window.QLDocx.inspect(buf, R, t);
             if (!n) return toast('Không nhận diện được vị trí điền nào. Mẫu cần có nhãn như "Dự án:", "Địa điểm xây dựng:", "Ông (Bà):".', true);
-            await api('PUT', `/projects/${proj.id}/templates/${t.code}`, { name: file.name, content: window.QLDocx.toB64(buf) });
-            paint(t, file.name); toast(`Đã lưu mẫu ${t.code}: nhận diện ${n} vị trí điền. Hãy xuất thử 1 biên bản để kiểm tra.`);
+            await api('PUT', `/projects/${proj.id}/templates/${t.code}`, { name: doc.name, content: window.QLDocx.toB64(buf) });
+            paint(t, doc.name); toast(`Đã lưu mẫu ${t.code}: nhận diện ${n} vị trí điền. Hãy xuất thử 1 biên bản để kiểm tra.`); warnLost(doc);
           } catch (e) { fail(e); }
         } } });
         pick.click();

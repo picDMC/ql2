@@ -6,6 +6,7 @@ Web app lập hồ sơ quản lý chất lượng công trình xây dựng: biê
 - Tự động lưu lên đám mây (Supabase PostgreSQL) sau mỗi lần sửa; kiểm tra xung đột khi hai người cùng sửa.
 - 23 biểu mẫu lấy từ hai file mẫu (`app/data/bieu-mau-nghiem-thu.json`).
 - Không có luồng gửi đi duyệt: người lập tự điền, tự sửa bất cứ lúc nào, rồi in.
+- Tải Word lên (mẫu riêng, sheet biên bản): nhận `.doc` và `.docx`; `.doc` được đổi sang `.docx` ngay trên trình duyệt (`static/js/doc2docx.js`), không giữ ảnh, đầu/chân trang, đánh số tự động.
 - Xuất Word: tab In hàng loạt gom biên bản theo biểu mẫu và ngày, bấm **Tải file Word** được một file `.doc` (mỗi biên bản một trang A4) để mở bằng Word, chỉnh và in. Từng biên bản cũng có nút Tải file Word riêng. Muốn `.docx`: mở file trong Word rồi Lưu thành `.docx`. Vẫn có In / Lưu PDF.
 
 ## Bảng tính kiểu Excel
