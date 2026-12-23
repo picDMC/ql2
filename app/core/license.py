@@ -39,8 +39,8 @@ def is_pro(user):
     return user['role'] == 'admin' or bool(user.get('pro'))
 
 
-def check_new_member(actor, project_id):
-    """Hạn mức thành viên tính theo gói của người tạo dự án; quản trị hệ thống không giới hạn."""
+def check_new_member(actor, project_id, email, now):
+    """Hạn mức thành viên tính theo gói của người tạo dự án; quản trị hệ thống không giới hạn. Lời mời đang chờ cũng chiếm chỗ."""
     from .auth import admin_emails
     if actor['role'] == 'admin':
         return
@@ -49,7 +49,9 @@ def check_new_member(actor, project_id):
     if owner and owner['email'].lower() in admin_emails():
         return
     plan = 'pro' if owner and owner.get('pro') else 'free'
-    n = db.one('SELECT count(*) AS n FROM public.project_members WHERE project_id=%s AND user_id<>%s', (project_id, owner_id))['n']
+    n = db.one('SELECT (SELECT count(*) FROM public.project_members WHERE project_id=%s AND user_id<>%s) '
+               '+ (SELECT count(*) FROM public.project_invites WHERE project_id=%s AND email<>%s AND expires_at>%s) AS n',
+               (project_id, owner_id, project_id, email, now))['n']
     if n >= MEMBER_LIMITS[plan]:
         more = ' Nâng cấp Pro để thêm người.' if plan == 'free' else ''
         raise HTTPException(402, f'Dự án {"Free" if plan == "free" else "Pro"} chỉ được mời tối đa {MEMBER_LIMITS[plan]} thành viên.{more}')

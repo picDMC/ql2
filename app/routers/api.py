@@ -6,22 +6,26 @@ import json
 import os
 import re
 import time
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from .. import db
-from ..core import license
+from ..core import license, mail
 from ..core.auth import (
     admin_emails,
     audit,
+    background,
     current_user,
     forget_profile,
     is_system_admin,
     new_id,
     now_iso,
     system_admin,
+    token_email,
 )
+from ..core.config import limiter
 
 router = APIRouter(prefix='/api')
 
@@ -256,20 +260,100 @@ def _set_member(pid, user_id, party):
            'ON CONFLICT (project_id,user_id) DO UPDATE SET party = excluded.party', (pid, user_id, party))
 
 
+INVITE_DAYS = 7
+_invites_ready = False
+
+
+def _ensure_invites():
+    global _invites_ready
+    if _invites_ready:
+        return
+    db.run('create table if not exists public.project_invites (id text primary key, project_id text not null, email text not null, '
+           'party text not null, invited_by text not null, created_at text not null, expires_at text not null, unique (project_id, email))')
+    db.run('alter table public.project_invites enable row level security')
+    _invites_ready = True
+
+
+def _later(days):
+    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+
+
+_EMAIL = re.compile(r'^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$')
+
+
 @router.post('/projects/{pid}/members')
-def members_add(pid: str, body: dict = Body(...), u=Depends(current_user)):
+@limiter.limit('30/hour')
+def members_add(request: Request, pid: str, body: dict = Body(...), u=Depends(current_user)):
+    """Mời theo email. Không tra bảng tài khoản nên phản hồi giống nhau dù email đã đăng ký hay chưa."""
     guard(u, pid, 'edit')
-    m = db.one('SELECT id::text AS id FROM public.profiles WHERE lower(email) = %s AND active', (str(body.get('email') or '').strip().lower(),))
-    if not m:
-        return err(404, 'Không có tài khoản với email này. Người đó cần đăng ký tài khoản (màn hình đăng nhập) trước.')
+    email = str(body.get('email') or '').strip().lower()
+    if len(email) > 254 or not _EMAIL.match(email):
+        return err(400, 'Email không hợp lệ.')
     party = str(body.get('party') or 'nttc')
     if party not in PARTIES:
         return err(400, 'Vai trò không hợp lệ.')
-    if _is_creator(pid, m['id']):
-        return err(400, 'Người tạo dự án luôn là quản trị dự án.')
-    if not _is_member(pid, m['id']):
-        license.check_new_member(u, pid)
-    _set_member(pid, m['id'], party)
+    m = db.one('SELECT m.user_id FROM public.project_members m JOIN public.profiles p ON p.id::text = m.user_id '
+               'WHERE m.project_id = %s AND lower(p.email) = %s', (pid, email))
+    if m:   # đã là thành viên (danh sách thành viên đã hiện email này): chỉ đổi vai trò
+        if _is_creator(pid, m['user_id']):
+            return err(400, 'Người tạo dự án luôn là quản trị dự án.')
+        _set_member(pid, m['user_id'], party)
+        return {'ok': True, 'message': 'Đã đổi vai trò.'}
+    _ensure_invites()
+    now = now_iso()
+    license.check_new_member(u, pid, email, now)
+    db.run('INSERT INTO public.project_invites (id,project_id,email,party,invited_by,created_at,expires_at) VALUES (%s,%s,%s,%s,%s,%s,%s) '
+           'ON CONFLICT (project_id,email) DO UPDATE SET party = excluded.party, invited_by = excluded.invited_by, '
+           'created_at = excluded.created_at, expires_at = excluded.expires_at', (new_id(), pid, email, party, u['id'], now, _later(INVITE_DAYS)))
+    name = db.one('SELECT name FROM public.projects WHERE id = %s', (pid,))['name']
+    background(mail.send, email, 'Lời mời tham gia dự án hồ sơ chất lượng',
+               f'{u["name"]} mời bạn tham gia dự án "{name}".\n\nMở {mail.app_url()} rồi đăng nhập (hoặc đăng ký) bằng đúng email {email} '
+               f'để chấp nhận. Lời mời có hạn {INVITE_DAYS} ngày. Nếu bạn không quen người gửi, hãy bỏ qua thư này.')
+    audit(u['id'], 'invite_create', pid)
+    return {'ok': True, 'link': mail.app_url(), 'emailed': mail.configured(),
+            'message': 'Đã tạo lời mời. Người nhận đăng nhập bằng đúng email này để chấp nhận.'}
+
+
+@router.get('/projects/{pid}/invites')
+def project_invites(pid: str, u=Depends(current_user)):
+    guard(u, pid, 'edit')
+    _ensure_invites()
+    return db.all_('SELECT id, email, party, expires_at FROM public.project_invites WHERE project_id = %s AND expires_at > %s ORDER BY created_at',
+                   (pid, now_iso()))
+
+
+@router.get('/invites')
+def my_invites(request: Request, u=Depends(current_user)):
+    _ensure_invites()
+    return db.all_('SELECT i.id, i.party, i.expires_at, p.name AS project_name, f.name AS invited_by_name FROM public.project_invites i '
+                   'JOIN public.projects p ON p.id = i.project_id AND p.deleted = 0 LEFT JOIN public.profiles f ON f.id::text = i.invited_by '
+                   'WHERE i.email = %s AND i.expires_at > %s ORDER BY i.created_at', (token_email(request), now_iso()))
+
+
+@router.post('/invites/{iid}/accept')
+def invite_accept(iid: str, request: Request, u=Depends(current_user)):
+    _ensure_invites()
+    # xóa và lấy trong 1 lệnh: lời mời chỉ dùng được một lần, đúng email được mời
+    i = db.one('DELETE FROM public.project_invites i USING public.projects p WHERE i.id = %s AND i.email = %s AND i.expires_at > %s '
+               'AND p.id = i.project_id AND p.deleted = 0 RETURNING i.project_id, i.party', (iid, token_email(request), now_iso()))
+    if not i:
+        return err(404, 'Lời mời không tồn tại hoặc đã hết hạn.')
+    db.run('INSERT INTO public.project_members (project_id,user_id,party) VALUES (%s,%s,%s) ON CONFLICT (project_id,user_id) DO NOTHING',
+           (i['project_id'], u['id'], i['party']))
+    audit(u['id'], 'invite_accept', i['project_id'])
+    return {'ok': True, 'project_id': i['project_id']}
+
+
+@router.delete('/invites/{iid}')
+def invite_delete(iid: str, request: Request, u=Depends(current_user)):
+    """Người được mời từ chối, hoặc quản trị dự án thu hồi."""
+    _ensure_invites()
+    i = db.one('SELECT project_id, email FROM public.project_invites WHERE id = %s', (iid,))
+    if not i:
+        return err(404, 'Không tìm thấy lời mời.')
+    if i['email'] != token_email(request):
+        guard(u, i['project_id'], 'edit')
+    db.run('DELETE FROM public.project_invites WHERE id = %s', (iid,))
     return {'ok': True}
 
 
@@ -323,11 +407,7 @@ def _nat(s):
     return [(0, int(x), '') if x.isdigit() else (1, 0, x.lower()) for x in re.findall(r'\d+|\D+', str(s))]
 
 
-@router.get('/projects/{pid}/print')
-def docs_print(pid: str, request: Request, u=Depends(current_user)):
-    """Dữ liệu cho in hàng loạt: lọc theo biểu mẫu, khoảng ngày cập nhật."""
-    guard(u, pid)
-    q = request.query_params
+def _print_rows(pid, q):
     codes = q['templates'].split(',') if q.get('templates') else None
     sql, args = DOC_SELECT + ' WHERE d.project_id = %s AND d.deleted = 0', [pid]
     if codes:
@@ -338,17 +418,37 @@ def docs_print(pid: str, request: Request, u=Depends(current_user)):
     if q.get('to'):
         rows = [d for d in rows if d['updated_at'] <= q['to'] + 'T23:59:59.999Z']
     rows.sort(key=lambda d: (ORDER.get(d['template_code'], -1), _nat(d['number']), _nat(d['created_at'])))
-    return JSONResponse([doc_out(d, True) for d in rows])
+    return rows
 
 
-@router.get('/projects/{pid}/export')
+@router.get('/projects/{pid}/print')
+def docs_print_list(pid: str, request: Request, u=Depends(current_user)):
+    """Gom biên bản để xem trước: Free chỉ nhận danh sách (không có nội dung)."""
+    guard(u, pid)
+    full = license.is_pro(u)
+    return JSONResponse([doc_out(d, full) for d in _print_rows(pid, request.query_params)])
+
+
+@router.post('/projects/{pid}/print')
+def docs_print(pid: str, request: Request, u=Depends(current_user)):
+    """Nội dung để in/xuất hàng loạt: trừ 1 lượt và cắt theo gói ngay tại máy chủ."""
+    guard(u, pid)
+    rows = _print_rows(pid, request.query_params)
+    if not rows:
+        return {'docs': [], 'total': 0, 'max_pages': None, 'left': None}
+    slot = license.export_slot(u)
+    return JSONResponse({**slot, 'total': len(rows), 'docs': [doc_out(d, True) for d in rows[:slot['max_pages']]]})
+
+
+@router.post('/projects/{pid}/export')
 def project_export(pid: str, u=Depends(current_user)):
     guard(u, pid)
     p = db.one('SELECT * FROM public.projects WHERE id = %s', (pid,))
     rows = db.all_(DOC_SELECT + ' WHERE d.project_id = %s AND d.deleted = 0 ORDER BY d.created_at', (pid,))
-    t = now_iso()
-    out = {'exported_at': t, 'project': {'id': p['id'], 'name': p['name'], 'data': parse(p['data'])}, 'documents': [doc_out(d, True) for d in rows]}
-    return JSONResponse(out, headers={'Content-Disposition': f'attachment; filename="sao-luu-{p["id"][:8]}-{t[:10]}.json"'})
+    slot = license.export_slot(u)
+    kept = rows[:slot['max_pages']]
+    return JSONResponse({**slot, 'exported_at': now_iso(), 'total_documents': len(rows), 'truncated': len(kept) < len(rows),
+                         'project': {'id': p['id'], 'name': p['name'], 'data': parse(p['data'])}, 'documents': [doc_out(d, True) for d in kept]})
 
 
 @router.post('/projects/{pid}/documents')

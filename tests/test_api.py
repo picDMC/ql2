@@ -1,5 +1,5 @@
 """Kiểm tra API: đăng nhập (Bearer), phân quyền, lưu tự động, xung đột phiên bản, in hàng loạt."""
-from .conftest import make_user
+from .conftest import join, make_user
 
 
 def test_toan_bo_luong(client):
@@ -23,9 +23,8 @@ def test_toan_bo_luong(client):
     p = c.post('/api/projects', headers=admin, json={'name': 'Dự án thử', 'data': {'du_an': 'X'}}).json()
     assert p['id']
     assert c.get(f'/api/projects/{p["id"]}', headers=gs).status_code == 403            # người ngoài dự án
-    assert c.post(f'/api/projects/{p["id"]}/members', headers=admin, json={'email': 'gs@test.vn', 'party': 'tvgs'}).status_code == 200
-    assert c.post(f'/api/projects/{p["id"]}/members', headers=admin, json={'email': 'tc@test.vn', 'party': 'nttc'}).status_code == 200
-    assert c.post(f'/api/projects/{p["id"]}/members', headers=admin, json={'email': 'khong@co.vn', 'party': 'nttc'}).status_code == 404
+    join(c, p['id'], admin, gs, 'gs@test.vn', 'tvgs')
+    join(c, p['id'], admin, tc, 'tc@test.vn')
     assert len(c.get(f'/api/projects/{p["id"]}/members', headers=gs).json()) == 3
 
     def mk(code, pile):
@@ -42,7 +41,7 @@ def test_toan_bo_luong(client):
     d2 = mk('NT-CKN-02', 'C01')
     assert c.put(f'/api/documents/{d2["id"]}', headers=gs, json={'version': 1, 'number': '02', 'data': {'f': {'doi_tuong_coc_so': 'C01'}}}).status_code == 403   # không phải admin
 
-    pr = c.get(f'/api/projects/{p["id"]}/print?templates=NT-CKN-01,NT-CKN-02', headers=gs).json()
+    pr = c.get(f'/api/projects/{p["id"]}/print?templates=NT-CKN-01,NT-CKN-02', headers=admin).json()
     assert len(pr) == 2 and pr[0]['template_code'] == 'NT-CKN-01' and pr[0]['data']   # in hàng loạt đúng thứ tự
     assert c.post(f'/api/projects/{p["id"]}/documents', headers=admin, json={'template_code': 'TN-CKN-01'}).status_code == 400
     assert c.put(f'/api/projects/{p["id"]}', headers=gs, json={'name': 'đổi', 'data': {}}).status_code == 403
@@ -52,8 +51,8 @@ def test_toan_bo_luong(client):
     assert c.put(url, headers=admin, json={'version': 0, 'bang': bang}).status_code == 409             # xung đột phiên bản
     kept = c.put(f'/api/projects/{p["id"]}', headers=admin, json={'name': 'Dự án thử', 'data': {'du_an': 'Y'}}).json()
     assert kept['data']['bang']['tiendo'] == bang['tiendo']                                        # sửa thông tin không mất bảng
-    ex = c.get(f'/api/projects/{p["id"]}/export', headers=tc)
-    assert ex.status_code == 200 and 'attachment' in ex.headers['content-disposition']
+    ex = c.post(f'/api/projects/{p["id"]}/export', headers=tc)
+    assert ex.status_code == 200 and ex.json()['documents']
     assert c.delete(f'/api/documents/{d2["id"]}', headers=admin).status_code == 200
     assert len(c.get(f'/api/projects/{p["id"]}/documents', headers=gs).json()) == 1
     assert c.get('/api/documents/' + d1['id'], headers=gs).json()['updated_by_name'] == 'admin'

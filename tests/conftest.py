@@ -15,7 +15,7 @@ create schema if not exists auth;
 create table if not exists auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}'::jsonb);
 create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
 """
-RESET = "drop table if exists public.comments, public.project_templates; truncate public.audit, public.documents, public.project_members, public.projects"
+RESET = "drop table if exists public.comments, public.project_templates, public.project_invites; truncate public.audit, public.documents, public.project_members, public.projects"
 
 
 @pytest.fixture(scope='session')
@@ -52,6 +52,11 @@ def client(dbready, monkeypatch):
     db.run(RESET.split(';')[0])
     db.run(RESET.split(';')[1])
     monkeypatch.setattr('app.routers.api._comments_ready', False)
+    monkeypatch.setattr('app.routers.api._invites_ready', False)
+    from app.core.config import limiter
+    limiter.reset()
+    from app.routers.api import _ensure_invites
+    _ensure_invites()
     return TestClient(app)
 
 
@@ -64,3 +69,10 @@ def make_user(email):
     db.run('insert into auth.users (id, email) values (%s,%s) on conflict do nothing', (uid, email))
     return uid, {'Authorization': f'Bearer t|{uid}|{email}', 'X-Device-Id': uid,
                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537'}
+
+
+def join(c, pid, manager, member, email, party='nttc'):
+    """Mời rồi chấp nhận."""
+    assert c.post(f'/api/projects/{pid}/members', headers=manager, json={'email': email, 'party': party}).status_code == 200
+    iid = c.get('/api/invites', headers=member).json()[0]['id']
+    assert c.post(f'/api/invites/{iid}/accept', headers=member).status_code == 200

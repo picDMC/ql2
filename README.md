@@ -47,7 +47,7 @@ render.yaml · Dockerfile · generate-config.sh · .github/workflows/ci.yml
 ## Cài đặt
 
 1. **Supabase**: tạo project. Mở **SQL Editor**, chạy `scripts/migrations/001_init.sql` một lần. Lấy `Project URL` và khóa `anon` (Project Settings → API); chuỗi kết nối **Session pooler** (Connect) làm `DATABASE_URL` (Render không có IPv6).
-   **Authentication → URL Configuration**: đặt *Site URL* = địa chỉ `qlcl-frontend` (thư xác nhận và đặt lại mật khẩu quay về đây). Có thể tắt "Confirm email" nếu không cần xác nhận.
+   **Authentication → URL Configuration**: đặt *Site URL* = địa chỉ `qlcl-frontend` (thư xác nhận và đặt lại mật khẩu quay về đây). Giữ "Confirm email" luôn bật (cần cho lời mời).
 2. **Render**: New → Blueprint (đọc `render.yaml`), hoặc tạo tay 2 dịch vụ như bảng trên. Biến môi trường:
    - `qlcl-frontend`: `API_BASE_URL` (địa chỉ `qlcl-api`), `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
    - `qlcl-api`: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `FRONTEND_URL` (địa chỉ `qlcl-frontend`, nhiều địa chỉ cách nhau dấu phẩy; sai sẽ bị CORS chặn), `ADMIN_EMAILS`.
@@ -79,6 +79,10 @@ Chạy thêm `scripts/migrations/005_license.sql` **trước khi deploy**. Nên 
 
 2. **Vai trò trong dự án**: Quản trị dự án được sửa hồ sơ, quản lý thành viên; CĐT, TVQLDA, TVGS xem và bình luận; vai trò khác chỉ xem. Chỉ người tạo (hoặc admin) được xóa dự án.
 3. **Admin hệ thống** chỉ theo `ADMIN_EMAILS`: menu Người dùng, xem mọi dự án (ghi `audit` hành động `admin_view`).
+
+**Mời thành viên** (chạy `scripts/migrations/007_invites.sql`): quản trị dự án mời theo email, người được mời đăng nhập đúng email đó rồi chấp nhận hoặc từ chối; hạn 7 ngày. **Bắt buộc bật "Confirm email"** trong Supabase, nếu không ai cũng có thể đăng ký bằng email của người khác để nhận lời mời. Gửi thư tự động: đặt `RESEND_API_KEY`, `MAIL_FROM`, `APP_URL`; không đặt thì người mời tự nhắn cho người nhận.
+
+In hàng loạt và sao lưu JSON được máy chủ trừ lượt và cắt theo gói. Mở từng biên bản thì thành viên vẫn đọc được nội dung.
 
 Biến tùy chỉnh: `FREE_PROJECTS`, `FREE_EXPORTS_PER_DAY`, `FREE_PAGES`, `FREE_MEMBERS`, `PRO_MEMBERS`, `FREE_DEVICES`, `DEVICE_LIMIT`. Giới hạn số trang và in thử thực hiện ở trình duyệt nên người rành kỹ thuật có thể vượt qua.
 

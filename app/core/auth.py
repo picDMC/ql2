@@ -121,7 +121,7 @@ def ensure_profile(uid, email, name):
     want_admin = email in admin_emails()
     if not p:
         db.run('INSERT INTO public.profiles (id, email, name, role) VALUES (%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING',
-               (uid, email, name or email.split('@')[0], 'admin' if want_admin else 'user'))
+               (uid, email, name or email.split('@')[0], 'user'))
         p = license.profile(uid)
     p['role'] = 'admin' if want_admin else 'user'
     if len(_profiles) > _CACHE_MAX:
@@ -144,6 +144,11 @@ def current_user(request: Request):
     if p['role'] != 'admin':   # quản trị không giới hạn thiết bị
         devices.enforce(p['id'], request, devices.DEVICE_LIMIT if p['pro'] else devices.FREE_DEVICES)
     return p
+
+
+def token_email(request: Request):
+    """Email của phiên đăng nhập, lấy từ Supabase (không lấy từ bảng profiles)."""
+    return _verify(bearer(request))[1]
 
 
 def is_system_admin(request: Request):

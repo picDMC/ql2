@@ -2,7 +2,7 @@
 from app import db
 from app.core import auth
 
-from .conftest import make_user
+from .conftest import join, make_user
 
 
 def test_ban_quyen(client):
@@ -43,15 +43,51 @@ def test_kich_hoat_lai_khong_cong_don(client):
 def test_han_muc_free(client):
     c = client
     _, chu = make_user('chu@test.vn')
-    ids = [make_user(f'tv{i}@test.vn')[0] for i in range(3)]
+    tv = [make_user(f'tv{i}@test.vn')[1] for i in range(3)]
     pid = c.post('/api/projects', headers=chu, json={'name': 'P'}).json()['id']
     url = f'/api/projects/{pid}/members'
-    for i in (0, 1):
-        assert c.post(url, headers=chu, json={'email': f'tv{i}@test.vn'}).status_code == 200
-    assert c.post(url, headers=chu, json={'email': 'tv1@test.vn', 'party': 'tvgs'}).status_code == 200   # đổi vai trò không tính thêm
-    assert c.post(url, headers=chu, json={'email': 'tv2@test.vn'}).status_code == 402
-    assert c.put(f'{url}/{ids[2]}', headers=chu, json={'party': 'nttc'}).status_code == 404             # không lách qua PUT
+    join(c, pid, chu, tv[0], 'tv0@test.vn')
+    assert c.post(url, headers=chu, json={'email': 'tv1@test.vn'}).status_code == 200
+    assert c.post(url, headers=chu, json={'email': 'tv2@test.vn'}).status_code == 402                   # lời mời chờ cũng chiếm chỗ
+    assert c.post(url, headers=chu, json={'email': 'tv0@test.vn', 'party': 'tvgs'}).status_code == 200   # đổi vai trò không tính thêm
     assert c.get('/api/projects', headers={**chu, 'X-Device-Id': 'may-thu-hai'}).status_code == 403     # Free: 1 thiết bị
+
+
+def test_loi_moi(client):
+    c = client
+    _, chu = make_user('chu3@test.vn')
+    _, khach = make_user('co@test.vn')
+    _, ke_la = make_user('la@test.vn')
+    pid = c.post('/api/projects', headers=chu, json={'name': 'P'}).json()['id']
+    url = f'/api/projects/{pid}/members'
+    a = c.post(url, headers=chu, json={'email': 'co@test.vn'})
+    b = c.post(url, headers=chu, json={'email': 'chua-dang-ky@test.vn'})
+    assert (a.status_code, a.json()) == (b.status_code, b.json())                       # không lộ email đã đăng ký
+    assert len(c.get(url, headers=chu).json()) == 1                                     # chưa đồng ý thì chưa vào dự án
+    assert c.get(f'/api/projects/{pid}', headers=khach).status_code == 403
+    iid = c.get('/api/invites', headers=khach).json()[0]['id']
+    assert c.post(f'/api/invites/{iid}/accept', headers=ke_la).status_code == 404       # sai email
+    assert c.delete(f'/api/invites/{iid}', headers=ke_la).status_code == 403
+    assert c.post(f'/api/invites/{iid}/accept', headers=khach).status_code == 200
+    assert c.post(f'/api/invites/{iid}/accept', headers=khach).status_code == 404       # dùng 1 lần
+
+
+def test_in_va_sao_luu_bi_gioi_han(client):
+    c = client
+    _, u = make_user('in@test.vn')
+    pid = c.post('/api/projects', headers=u, json={'name': 'P'}).json()['id']
+    for i in range(12):
+        assert c.post(f'/api/projects/{pid}/documents', headers=u, json={'template_code': 'NT-CKN-01', 'number': str(i)}).status_code == 200
+    seen = c.get(f'/api/projects/{pid}/print', headers=u).json()
+    assert len(seen) == 12 and all('data' not in d for d in seen)
+    r = c.post(f'/api/projects/{pid}/print', headers=u).json()
+    assert (len(r['docs']), r['total'], r['left']) == (10, 12, 2)
+    e = c.post(f'/api/projects/{pid}/export', headers=u).json()
+    assert len(e['documents']) == 10 and e['truncated']
+    assert c.post(f'/api/projects/{pid}/print', headers=u).status_code == 200
+    assert c.post(f'/api/projects/{pid}/print', headers=u).status_code == 402
+    assert c.post(f'/api/projects/{pid}/export', headers=u).status_code == 402
+    assert c.get(f'/api/projects/{pid}/export', headers=u).status_code == 405
 
 
 def test_vai_tro_va_quan_tri(client, monkeypatch):
@@ -61,7 +97,7 @@ def test_vai_tro_va_quan_tri(client, monkeypatch):
     _, qt = make_user('qt@test.vn')
     _, admin = make_user('sep@test.vn')
     pid = c.post('/api/projects', headers=chu, json={'name': 'P'}).json()['id']
-    assert c.post(f'/api/projects/{pid}/members', headers=chu, json={'email': 'qt@test.vn', 'party': 'quan_tri'}).status_code == 200
+    join(c, pid, chu, qt, 'qt@test.vn', 'quan_tri')
     assert c.put(f'/api/projects/{pid}', headers=qt, json={'name': 'Q'}).status_code == 200
     assert c.delete(f'/api/projects/{pid}', headers=qt).status_code == 403
     assert c.delete(f'/api/projects/{pid}/members/{chu_id}', headers=qt).status_code == 400
