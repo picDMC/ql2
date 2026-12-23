@@ -318,7 +318,7 @@
   }
   // Mở Thành viên của dự án đang xem; không đứng trong dự án nào thì cho chọn. Quyền do máy chủ kiểm tra.
   async function openMembers() {
-    const go = (id) => { location.hash = `#/p/${id}/members`; };
+    const go = (id) => membersModal(id);
     const cur = /^#\/p\/([^/]+)/.exec(location.hash);
     if (cur) return go(cur[1]);
     let list;
@@ -561,17 +561,16 @@
   // ---------- trang dự án ----------
   async function projectPage(id, tab, pre) {
     // Gọi song song thông tin dự án và dữ liệu của tab để giảm thời gian chờ
-    const extra = tab === 'members' ? api('GET', `/projects/${id}/members`) : !['sheet', 'print', 'settings', 'comments'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
+    const extra = !['sheet', 'print', 'settings', 'comments'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
     const [proj, data] = await Promise.all([pre || api('GET', '/projects/' + id), extra]);
     setTitle(proj.name); ownsCur = !!proj.can_edit;
     prefetch(`/projects/${id}/documents`); prefetch(`/projects/${id}/members`);   // bấm sang tab là có sẵn
     if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, prefetch, canWrite: canWrite(), exportDocs, themeBtn, userBox, needLogin }, proj); return; }
-    const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án'], ['comments', 'Bình luận']];
+    const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['settings', 'Thông tin dự án'], ['comments', 'Bình luận']];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),
       h('div', { class: 'tabs' }, tabs.slice(0, 1).map(([k, l]) => h('a', { href: `#/p/${id}/${k}`, class: k === tab ? 'on' : '', on: { pointerenter: () => { prefetch('/projects/' + id); if (k === 'docs' || k === 'members') prefetch(`/projects/${id}/${k}`); }, click: (e) => { if (ME.guest && k === 'comments') { e.preventDefault(); needLogin(); } } } }, l))), body), 'projects');
     if (tab === 'print') await printTab(body, proj);
-    else if (tab === 'members') await membersTab(body, proj, data);
     else if (tab === 'settings') settingsTab(body, proj);
     else if (tab === 'comments' && !ME.guest) body.append(await commentsBox(proj.id));
     else await docsTab(body, proj, data || await api('GET', `/projects/${id}/documents`));
@@ -659,13 +658,13 @@
       info, prev);
   }
 
-  async function pendingInvites(proj) {
+  async function pendingInvites(proj, refresh) {
     const list = await api('GET', `/projects/${proj.id}/invites`);
     if (!list.length) return null;
     const copy = async () => { try { await navigator.clipboard.writeText(`Bạn được mời vào dự án "${proj.name}". Mở ${location.origin} và đăng nhập bằng đúng email được mời để chấp nhận.`); toast('Đã sao chép lời nhắn.'); } catch (e) { toast(location.origin); } };
     return h('div', { class: 'card' }, h('h3', {}, 'Lời mời đang chờ'), h('table', { class: 'list' }, list.map((i) => h('tr', {}, h('td', {}, i.email), h('td', {}, partyName(i.party)),
       h('td', {}, h('button', { class: 'btn alt sm', on: { click: copy } }, 'Sao chép lời nhắn'), ' ',
-        h('button', { class: 'btn alt sm', on: { click: async () => { try { await api('DELETE', `/invites/${i.id}`); projectPage(proj.id, 'members'); } catch (e) { fail(e); } } } }, 'Thu hồi'))))));
+        h('button', { class: 'btn alt sm', on: { click: async () => { try { await api('DELETE', `/invites/${i.id}`); refresh(); } catch (e) { fail(e); } } } }, 'Thu hồi'))))));
   }
   async function invitesModal(list) {
     try { list = list || await api('GET', '/invites'); } catch (e) { return fail(e); }
@@ -680,20 +679,37 @@
     invitesChecked = uidNow();
     api('GET', '/invites').then((l) => { if (l.length && !document.querySelector('dialog[open]')) invitesModal(l); }).catch(() => {});
   }
-  async function membersTab(body, proj, rows) {
-    const owner = canWrite() && !ME.guest;
-    const pending = owner ? await pendingInvites(proj).catch((e) => (fail(e), null)) : null;
+  async function membersModal(id) {
+    const body = h('div', {}, h('p', { class: 'muted' }, 'Đang tải…'));
+    const d = modal('Thành viên dự án', body);
+    d.classList.add('mem-dlg');
+    const close = () => d.close();
+    window.addEventListener('hashchange', close);
+    d.addEventListener('close', () => window.removeEventListener('hashchange', close));
+    const refresh = async () => {
+      try {
+        const [proj, rows] = await Promise.all([api('GET', '/projects/' + id), api('GET', `/projects/${id}/members`)]);
+        const box = h('div');
+        await membersTab(box, proj, rows, refresh);
+        body.replaceChildren(h('p', { class: 'muted small' }, `${proj.name} · Vai trò của bạn: ${partyName(proj.party)}`), box);
+      } catch (e) { body.replaceChildren(h('p', { class: 'err' }, e.message)); }
+    };
+    await refresh();
+  }
+  async function membersTab(body, proj, rows, refresh) {
+    const owner = !!proj.can_edit && !ME.guest;   // theo dự án của hộp thoại, không theo trang đang mở phía sau
+    const pending = owner ? await pendingInvites(proj, refresh).catch((e) => (fail(e), null)) : null;
     const email = h('input', { type: 'email', placeholder: 'Email tài khoản' });
     const party = h('select', {}, PARTIES.map((p) => h('option', { value: p, selected: p === 'nttc' }, partyName(p))));
     body.append(
       ME.guest ? h('div', { class: 'card' }, h('p', {}, 'Chế độ dùng thử chỉ có một người dùng (bạn, quyền quản trị dự án). Đăng nhập để thêm thành viên và phân vai trò từng bên: chủ đầu tư, TVGS, nhà thầu...'), h('a', { class: 'btn', href: '#/login' }, 'Đăng nhập / đăng ký')) : null,
       owner || ME.guest ? h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, email), party,
-        h('button', { class: 'btn', on: { click: async () => { if (ME.guest) return needLogin(); try { const r = await api('POST', `/projects/${proj.id}/members`, { email: email.value, party: party.value }); await projectPage(proj.id, 'members'); toast(r.message); } catch (e) { fail(e); } } } }, 'Mời thành viên'))) : null,
+        h('button', { class: 'btn', on: { click: async () => { if (ME.guest) return needLogin(); try { const r = await api('POST', `/projects/${proj.id}/members`, { email: email.value, party: party.value }); await refresh(); toast(r.message); } catch (e) { fail(e); } } } }, 'Mời thành viên'))) : null,
       h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Họ tên'), h('th', {}, 'Email'), h('th', {}, 'Vai trò'), owner ? h('th', {}) : null),
         rows.map((m) => h('tr', {}, h('td', {}, m.name), h('td', {}, m.email),
           h('td', {}, owner && !m.is_owner ? h('select', { on: { change: async (e) => { try { await api('PUT', `/projects/${proj.id}/members/${m.id}`, { party: e.target.value }); toast('Đã đổi vai trò.'); } catch (x) { fail(x); } } } },
             PARTIES.map((p) => h('option', { value: p, selected: p === m.party }, partyName(p)))) : partyName(m.party)),
-          owner ? h('td', {}, m.is_owner ? 'Người tạo' : h('button', { class: 'btn alt sm', on: { click: async () => { if (!confirm('Gỡ ' + m.name + ' khỏi dự án?')) return; try { await api('DELETE', `/projects/${proj.id}/members/${m.id}`); projectPage(proj.id, 'members'); } catch (e) { fail(e); } } } }, 'Gỡ')) : null))),
+          owner ? h('td', {}, m.is_owner ? 'Người tạo' : h('button', { class: 'btn alt sm', on: { click: async () => { if (!confirm('Gỡ ' + m.name + ' khỏi dự án?')) return; try { await api('DELETE', `/projects/${proj.id}/members/${m.id}`); refresh(); } catch (e) { fail(e); } } } }, 'Gỡ')) : null))),
       pending,
       h('p', { class: 'muted small' }, 'Chỉ quản trị dự án được sửa hồ sơ và quản lý thành viên. Chủ đầu tư, TVQLDA, TVGS được xem và bình luận; các vai trò khác chỉ xem.'));
   }
@@ -1032,7 +1048,10 @@
       checkInvites();
       if (!parts[0] || parts[0] === 'new') return await draftPage();
       if ((parts[0] === 'p' || parts[0] === 'd') && parts[1]) {
+        const members = parts[0] === 'p' && parts[2] === 'members';
+        if (members) { parts[2] = 'sheet'; shown = '#/' + parts.join('/'); history.replaceState(null, '', shown); }
         if (parts[0] === 'p') await projectPage(parts[1], parts[2] || 'sheet', pre); else await docPage(parts[1], pre);
+        if (members) membersModal(parts[1]);
         restored = '';
         return saveLast('#/' + parts.join('/'));
       }

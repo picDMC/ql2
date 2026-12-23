@@ -1347,7 +1347,7 @@
       btn(IC.info, 'Nhập thông tin dự án (sheet Thông tin)', () => { current = 'thongtin'; draw(); }, 'Thông tin'),
       importBtn, wordBtn, h('label', { class: 'xl-prov' }, provSel),
       h('span', { class: 'xl-grow' }),
-      h('nav', { class: 'xl-links', hidden: true }, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}`, on: { pointerenter: () => { ctx.prefetch('/projects/' + proj.id); if (k === 'docs' || k === 'members') ctx.prefetch(`/projects/${proj.id}/${k}`); } } }, l))),
+      h('nav', { class: 'xl-links', hidden: true }, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}`, on: { pointerenter: () => { ctx.prefetch('/projects/' + proj.id); if (k === 'docs' || k === 'members') ctx.prefetch(`/projects/${proj.id}/${k}`); } } }, l))),
       ME ? h('a', { class: 'xl-btn lbl', hidden: true, href: `#/p/${proj.id}/comments`, title: 'Bình luận', on: { click: (e) => { if (ME.guest) { e.preventDefault(); ctx.needLogin(); } } } }, h('span', {}, 'Bình luận')) : null,
       fsBtn, h('div', { class: 'hd-tools xl-tools' }, ctx.themeBtn(), badge, ctx.userBox()), fileIn);
 
