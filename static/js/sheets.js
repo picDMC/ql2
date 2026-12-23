@@ -22,6 +22,8 @@
     ['m_tn', 'Lấy mẫu TN'], ['m_vl', 'BB lấy mẫu VLĐV'], ['m_cv', 'NT công việc'], ['m_ht', 'BB hiện trường'], ['m_xl', 'BB xử lý hiện trường'], ['m_nk', 'Nhật ký TC']];
   // Sheet biên bản -> mã mẫu Word. MAU-*: chưa có biểu mẫu sẵn, chỉ dùng file Word tải lên.
   const DOC_SHEETS = { m_tn: 'BBLM-BT', m_vl: 'BBLM-VL', m_cv: 'BBNT-CV', m_ht: 'MAU-BBHT', m_xl: 'MAU-BBXLHT', m_nk: 'MAU-NKTC' };
+  // Sheet có nhiều mẫu: nút chuyển ngay trên thanh công cụ của sheet
+  const SUB_DOCS = { m_cv: [['PYC', 'Phiếu yêu cầu'], ['BBNT-CV', 'Biên bản nghiệm thu']] };
   const INFO = [['du_an', 'Tên dự án (in trên biên bản)'], ['dia_diem', 'Địa điểm xây dựng'], ['goi_thau', 'Gói thầu'], ['hang_muc', 'Hạng mục chính'], ['tinh_thanh', 'Tỉnh/thành (ghi ở ngày lập)'],
     ['chu_dau_tu', 'Chủ đầu tư'], ['tvqlda', 'Tư vấn quản lý dự án'], ['tvgs', 'Tư vấn giám sát'], ['tvtk', 'Tư vấn thiết kế'], ['nttc', 'Nhà thầu thi công'], ['nttc_lien_danh', 'Thành viên liên danh'],
     ['hop_dong_so', 'Số hợp đồng thi công'], ['hop_dong_ngay', 'Ngày ký hợp đồng', 'd'], ['don_vi_thi_nghiem', 'Đơn vị thí nghiệm']];
@@ -307,20 +309,22 @@
     let grid = null, active = null;
     // Sheet đã mở được giữ nguyên (chỉ ẩn/hiện) để chuyển qua lại không phải dựng và tải lại
     const panes = new Map();   // khóa sheet -> { el, grid, flush, sig, stale }
-    const stale = (...keys) => keys.forEach((k) => { const p = panes.get(k); if (p) p.stale = true; });
+    const stale = (...keys) => panes.forEach((p, id) => { if (keys.includes(id.split(':')[0])) p.stale = true; });
+    const sub = {};   // mẫu đang chọn của sheet có nhiều mẫu
     let tplList = null;   // danh sách file mẫu của dự án: chỉ tải 1 lần, tải lại sau khi có thay đổi
     const listTemplates = () => tplList || (tplList = api('GET', `/projects/${proj.id}/templates`).catch((e) => { tplList = null; throw e; }));
     const tplChanged = (...keys) => { tplList = null; stale(...keys); };
 
-    function build(key) {
-      let p = panes.get(key);
+    function build(id) {
+      const [key, code] = id.split(':');
+      let p = panes.get(id);
       if (p && !p.stale) return p;
       if (p) { if (p.grid) p.grid.destroy(); p.el.remove(); }
       p = { el: h('div', { class: 'xl-pane off' }), stale: key === 'thongtin' };   // Thông tin nhẹ: luôn dựng mới
       if (COLS[key]) { p.grid = makeGrid(key); p.sig = p.grid.sig(); p.el.append(p.grid.el); }
-      else if (DOC_SHEETS[key]) p.el.append(docSheet(key, p));
+      else if (DOC_SHEETS[key]) p.el.append(docSheet(key, p, code));
       else p.el.append(key === 'thongtin' ? infoSheet() : linkSheet(p));
-      panes.set(key, p); stage.append(p.el);
+      panes.set(id, p); stage.append(p.el);
       return p;
     }
 
@@ -332,7 +336,7 @@
       }
       closeMenu();
       tabs.replaceChildren(...SHEETS.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current), class: k === current ? 'on' : '', on: { click: () => { if (k === current) return; current = k; try { localStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
-      active = build(current);
+      active = build(SUB_DOCS[current] ? `${current}:${sub[current] || SUB_DOCS[current][0][0]}` : current);
       grid = active.grid || null;
       active.el.classList.remove('off');
       if (grid) {
@@ -347,8 +351,8 @@
 
     // ----- Biên bản Word: xem & sửa -----
     let docSaving = Promise.resolve();
-    function docSheet(key, pane) {
-      const code = DOC_SHEETS[key], label = SHEETS.find((x) => x[0] === key)[1], tpl = templates.find((t) => t.code === code);
+    function docSheet(key, pane, subCode) {
+      const code = subCode || DOC_SHEETS[key], label = SHEETS.find((x) => x[0] === key)[1], tpl = templates.find((t) => t.code === code);
       const url = `/projects/${proj.id}/templates/${code}`, D = window.QLDocx;
       const bar = h('div', { class: 'dx-bar' }), body = h('div', {}), state = h('span', { class: 'muted small', role: 'status' });
       let ed = null, name = '', timer = null, pending = false, saved = false;
@@ -382,7 +386,10 @@
         input.click();
       };
       function drawBar() {
-        bar.replaceChildren(...[h('b', {}, label), h('span', { class: 'muted small' }, saved ? name : tpl ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
+        const title = SUB_DOCS[key]
+          ? SUB_DOCS[key].map(([c, l]) => h('button', { type: 'button', class: 'btn sm ' + (c === code ? '' : 'alt'), 'aria-pressed': String(c === code), on: { click: () => { if (c !== code) { sub[key] = c; draw(); } } } }, l))
+          : [h('b', {}, label)];
+        bar.replaceChildren(...[...title, h('span', { class: 'muted small' }, saved ? name : tpl ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
           canEdit ? button(saved ? 'Đổi file' : 'Tải file Word lên', pick, 'ok') : null,
           ed ? button('Tải về', async () => { try { D.download(await ed.save(), name); } catch (e) { fail(e); } }) : null,
           saved && canEdit ? button('Xóa file', async () => { if (!confirm('Xóa file mẫu của sheet này?')) return; try { pending = false; await docSaving; await api('DELETE', url); tplChanged('thietlap'); state.textContent = ''; await show(null); } catch (e) { fail(e); } }) : null].filter(Boolean));
