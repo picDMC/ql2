@@ -101,9 +101,10 @@
       const range = s.getRangeAt(0);
       sel = [...page.querySelectorAll('.dx-p')].filter((e) => range.intersectsNode(e)).map((e) => ({ p: pmap.get(e), a: e.contains(range.startContainer) ? offset(e, range.startContainer, range.startOffset) : 0, b: e.contains(range.endContainer) ? offset(e, range.endContainer, range.endOffset) : e.textContent.length }));
       if (sel[0]) cur = sel[0].p;
+      reflect();
     }
     const undo = [];
-    const redraw = () => { render(); paginate(); };
+    const redraw = () => { render(); paginate(); reflect(); };
     const run = (fn) => { if (!sel.length) return; undo.push([...body.children].map((c) => c.cloneNode(true))); if (undo.length > 30) undo.shift(); fn(); redraw(); onChange(); };
     const chars = (fn) => run(() => sel.forEach(({ p, a, b }) => split(p, a, b > a ? b : p.textContent.length).forEach(fn)));
     const rp = (name, at) => chars((r) => set(r, 'rPr', name, at));
@@ -141,23 +142,48 @@
     };
 
     const bar = document.createElement('div'); bar.className = 'dx-tools';
-    const btn = (text, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.title = title; b.onmousedown = (e) => e.preventDefault(); b.onclick = fn; bar.append(b); return b; };
-    const pick = (label, items, fn) => { const s = document.createElement('select'); s.title = label; s.append(new Option(label, ''), ...items.map((x) => new Option(...[].concat(x)))); s.onchange = () => { if (s.value) fn(s.value); s.value = ''; }; bar.append(s); };
-    const color = (title, v, fn) => { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'color'; i.value = v; i.onchange = () => fn(i.value.slice(1)); l.title = title; l.append(title, i); bar.append(l); };
-    pick('Phông', ['Times New Roman', 'Arial', 'Calibri', 'Tahoma', 'Verdana', 'Cambria'], (f) => rp('rFonts', { ascii: f, hAnsi: f, cs: f, eastAsia: f }));
-    pick('Cỡ', [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36].map(String), (v) => rp('sz', { val: v * 2 }));
-    btn('A↑', 'Tăng cỡ chữ', () => size(2)); btn('A↓', 'Giảm cỡ chữ', () => size(-2));
-    btn('B', 'Đậm', () => toggle('b')); btn('I', 'Nghiêng', () => toggle('i')); btn('U', 'Gạch chân', () => toggle('u', { val: 'single' })); btn('S̶', 'Gạch ngang', () => toggle('strike'));
-    color('Màu chữ', '#c00000', (c) => rp('color', { val: c }));
-    pick('Tô sáng', [['Vàng', 'yellow'], ['Xanh lá', 'green'], ['Xanh lơ', 'cyan'], ['Bỏ', 'none']], (v) => rp('highlight', { val: v }));
-    color('Nền', '#ffff00', (c) => rp('shd', { val: 'clear', color: 'auto', fill: c }));
-    pick('Đổi hoa/thường', [['IN HOA', 'u'], ['chữ thường', 'l'], ['Hoa Đầu Từ', 't']], recase);
-    btn('⌫ Định dạng', 'Xóa định dạng', clear);
-    btn('⇤', 'Giảm thụt lề', () => indent(-567)); btn('⇥', 'Tăng thụt lề', () => indent(567));
-    [['Trái', 'left'], ['Giữa', 'center'], ['Phải', 'right'], ['Đều', 'both']].forEach(([t, v]) => btn(t, 'Căn ' + t, () => pp('jc', { val: v })));
-    pick('Giãn dòng', ['1', '1.15', '1.5', '2'], (v) => pp('spacing', { line: Math.round(v * 240), lineRule: 'auto' }));
-    btn('⊞ Bảng', 'Chèn bảng', newTable);
-    pick('Sửa bảng', [['Thêm dòng', 'r+'], ['Xóa dòng', 'r-'], ['Thêm cột', 'c+'], ['Xóa cột', 'c-'], ['Xóa bảng', 't-']], (k) => table(({ tr, tbl, i }) => {
+    let row, group;
+    const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
+    const newRow = () => { bar.append(row = el('div', 'dx-row')); newGroup(); };
+    const newGroup = () => row.append(group = el('div', 'dx-grp'));
+    const svg = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+    const lines = (a, b) => svg(`M2 3h12M${a} 6.5h${b}M2 10h12M${a} 13.5h${b}`);
+    const GRID = 'M2 2h12v12H2zM2 6h12M2 10h12M6 2v12M10 2v12';
+    const btn = (html, title, fn) => { const b = el('button', '', html); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.onmousedown = (e) => e.preventDefault(); b.onclick = fn; group.append(b); return b; };
+    // ô chọn hiện chữ (phông, cỡ)
+    const combo = (label, items, fn, cls) => { const s = el('select', cls); s.title = label; s.setAttribute('aria-label', label); s.append(new Option(label, ''), ...items.map((x) => new Option(...[].concat(x)))); s.onchange = () => { if (s.value) fn(s.value); }; group.append(s); return s; };
+    // nút biểu tượng mở danh sách: select trong suốt nằm đè lên
+    const menu = (html, title, items, fn) => { const l = el('label', 'dx-menu', html + '<i></i>'), s = el('select'); l.title = title; s.setAttribute('aria-label', title); s.append(new Option(title, ''), ...items.map((x) => new Option(...[].concat(x)))); s.onchange = () => { if (s.value) fn(s.value); s.value = ''; }; l.append(s); group.append(l); };
+    const color = (html, title, v, fn) => { const l = el('label', 'dx-color', html), i = el('input'); i.type = 'color'; i.value = v; l.title = title; i.setAttribute('aria-label', title); l.style.setProperty('--c', v); i.onchange = () => { l.style.setProperty('--c', i.value); fn(i.value.slice(1)); }; l.append(i); group.append(l); };
+
+    newRow();
+    btn(svg('M6 3 2.5 6.5 6 10M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7'), 'Hoàn tác', () => { const s = undo.pop(); if (!s) return; body.replaceChildren(...s); sel = []; redraw(); onChange(); });
+    newGroup();
+    const font = combo('Phông chữ', ['Times New Roman', 'Arial', 'Calibri', 'Tahoma', 'Verdana', 'Cambria'], (f) => rp('rFonts', { ascii: f, hAnsi: f, cs: f, eastAsia: f }), 'dx-font');
+    const sz = combo('Cỡ', [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36].map(String), (v) => rp('sz', { val: v * 2 }), 'dx-size');
+    btn('A<sup>▲</sup>', 'Tăng cỡ chữ', () => size(2)); btn('<small>A</small><sup>▼</sup>', 'Giảm cỡ chữ', () => size(-2));
+    newGroup();
+    const marks = {
+      b: btn('<b>B</b>', 'Đậm', () => toggle('b')), i: btn('<em>I</em>', 'Nghiêng', () => toggle('i')),
+      u: btn('<u>U</u>', 'Gạch chân', () => toggle('u', { val: 'single' })), strike: btn('<s>S</s>', 'Gạch ngang', () => toggle('strike')),
+    };
+    newGroup();
+    color('<b>A</b>', 'Màu chữ', '#c00000', (c) => rp('color', { val: c }));
+    menu(svg('M3 11l1-3 6-6 3 3-6 6-3 1M2 14.5h12'), 'Tô sáng', [['Vàng', 'yellow'], ['Xanh lá', 'green'], ['Xanh lơ', 'cyan'], ['Bỏ tô sáng', 'none']], (v) => rp('highlight', { val: v }));
+    color(svg('M7 2l6 6-5 4-5-5 4-5M3 7h10'), 'Màu nền chữ', '#ffff00', (c) => rp('shd', { val: 'clear', color: 'auto', fill: c }));
+    newGroup();
+    menu('Aa', 'Đổi hoa/thường', [['IN HOA', 'u'], ['chữ thường', 'l'], ['Hoa Đầu Từ', 't']], recase);
+    btn(svg('M9 2l5 5-6 6H5L2 10zM5.5 5.5l5 5M8 14h6'), 'Xóa định dạng', clear);
+
+    newRow();
+    const aligns = { left: btn(lines(2, 8), 'Căn trái', () => pp('jc', { val: 'left' })), center: btn(lines(4, 8), 'Căn giữa', () => pp('jc', { val: 'center' })), right: btn(lines(6, 8), 'Căn phải', () => pp('jc', { val: 'right' })), both: btn(lines(2, 12), 'Căn đều', () => pp('jc', { val: 'both' })) };
+    newGroup();
+    btn(svg('M2 3h12M8 6.5h6M8 10h6M2 13.5h12M5 6 2.5 8.2 5 10.500'), 'Giảm thụt lề', () => indent(-567));
+    btn(svg('M2 3h12M8 6.5h6M8 10h6M2 13.5h12M2.500 6 5 8.2 2.5 10.500'), 'Tăng thụt lề', () => indent(567));
+    menu(svg('M8 3h6M8 8h6M8 13h6M4 3v10M2 5l2-2 2 2M2 11l2 2 2-2'), 'Giãn dòng', ['1', '1.15', '1.5', '2'], (v) => pp('spacing', { line: Math.round(v * 240), lineRule: 'auto' }));
+    newGroup();
+    btn(svg(GRID) + '<span>Bảng</span>', 'Chèn bảng', newTable);
+    menu(svg('M2 2h9v5M2 2v11h5M2 6h9M6 2v11M12 9v6M9 12h6'), 'Dòng, cột', [['Thêm dòng', 'r+'], ['Xóa dòng', 'r-'], ['Thêm cột', 'c+'], ['Xóa cột', 'c-'], ['Xóa bảng', 't-']], (k) => table(({ tr, tbl, i }) => {
       const rows = kids(tbl, 'tr'), grid = kid(tbl, 'tblGrid');
       if (k === 'r+') { const n = tr.cloneNode(false); kids(tr, 'tc').forEach((c) => n.append(blank(c))); tr.after(n); }
       else if (k === 'r-' && rows.length > 1) tr.remove();
@@ -165,12 +191,29 @@
       else if (k === 'c-' && kids(tr, 'tc').length > 1) { rows.forEach((r) => { const c = kids(r, 'tc')[i]; if (c) c.remove(); }); const g = grid && kids(grid, 'gridCol')[i]; if (g) g.remove(); }
       else if (k === 't-') { if (tbl.parentNode.localName === 'tc') tbl.parentNode.append(make(tbl, 'p')); tbl.remove(); }
     }));
-    pick('Viền', [['Có viền', 'single'], ['Không viền', 'nil']], borders);
-    pick('Căn ô', ['top', 'center', 'bottom'].map((v, i) => [['Trên', 'Giữa', 'Dưới'][i], v]), (v) => table(({ tc }) => set(tc, 'tcPr', 'vAlign', { val: v })));
-    btn('↶', 'Hoàn tác lệnh định dạng', () => { const s = undo.pop(); if (!s) return; body.replaceChildren(...s); sel = []; redraw(); onChange(); });
+    menu(svg(GRID), 'Viền bảng', [['Có viền', 'single'], ['Không viền', 'nil']], borders);
+    menu(svg('M2 2h12v12H2zM5 6.5h6M5 9.5h6'), 'Căn dọc ô', [['Trên', 'top'], ['Giữa', 'center'], ['Dưới', 'bottom']], (v) => table(({ tc }) => set(tc, 'tcPr', 'vAlign', { val: v })));
+
+    // nút sáng theo định dạng tại con trỏ
+    function reflect() {
+      if (!sel[0] || !cur) return;
+      const r = cur.getElementsByTagNameNS(W, 'r')[0], rpr = r && kid(r, 'rPr'), jc = val(cur, 'pPr') === null && kid(kid(cur, 'pPr') || cur, 'jc');
+      for (const k in marks) marks[k].classList.toggle('on', !!rpr && on(rpr, k) && val(rpr, k) !== 'none');
+      const a = jc ? jc.getAttributeNS(W, 'val') : 'left';
+      for (const k in aligns) aligns[k].classList.toggle('on', k === a);
+      font.value = (rpr && val(rpr, 'rFonts', 'ascii')) || ''; sz.value = rpr && val(rpr, 'sz') ? String(val(rpr, 'sz') / 2) : '';
+    }
+    const CSS_TOOLS = `.dx-tools{position:sticky;top:0;z-index:5;padding:4px 8px;background:#f8fafc;border-bottom:1px solid #d8dee6;color:#1f2937;font:13px/1 "Segoe UI",sans-serif}
+.dx-row{display:flex;flex-wrap:wrap;align-items:center;padding:2px 0}.dx-grp{display:flex;align-items:center;gap:2px;padding:0 6px;border-right:1px solid #d8dee6}.dx-grp:first-child{padding-left:0}.dx-grp:last-child{border:0}
+.dx-tools button,.dx-tools label{position:relative;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:30px;height:30px;margin:0;padding:0 6px;border:1px solid transparent;border-radius:4px;background:none;color:inherit;font:14px "Segoe UI",sans-serif;cursor:pointer}
+.dx-tools button:hover,.dx-tools label:hover{background:#e8eef7}.dx-tools button.on{background:#dbeafe;border-color:#93c5fd}.dx-tools :focus-visible,.dx-tools label:focus-within{outline:2px solid #2563eb;outline-offset:-2px}
+.dx-tools sup{font-size:7px;margin-left:-3px}.dx-tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.dx-tools select.dx-font,.dx-tools select.dx-size{width:165px;height:30px;margin:0 2px 0 0;padding:0 6px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#1f2937;font:13px "Segoe UI",sans-serif}.dx-tools select.dx-size{width:64px}
+.dx-menu i{border:3px solid transparent;border-top-color:#64748b;margin-top:3px}.dx-menu select,.dx-color input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer}
+.dx-color:after{content:"";position:absolute;left:7px;right:7px;bottom:3px;height:3px;background:var(--c)}`;
 
     const style = document.createElement('style');
-    style.textContent = '.dx-tools{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:2px;padding:4px;background:#eef6ff;color:#111}.dx-tools button,.dx-tools select,.dx-tools label{font:13px sans-serif;height:28px;max-width:130px;color:#111;background:#fff;border:1px solid #cbd5e1;border-radius:3px}.dx-tools input{width:24px;height:20px;border:0;padding:0;vertical-align:middle}.dx-view{overflow:auto;background:#e5e7eb;padding:8px}.dx-ruler{height:18px;margin:0 auto 6px;font:10px/18px sans-serif;color:#555;position:relative}.dx-ruler span{position:absolute}.dx-paper{position:relative;margin:auto}.dx-paper>div>i{position:absolute;left:0;right:0;background:#fff;box-shadow:0 0 4px #0004}.dx-paper>div>i:after{content:attr(data-n);position:absolute;right:8px;bottom:6px;font:11px sans-serif;color:#888}.dx-paper .dx-page{position:relative;box-sizing:border-box;margin:0;background:none;box-shadow:none;border:0;max-width:none;min-height:0;color:#000}.dx-gap{border:0!important}';
+    style.textContent = CSS_TOOLS + '.dx-view{overflow:auto;background:#e5e7eb;padding:8px}.dx-ruler{height:18px;margin:0 auto 6px;font:10px/18px sans-serif;color:#555;position:relative}.dx-ruler span{position:absolute}.dx-paper{position:relative;margin:auto}.dx-paper>div>i{position:absolute;left:0;right:0;background:#fff;box-shadow:0 0 4px #0004}.dx-paper>div>i:after{content:attr(data-n);position:absolute;right:8px;bottom:6px;font:11px sans-serif;color:#888}.dx-paper .dx-page{position:relative;box-sizing:border-box;margin:0;background:none;box-shadow:none;border:0;max-width:none;min-height:0;color:#000}.dx-gap{border:0!important}';
     ruler.className = 'dx-ruler'; ruler.style.width = G.w + 'px';
     ruler.style.background = `linear-gradient(90deg,#ccc ${G.l}px,#fff ${G.l}px ${G.w - G.r}px,#ccc ${G.w - G.r}px)`;
     for (let i = 0, cm = 1440 / 15 / 2.54; i * cm < G.w; i++) { const s = document.createElement('span'); s.textContent = Math.abs(Math.round(i - G.l / cm)); s.style.left = i * cm + 'px'; ruler.append(s); }
