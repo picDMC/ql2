@@ -357,7 +357,11 @@
       await working(form, 'Đang đăng ký…', async () => { try {
         const r = await Auth.signUp(name.value.trim(), email.value.trim(), pw.value);
         if (r.needConfirm) authPop('Kiểm tra email', h('p', {}, 'Đã gửi thư xác nhận. Bấm liên kết trong thư rồi đăng nhập.'), h('a', { href: '#/login' }, 'Về đăng nhập'));
-        else { closeAuth(); ME = null; location.hash = afterLogin(); route(); }
+        else {   // đăng ký xong: vào ngay sheet Nghiệm thu vật liệu (còn dự án dùng thử thì về danh sách để chuyển lên)
+          closeAuth(); ME = null;
+          try { sessionStorage.removeItem('sheet:new'); } catch (e) { /* bỏ qua */ }
+          location.hash = !readDraft() && QLLocal.count() ? '#/projects' : '#/new'; route();
+        }
       } catch (x) { err.textContent = x.message; } });
     } } },
       h('div', { class: 'fld' }, h('label', {}, 'Họ tên'), name),
@@ -423,6 +427,10 @@
     const list = await api('GET', '/projects');
     const name = h('input', { type: 'text', placeholder: 'Tên dự án mới' });
     const n = !ME.guest ? QLLocal.count() : 0;
+    if (!list.length && !n) {   // chưa có dự án nào: mở luôn bảng nhập liệu, bấm Lưu mới đặt tên
+      history.replaceState(null, '', '#/new'); shown = '#/new';
+      return draftPage();
+    }
     shell(h('div', {},
       h('h2', {}, 'Dự án'),
       n ? h('div', { class: 'card' }, h('p', {}, `Trình duyệt này còn ${n} dự án làm lúc dùng thử. Chuyển lên tài khoản để lưu đám mây?`), h('div', { class: 'bar' },
