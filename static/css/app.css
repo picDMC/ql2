@@ -92,7 +92,9 @@ table.list tr.row{cursor:pointer} table.list tr.row:hover{background:#f7fafc}
 
 /* Bảng tính kiểu Excel */
 .xl-page{display:flex;flex-direction:column;height:100vh;height:100dvh;background:#fff}
-.xl-stage{flex:1;min-height:0}
+.xl-stage{flex:1;min-height:0;position:relative}
+.xl-pane{position:absolute;inset:0}
+.xl-pane.off{visibility:hidden;content-visibility:hidden}
 .xl-scroll{height:100%;overflow:auto}
 table.xl{table-layout:fixed;border-collapse:separate;border-spacing:0;user-select:none;outline:0}
 .xl th,.xl td{border-right:1px solid #000;overflow:hidden;padding:0 3px}
