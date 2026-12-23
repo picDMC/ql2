@@ -222,6 +222,7 @@
     const d = h('dialog', { class: 'xl-dialog' }, h('h3', {}, title), ...kids,
       h('div', { class: 'bar' }, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn alt', on: { click: () => d.close() } }, 'Đóng')));
     d.addEventListener('close', () => d.remove());
+    d.addEventListener('mousedown', (e) => { if (e.target !== d || d.querySelector('input[type=text]')) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
     document.body.append(d); d.showModal(); return d;
   }
   async function signOutNow() { dropCache(true); clearDraft(); await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
@@ -318,17 +319,26 @@
     const first = d.querySelector('input'); if (first) first.focus();
   }
   const tryLink = (text) => h('a', { href: '#/projects', on: { click: (e) => { e.preventDefault(); closeAuth(); } } }, text);
+  const showPw = (...inputs) => h('label', { class: 'show-pw' }, h('input', { type: 'checkbox', on: { change: (e) => inputs.forEach((i) => (i.type = e.target.checked ? 'text' : 'password')) } }), ' Hiện mật khẩu');
+  async function working(form, label, fn) {   // chặn bấm 2 lần và cho biết đang xử lý
+    const b = form.querySelector('[type=submit]'), text = b.textContent;
+    if (b.disabled) return;
+    b.disabled = true; b.textContent = label;
+    try { await fn(); } finally { b.disabled = false; b.textContent = text; }
+  }
   function loginPage(note) {
     const err = h('div', { class: 'err', role: 'alert' });
     const email = h('input', { type: 'email', autocomplete: 'username', required: true });
     const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true });
     const form = h('form', { on: { submit: async (e) => {
       e.preventDefault(); err.textContent = '';
-      try { await Auth.signIn(email.value.trim(), pw.value); closeAuth(); ME = null; location.hash = afterLogin(); route(); }
-      catch (x) { err.textContent = x.message; }
+      await working(form, 'Đang đăng nhập…', async () => {
+        try { await Auth.signIn(email.value.trim(), pw.value); closeAuth(); ME = null; location.hash = afterLogin(); route(); }
+        catch (x) { err.className = 'err'; err.textContent = x.message; }
+      });
     } } },
       h('div', { class: 'fld' }, h('label', {}, 'Email'), email),
-      h('div', { class: 'fld', style: 'margin-top:10px' }, h('label', {}, 'Mật khẩu'), pw),
+      h('div', { class: 'fld', style: 'margin-top:10px' }, h('label', {}, 'Mật khẩu'), pw), showPw(pw),
       err, h('button', { class: 'btn', type: 'submit' }, 'Đăng nhập'), ' ',
       h('button', { class: 'btn alt', type: 'button', on: { click: async () => {
         if (!email.value.trim()) { err.textContent = 'Nhập email trước.'; return; }
@@ -345,15 +355,15 @@
     const form = h('form', { on: { submit: async (e) => {
       e.preventDefault(); err.textContent = '';
       const pe = pwErr(pw.value); if (pe) { err.textContent = pe; return; }
-      try {
+      await working(form, 'Đang đăng ký…', async () => { try {
         const r = await Auth.signUp(name.value.trim(), email.value.trim(), pw.value);
         if (r.needConfirm) authPop('Kiểm tra email', h('p', {}, 'Đã gửi thư xác nhận. Bấm liên kết trong thư rồi đăng nhập.'), h('a', { href: '#/login' }, 'Về đăng nhập'));
         else { closeAuth(); ME = null; location.hash = afterLogin(); route(); }
-      } catch (x) { err.textContent = x.message; }
+      } catch (x) { err.textContent = x.message; } });
     } } },
       h('div', { class: 'fld' }, h('label', {}, 'Họ tên'), name),
       h('div', { class: 'fld', style: 'margin-top:10px' }, h('label', {}, 'Email'), email),
-      h('div', { class: 'fld', style: 'margin-top:10px' }, h('label', {}, 'Mật khẩu'), pw), h('p', { class: 'muted small' }, PW_NOTE),
+      h('div', { class: 'fld', style: 'margin-top:10px' }, h('label', {}, 'Mật khẩu'), pw), showPw(pw), h('p', { class: 'muted small' }, PW_NOTE),
       err, h('button', { class: 'btn', type: 'submit' }, 'Đăng ký'));
     authPop('Đăng ký tài khoản', form, h('p', { class: 'muted small' }, h('a', { href: '#/login' }, 'Quay lại đăng nhập'), ' · ', tryLink('Dùng thử không cần đăng nhập')));
   }

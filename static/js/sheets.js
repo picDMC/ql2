@@ -148,13 +148,14 @@
     const bang = { v: saved.v || 0, tiendo: saved.tiendo || [], vatlieu: saved.vatlieu || [], links: saved.links || JSON.parse(JSON.stringify(DEFAULT_LINKS)) };
     const draft = !!proj.draft;   // chưa đặt tên: chỉ giữ trên trình duyệt cho tới khi bấm Lưu
     let current = sessionStorage.getItem('sheet:' + proj.id) || (draft ? 'vl' : 'td');
+    let saveBtn = null;
     let dirty = false, timer = null, chain = Promise.resolve(), blocked = false, infoDirty = false;
 
     const badgeTxt = h('small', {}, draft ? 'Chưa lưu' : canEdit ? 'Đã lưu' : 'Chỉ đọc');
     const badge = h('span', { class: 'xl-cloud ' + (draft ? 'saving' : 'saved'), role: 'status', title: badgeTxt.textContent }, ico(IC.cloud), badgeTxt);
     const setBadge = (cls, txt) => { badge.className = 'xl-cloud ' + cls; badgeTxt.textContent = txt; badge.title = txt; };
     function changed(info) {
-      if (draft) { proj.data.bang = bang; ctx.saveDraft(proj); return; }
+      if (draft) { proj.data.bang = bang; ctx.saveDraft(proj); if (saveBtn) saveBtn.classList.add('need'); return; }
       if (info) infoDirty = true; else dirty = true;
       setBadge('saving', 'Chờ lưu…'); clearTimeout(timer); timer = setTimeout(save, 1200);
     }
@@ -178,12 +179,24 @@
       });
       return chain;
     }
+    function askName(title, value) {
+      return new Promise((done) => {
+        let out = '';
+        const input = h('input', { type: 'text', value, maxlength: 200, placeholder: 'Ví dụ: Nhà ở gia đình anh A', 'aria-label': 'Tên dự án' });
+        const d = h('dialog', { class: 'xl-dialog name-dlg' }, h('form', { on: { submit: (e) => { e.preventDefault(); out = input.value.trim(); if (!out) return input.focus(); d.close(); } } },
+          h('h3', {}, title), h('div', { class: 'fld' }, h('label', {}, 'Tên dự án'), input),
+          h('div', { class: 'bar' }, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn alt', on: { click: () => { out = ''; d.close(); } } }, 'Hủy'), h('button', { type: 'submit', class: 'btn' }, 'Lưu'))));
+        d.addEventListener('close', () => { d.remove(); done(out); });
+        document.body.append(d); d.showModal(); input.focus(); input.select();
+      });
+    }
     // Lưu lần đầu: đặt tên rồi tạo dự án kèm toàn bộ dữ liệu trong 1 lệnh
     let creating = false;
     async function saveNew() {
       if (creating) return;
-      const name = (prompt('Tên dự án:', proj.data.du_an || '') || '').trim(); if (!name) return;
       creating = true;
+      const name = await askName('Lưu dự án', proj.data.du_an || '');
+      if (!name) { creating = false; return; }
       try {
         const data = { ...proj.data, du_an: proj.data.du_an || name, bang: { ...bang, v: 0 } };
         const p = await api('POST', '/projects', { name, data });
@@ -231,10 +244,11 @@
         } } });
         return [h('td', { class: 'mid' }, chk), h('td', {}, sel)];
       };
-      return h('div', { class: 'xl-scroll' }, h('table', { class: 'xl-form links' },
+      return h('div', { class: 'xl-scroll' },
+        h('p', { class: 'xl-note lead' }, 'Tick biểu mẫu cần xuất cho từng sheet và chọn cột lấy ngày lập. Khi bấm Xuất: số biên bản = số dòng đã chọn × số biểu mẫu được tick.', canEdit ? null : h('b', {}, ' Bạn đang ở chế độ chỉ đọc.')),
+        h('table', { class: 'xl-form links' },
         h('tr', {}, ['Mã biểu', 'Tên biểu mẫu', 'Link Tiến độ', 'Ngày lập lấy từ cột', 'Link vật liệu', 'Ngày lập lấy từ cột'].map((t) => h('th', {}, t))),
-        templates.map((t) => h('tr', {}, h('td', {}, t.code), h('td', {}, t.name), cell(t.code, 'td'), cell(t.code, 'vl')))),
-        h('p', { class: 'xl-note' }, 'Xuất Word tạo mọi biểu mẫu được tick cho từng dòng đã chọn.'));
+        templates.map((t) => h('tr', {}, h('td', {}, t.code), h('td', {}, t.name), cell(t.code, 'td'), cell(t.code, 'vl')))));
     }
 
     // ----- lưới kiểu Excel (Tiến độ, Vật liệu) -----
@@ -245,7 +259,8 @@
       const blank = (row) => !row || !cols.some(([k]) => row[k]);
       const table = h('table', { class: 'xl', 'aria-label': 'Bảng dữ liệu' });
       const px = h('input', { type: 'text', class: 'xl-px', autocomplete: 'off', 'aria-label': 'Ô đang chọn' });
-      const scroll = h('div', { class: 'xl-scroll rel' }, table, px);
+      const hint = h('div', { class: 'xl-hint' }, h('b', {}, 'Bắt đầu nhập liệu'), 'Gõ trực tiếp vào ô · Dán từ Excel bằng Ctrl+V · hoặc bấm nút Nhập để lấy từ file dự toán.');
+      const scroll = h('div', { class: 'xl-scroll rel' }, table, px, hint);
       let editing = false;
       const redoSt = [];
       const tbody = h('tbody'), rowCache = new Map();   // giữ lại các dòng không đổi, chỉ dựng lại dòng vừa sửa
@@ -275,6 +290,7 @@
         view.forEach((i, k) => { const tr = rowOf(i), at = tbody.children[k]; if (at !== tr) tbody.insertBefore(tr, at || null); });
         while (tbody.children.length > view.length) tbody.lastChild.remove();
         scroll.scrollTop = top; scroll.scrollLeft = left;
+        hint.hidden = !canEdit || rows.length > 0;
         paint();
       }
       function rowOf(i) {
@@ -381,6 +397,8 @@
       document.addEventListener('mousedown', closeMenu);
       table.addEventListener('dblclick', (e) => { if (e.target.closest('td[data-c]')) edit(); });
       px.addEventListener('keydown', (e) => {
+        const style = (e.ctrlKey || e.metaKey) && !e.altKey && ['b', 'i', 'u'].includes(e.key.toLowerCase()) ? e.key.toLowerCase() : '';
+        if (style) { e.preventDefault(); if (!editing) { const on = !fmtOf()[style]; applyFmt((f) => { if (on) f[style] = true; else delete f[style]; }); } return; }
         if (editing) {
           if (e.isComposing) return;
           const mv = { Enter: [e.shiftKey ? -1 : 1, 0], Tab: [0, e.shiftKey ? -1 : 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
@@ -585,6 +603,8 @@
       if (!list.length) return toast('Tick cột "Chọn" ở ít nhất một dòng (không tính dòng hạng mục).', true);
       const linked = templates.filter((t) => (bang.links[t.code] || {})[sheet]);
       if (!linked.length) return toast('Chưa có biểu mẫu nào được link. Vào sheet Thiết lập để chọn.', true);
+      const total = list.length * linked.length;
+      if (total > 30 && !confirm(`Sẽ xuất ${total} biên bản (${list.length} dòng × ${linked.length} biểu mẫu). Tiếp tục?\nMuốn ít hơn: bỏ tick biểu mẫu ở sheet Thiết lập.`)) return;
       const html = list.map((row, i) => linked.map((t) => R.renderDoc(t, docFromRow(t, row, sheet, bang.links[t.code][sheet], proj, row.stt || String(i + 1)), proj, CAT)).join('\n')).join('\n');
       if (!await ctx.wordLimited(html, `${slug(proj.name)}-${sheet === 'vl' ? 'vat-lieu' : 'tien-do'}-${new Date().toISOString().slice(0, 10)}.doc`)) return;
       if (ME.pro) toast(`Đã xuất ${list.length * linked.length} biên bản.`);
@@ -604,7 +624,7 @@
       } catch (x) { fail(x); }
     };
     const newProject = async () => {
-      const name = (prompt('Tên dự án mới:') || '').trim(); if (!name) return;
+      const name = await askName('Dự án mới', ''); if (!name) return;
       try { const p = await api('POST', '/projects', { name, data: blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (x) { fail(x); }
     };
     const undoBtn = btn(IC.undo, 'Hoàn tác (Ctrl+Z)', () => { grid && grid.undo(); });
@@ -614,10 +634,18 @@
     const provSel = h('select', { 'aria-label': 'Tỉnh/thành phố', title: owner ? 'Tỉnh/thành (ghi ở nơi lập biên bản)' : 'Chỉ quản trị viên được đổi tỉnh/thành', disabled: !owner, on: { change: (e) => { proj.data.tinh_thanh = e.target.value; changed(true); if (current === 'thongtin') draw(); } } },
       [h('option', { value: '', hidden: true, disabled: true, selected: !proj.data.tinh_thanh }, 'Tỉnh/thành'), ...[...new Set([...(proj.data.tinh_thanh ? [proj.data.tinh_thanh] : []), ...PROVINCES])].map((p) => h('option', { value: p, selected: p === proj.data.tinh_thanh }, p))]);
     const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
+    const saveNow = async () => { if (grid) grid.flush(); if (draft) return saveNew(); await save(); if (!blocked) toast('Đã lưu.'); refocus(); };
+    saveBtn = !canEdit ? null : btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', saveNow, 'Lưu', draft && (bang.tiendo.length || bang.vatlieu.length) ? 'need' : '');
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return;
+      e.preventDefault();
+      if (canEdit && !document.querySelector('dialog[open], .xi-overlay')) saveNow();
+    };
+    document.addEventListener('keydown', onKey);
     const row1 = h('header', { class: 'xl-row1' },
       h('button', { type: 'button', class: 'xl-btn logo', title: 'Bản quyền tác giả', 'aria-label': 'Bản quyền tác giả', on: { click: aboutDialog } }, ico(IC.logo)),
       btn(IC.open, 'Mở dự án cũ', openList), canEdit ? btn(IC.add, 'Dự án mới', newProject) : null,
-      !canEdit ? null : btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', async () => { if (grid) grid.flush(); if (draft) return saveNew(); await save(); if (!blocked) toast('Đã lưu.'); refocus(); }),
+      saveBtn,
       sep(), undoBtn, redoBtn, sep(),
       btn(IC.info, 'Nhập thông tin dự án (sheet Thông tin)', () => { current = 'thongtin'; draw(); }, 'Thông tin'),
       importBtn, wordBtn, h('label', { class: 'xl-prov' }, provSel),
@@ -685,7 +713,7 @@
     root.replaceChildren(h('div', { class: 'xl-page', on: { click: needSave } }, h('div', { class: 'xl-top' }, row1, fmtbar), stage, tabs));
     drawAll();
 
-    return async () => { if (grid) grid.destroy(); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); await save(); };
+    return async () => { if (grid) grid.destroy(); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); document.removeEventListener('keydown', onKey); await save(); };
   }
 
   window.QLSheets = { page, parseValue, docFromRow };

@@ -156,7 +156,7 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 .xl-cloud{display:inline-flex;align-items:center;gap:5px;color:#4cd08b}
 .xl-cloud small{font-size:11px;color:#c7d3de}
 .xl-cloud.saving{color:#ffc857}.xl-cloud.fail{color:#ff7b72}
-@media (max-width:900px){.xl-cloud small,.xl-links{display:none}}
+@media (max-width:900px){.xl-cloud small{display:none}.xl-links{flex-wrap:nowrap;white-space:nowrap}}
 .fmtbar{display:flex;align-items:center;gap:3px;padding:4px 10px;background:#f3f6f9;border-bottom:1px solid #c5ced8;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
 .fmtbar::-webkit-scrollbar{display:none}
 .fmtbar>*{flex:0 0 auto}
@@ -349,3 +349,19 @@ dialog.auth-dlg::backdrop{background:#0007}
 .auth-dlg .login .card{position:relative;margin:0}
 .auth-dlg .login>p{background:var(--ground);margin:8px 0 0;padding:10px 14px;border-radius:8px}
 .auth-x{position:absolute;right:8px;top:6px;border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:var(--muted)}
+/* dễ dùng */
+.btn:focus-visible,.tabs a:focus-visible,.xl-tabs button:focus-visible,.fmt-btn:focus-visible{outline:2px solid #2b7de9;outline-offset:1px}
+.btn:disabled{cursor:default}
+.show-pw{display:inline-flex;align-items:center;gap:6px;margin:8px 0;font-size:13px;color:var(--muted);cursor:pointer}
+.show-pw input{width:auto;margin:0}
+.xl-btn.need{position:relative;border-color:#f5a524}
+.xl-btn.need::after{content:"";position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#f5a524}
+.xl-hint{position:absolute;left:50%;top:170px;transform:translateX(-50%);width:max-content;max-width:min(92vw,640px);padding:14px 20px;text-align:center;font-size:14px;color:#33475b;background:#fffdf3;border:1px dashed #d99a2b;border-radius:8px;pointer-events:none;z-index:2}
+.xl-hint b{display:block;margin-bottom:2px;font-size:15px}
+.xl-hint[hidden]{display:none}
+.xl-scroll:has(.xl-px.on) .xl-hint{display:none}
+.xl-note.lead{margin:10px 12px 0}
+dialog.name-dlg{width:min(420px,94vw)}
+.name-dlg h3{margin-top:0}.name-dlg .bar{margin-top:14px;gap:8px}
+/* điện thoại: nhường chỗ cho các nút, bảng Thiết lập cuộn ngang thay vì bóp cột */
+@media (max-width:600px){.xl-tools .hd-btn b,.xl-tools .hd-user small,.xl-sep{display:none}.xl-row1{gap:4px;padding:6px}.xl-tools{gap:4px}table.xl-form.links{min-width:780px}}
