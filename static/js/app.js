@@ -70,12 +70,86 @@
   }
   const printLimited = async (html) => { const x = await takeExport(html); if (x == null) return; printRoot.innerHTML = x; window.print(); };
   const wordLimited = async (html, file) => { const x = await takeExport(html); if (x != null) QLWord.save(x, file); return x != null; };
+  // ---------- bộ nhớ đệm: bấm là hiện ngay, dữ liệu mới tải ngầm ----------
+  const STORE = 'qlcl_cache';   // hồ sơ + danh sách dự án của lần trước, để mở web là thấy ngay
+  const cache = new Map();      // url -> { t: lúc tải, p: Promise<chuỗi JSON> }
+  let cacheUid = '';
+  const uidNow = () => { const s = Auth.session(); return (s && s.user && s.user.id) || ''; };
+  const isList = (url) => url === '/projects' || url === '/users' || /^\/projects\/[^/?]+\/(documents|members)$/.test(url);
+  // Thời gian được dùng lại (ms). Dự án/biên bản đang sửa chỉ giữ ngắn; in, bình luận, thiết bị luôn tải mới.
+  const ttl = (url) => (isList(url) ? 300000 : /^\/projects\/[^/?]+$/.test(url) ? 30000 : /^\/documents\/[^/?]+\?include=project$/.test(url) ? 10000 : 0);
+  function readStore() { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { return null; } }
+  function writeStore(patch) {
+    const uid = uidNow(); if (!uid) return;
+    const old = readStore();
+    try { localStorage.setItem(STORE, JSON.stringify({ ...(old && old.uid === uid ? old : {}), uid, ...patch })); } catch (e) { /* bị chặn/đầy */ }
+  }
+  function dropCache(all) {
+    cache.clear();
+    try {
+      if (all) return localStorage.removeItem(STORE);
+      const s = readStore(); if (s && s.projects) { delete s.projects; localStorage.setItem(STORE, JSON.stringify(s)); }
+    } catch (e) { /* bị chặn */ }
+  }
+  function load(url, quiet) {
+    const entry = { t: Date.now() };
+    entry.p = send('GET', url, undefined, quiet).then((j) => {
+      const text = JSON.stringify(j);
+      if (url === '/projects' && cache.get(url) === entry) writeStore({ projects: text });
+      return text;
+    });
+    cache.set(url, entry);
+    entry.p.catch(() => { if (cache.get(url) === entry) cache.delete(url); });
+    return entry.p;
+  }
+  // Chỉ vẽ lại khi không làm mất thao tác đang dở của người dùng
+  function redraw() {
+    const a = document.activeElement;
+    if (!/^(#\/(projects|users|account)?|#\/p\/[^/]+\/(docs|members))?$/.test(location.hash)) return;
+    if (document.querySelector('dialog[open], .acct-menu') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+    if ([...root.querySelectorAll('input[type=text], input[type=email]')].some((i) => i.value)) return;
+    route();
+  }
+  async function revalidate(url, hit) {
+    if (hit.busy) return;
+    hit.busy = true;
+    try {
+      const old = await hit.p, text = JSON.stringify(await send('GET', url, undefined, true));
+      if (cache.get(url) !== hit) return;   // đã có lệnh ghi trong lúc chờ: bỏ kết quả cũ
+      cache.set(url, { t: Date.now(), p: Promise.resolve(text) });
+      if (url === '/projects') writeStore({ projects: text });
+      if (text !== old) redraw();
+    } catch (e) { if (cache.get(url) === hit) cache.delete(url); }
+  }
   async function api(method, url, body) {
     if (isGuest()) return QLLocal.handle(method, url, body);   // chế độ dùng thử: không cần máy chủ
+    if (cacheUid !== uidNow()) { cache.clear(); cacheUid = uidNow(); }
+    if (method !== 'GET') {
+      if (url === '/export-slot') return send(method, url, body);   // không đổi dữ liệu dự án
+      dropCache();
+      try { return await send(method, url, body); } finally { dropCache(); }
+    }
+    const max = ttl(url);
+    if (!max) return send(method, url, body);
+    const hit = cache.get(url);
+    if (!hit || Date.now() - hit.t >= max) return JSON.parse(await load(url));
+    const text = await hit.p;
+    if (isList(url) && Date.now() - hit.t > 3000) revalidate(url, hit);
+    return JSON.parse(text);
+  }
+  const prefetch = (url) => { if (!isGuest() && cacheUid === uidNow() && !cache.has(url)) load(url, true).catch(() => {}); };   // tải trước, ngầm
+  // Thanh chạy trên đỉnh trang: bấm là thấy phản hồi ngay khi còn phải chờ máy chủ
+  let pending = 0;
+  const busy = (d) => { pending += d; document.documentElement.classList.toggle('busy', pending > 0); };
+  async function send(method, url, body, quiet) {
+    if (!quiet) busy(1);
+    try { return await request(method, url, body); } finally { if (!quiet) busy(-1); }
+  }
+  async function request(method, url, body) {
     let r = await call(method, url, body, await Auth.token());
     if (r.status === 401) { const t = await Auth.refresh(); if (t) r = await call(method, url, body, t); }   // token hết hạn: làm mới rồi thử lại 1 lần
     let j = null; try { j = await r.json(); } catch { /* không có thân JSON */ }
-    if (r.status === 401) { ME = null; await Auth.signOut(); location.hash = '#/login'; route(); }
+    if (r.status === 401) { ME = null; dropCache(true); await Auth.signOut(); location.hash = '#/login'; route(); }
     if (!r.ok) { const e = new Error((j && (j.error || j.detail)) || 'Có lỗi xảy ra.'); e.status = r.status; e.body = j; throw e; }
     return j;
   }
@@ -153,7 +227,7 @@
     d.addEventListener('close', () => d.remove());
     document.body.append(d); d.showModal(); return d;
   }
-  async function signOutNow() { await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
+  async function signOutNow() { dropCache(true); await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
   function accountModal() {
     const admin = ME.role === 'admin', pro = admin || !!ME.pro;
     const words = String(ME.name || ME.email || '?').trim().split(/\s+/);
@@ -338,7 +412,7 @@
           try { const p = await api('POST', '/projects', { name: name.value, data: blankProject() }); location.hash = `#/p/${p.id}/settings`; } catch (e) { fail(e); }
         } } }, 'Tạo dự án'))),
       list.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Dự án'), h('th', {}, 'Vai trò của bạn'), h('th', {}, 'Cập nhật'), h('th', {}, 'Ghi chú')),
-        list.map((p) => h('tr', { class: 'row', on: { click: () => (location.hash = `#/p/${p.id}/sheet`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)),
+        list.map((p) => h('tr', { class: 'row', on: { pointerenter: () => prefetch('/projects/' + p.id), pointerdown: () => prefetch('/projects/' + p.id), click: () => (location.hash = `#/p/${p.id}/sheet`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)),
           h('td', {}, p.can_edit ? h('button', { type: 'button', class: 'btn alt sm', on: { click: (e) => { e.stopPropagation(); renameProject(p); } } }, 'Đổi tên dự án') : null))))
         : h('p', { class: 'muted' }, 'Chưa có dự án nào. Tạo dự án ở trên.')), 'projects');
   }
@@ -349,11 +423,12 @@
     const extra = tab === 'members' ? api('GET', `/projects/${id}/members`) : !['sheet', 'print', 'settings', 'comments'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
     const [proj, data] = await Promise.all([pre || api('GET', '/projects/' + id), extra]);
     setTitle(proj.name); ownsCur = !!proj.can_edit;
-    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, canWrite: canWrite(), wordLimited, themeBtn, userBox, needLogin }, proj); return; }
+    prefetch(`/projects/${id}/documents`); prefetch(`/projects/${id}/members`);   // bấm sang tab là có sẵn
+    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, prefetch, canWrite: canWrite(), wordLimited, themeBtn, userBox, needLogin }, proj); return; }
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['members', 'Thành viên'], ['settings', 'Thông tin dự án'], ['comments', 'Bình luận']];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),
-      h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: `#/p/${id}/${k}`, class: k === tab ? 'on' : '', on: { click: (e) => { if (ME.guest && k === 'comments') { e.preventDefault(); needLogin(); } } } }, l))), body), 'projects');
+      h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: `#/p/${id}/${k}`, class: k === tab ? 'on' : '', on: { pointerenter: () => { prefetch('/projects/' + id); if (k === 'docs' || k === 'members') prefetch(`/projects/${id}/${k}`); }, click: (e) => { if (ME.guest && k === 'comments') { e.preventDefault(); needLogin(); } } } }, l))), body), 'projects');
     if (tab === 'print') await printTab(body, proj);
     else if (tab === 'members') await membersTab(body, proj, data);
     else if (tab === 'settings') settingsTab(body, proj);
@@ -373,7 +448,7 @@
         const gr = rows.filter((d) => tplByCode(d.template_code).group === g); if (!gr.length) return null;
         return h('div', {}, h('div', { class: 'group-head' }, g), h('table', { class: 'list' },
           h('tr', {}, h('th', {}, 'Biểu mẫu'), h('th', {}, 'Số'), h('th', {}, 'Nội dung'), h('th', {}, 'Cập nhật')),
-          gr.map((d) => h('tr', { class: 'row', on: { click: () => (location.hash = '#/d/' + d.id) } },
+          gr.map((d) => h('tr', { class: 'row', on: { pointerenter: () => prefetch('/documents/' + d.id + '?include=project'), pointerdown: () => prefetch('/documents/' + d.id + '?include=project'), click: () => (location.hash = '#/d/' + d.id) } },
             h('td', {}, d.template_code + ' · ' + tplByCode(d.template_code).name), h('td', {}, d.number), h('td', {}, d.label),
             h('td', {}, fmtTime(d.updated_at), h('div', { class: 'muted small' }, d.updated_by_name || ''))))));
       }) : h('p', { class: 'muted' }, docs.length ? 'Không có biên bản khớp bộ lọc.' : 'Chưa có biên bản. Chọn biểu mẫu rồi bấm Tạo biên bản.'));
@@ -679,6 +754,17 @@
     try { const r = await fetch('/data/bieu-mau-nghiem-thu.json'); if (r.ok) return await r.json(); } catch { /* lấy từ API */ }
     return api('GET', '/catalog');
   }
+  // Xác nhận lại hồ sơ (quyền, gói) sau khi đã hiện trang bằng bản lưu
+  async function refreshMe() {
+    const uid = uidNow();
+    try {
+      const u = (await send('GET', '/auth/me', undefined, true)).user;
+      if (uid !== uidNow()) return;
+      writeStore({ me: u });
+      const changed = JSON.stringify(u) !== JSON.stringify(ME);
+      if (ME && changed) { ME = u; redraw(); }
+    } catch (e) { if (e.status === 403) { dropCache(true); ME = null; route(); } }
+  }
   async function route() {
     closeAcct();
     if (cleanup) { const done = cleanup; cleanup = null; await done(); }
@@ -697,12 +783,21 @@
         ME = QLLocal.me;   // chưa đăng nhập: dùng thử
       } else {
         if (!ME || ME.guest) {
+          const saved = readStore();
+          if (saved && saved.me && saved.uid === uidNow()) {   // đã đăng nhập lần trước: hiện ngay, kiểm tra ngầm
+            ME = saved.me; cacheUid = saved.uid;
+            if (saved.projects) cache.set('/projects', { t: Date.now() - 4000, p: Promise.resolve(saved.projects) });
+            refreshMe();
+          }
+        }
+        if (!ME || ME.guest) {
+          if (!parts[1] && (parts[0] === 'projects' || parts[0] === 'login')) prefetch('/projects');
           // Mở thẳng dự án/biên bản: tải dữ liệu song song với /auth/me, bớt 1 lượt chờ
           if (parts[1] && (parts[0] === 'p' || parts[0] === 'd')) {
             pre = api('GET', parts[0] === 'p' ? '/projects/' + parts[1] : '/documents/' + parts[1] + '?include=project');
             pre.catch(() => {});
           }
-          try { ME = (await api('GET', '/auth/me')).user; }
+          try { ME = (await api('GET', '/auth/me')).user; writeStore({ me: ME }); }
           catch (x) {   // giữ phiên đăng nhập để bấm "Thử lại" không phải nhập lại mật khẩu (401 đã được api() đăng xuất)
             ME = null;
             return authCard('Không đăng nhập được', h('div', {}, h('p', { class: 'err' }, x.message), h('button', { type: 'button', class: 'btn', on: { click: () => route() } }, 'Thử lại')),
@@ -726,6 +821,7 @@
   Auth.onChange((ev, ses) => {
     if (ev === 'PASSWORD_RECOVERY') location.hash = '#/reset';
     // SIGNED_IN được phát lại mỗi lần quay về tab: chỉ đặt lại khi đăng xuất hoặc đổi người dùng, và vẽ lại ngay
+    if (ev === 'SIGNED_OUT') dropCache(true);
     if (ME && !ME.guest && (ev === 'SIGNED_OUT' || (ev === 'SIGNED_IN' && ses && ses.user && ses.user.id !== ME.id))) { ME = null; setTimeout(() => { if (!ME) route(); }, 0); }
   });
   route();
