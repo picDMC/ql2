@@ -565,7 +565,7 @@
     const [proj, data] = await Promise.all([pre || api('GET', '/projects/' + id), extra]);
     setTitle(proj.name); ownsCur = !!proj.can_edit;
     prefetch(`/projects/${id}/documents`); prefetch(`/projects/${id}/members`);   // bấm sang tab là có sẵn
-    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, prefetch, canWrite: canWrite(), exportDocs, themeBtn, userBox, needLogin }, proj); return; }
+    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, prefetch, canWrite: canWrite(), exportDocs, themeBtn, userBox, needLogin, onDeleted: () => { saveLast(''); toast('Đã xóa dự án.'); location.hash = '#/projects'; } }, proj); return; }
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['settings', 'Thông tin dự án'], ['comments', 'Bình luận']];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),

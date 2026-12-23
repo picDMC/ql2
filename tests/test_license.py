@@ -107,3 +107,15 @@ def test_vai_tro_va_quan_tri(client, monkeypatch):
     assert c.get(f'/api/projects/{pid}', headers=admin).status_code == 200
     auth.flush_audit()
     assert db.one("select count(*) as n from public.audit where action='admin_view' and ref=%s", (pid,))['n'] == 1
+
+
+def test_quyen_xoa_du_an(client):
+    c = client
+    _, chu = make_user('chu4@test.vn')
+    _, qt = make_user('qt4@test.vn')
+    pid = c.post('/api/projects', headers=chu, json={'name': 'P'}).json()['id']
+    join(c, pid, chu, qt, 'qt4@test.vn', 'quan_tri')
+    assert c.get(f'/api/projects/{pid}', headers=qt).json()['can_delete'] is False
+    assert c.get(f'/api/projects/{pid}', headers=chu).json()['can_delete'] is True
+    assert c.delete(f'/api/projects/{pid}', headers=chu).status_code == 200
+    assert c.get(f'/api/projects/{pid}', headers=chu).status_code == 404

@@ -212,13 +212,13 @@ def projects_create(body: dict = Body(...), u=Depends(current_user)):
     db.run('INSERT INTO public.projects (id,name,data,created_by,created_at,updated_at) VALUES (%s,%s,%s,%s,%s,%s)', (pid, name, raw, u['id'], t, t))
     db.run('INSERT INTO public.project_members (project_id,user_id,party) VALUES (%s,%s,%s)', (pid, u['id'], 'quan_tri'))
     audit(u['id'], 'project_create', pid)
-    return {**project_out({'id': pid, 'name': name, 'data': raw, 'updated_at': t}, 'quan_tri'), 'can_edit': True}
+    return {**project_out({'id': pid, 'name': name, 'data': raw, 'updated_at': t}, 'quan_tri'), 'can_edit': True, 'can_delete': True}
 
 
 @router.get('/projects/{pid}')
 def projects_get(pid: str, u=Depends(current_user)):
     party, p = access(u, pid, cols=PROJECT_COLS)
-    return {**project_out(p, party), 'can_edit': party == 'quan_tri'}
+    return {**project_out(p, party), 'can_edit': party == 'quan_tri', 'can_delete': u['role'] == 'admin' or p['created_by'] == u['id']}
 
 
 @router.put('/projects/{pid}')

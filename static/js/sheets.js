@@ -700,11 +700,33 @@
     }
 
     // ----- Thông tin -----
+    // Xóa dự án: chỉ người tạo hoặc admin (máy chủ kiểm tra lại)
+    function confirmDelete() {
+      return new Promise((done) => {
+        let yes = false;
+        const no = h('button', { type: 'button', class: 'btn alt', on: { click: () => d.close() } }, 'Không');
+        const d = h('dialog', { class: 'xl-dialog name-dlg' }, h('h3', {}, 'Xóa dự án'),
+          h('p', {}, 'Bạn có chắc muốn xóa dự án ', h('b', {}, proj.name), '? Toàn bộ biên bản trong dự án cũng không mở được nữa, kể cả với thành viên khác.'),
+          h('div', { class: 'bar' }, h('span', { class: 'grow' }), no, h('button', { type: 'button', class: 'btn danger', on: { click: () => { yes = true; d.close(); } } }, 'Có, xóa')));
+        d.addEventListener('close', () => { d.remove(); done(yes); });
+        document.body.append(d); d.showModal(); no.focus();
+      });
+    }
+    async function removeProject() {
+      if (!await confirmDelete()) return;
+      try {
+        await save();   // lưu nốt phần đang dở trước khi xóa
+        await api('DELETE', `/projects/${proj.id}`);
+        blocked = true; dirty = infoDirty = false; clearTimeout(timer);   // không tự lưu vào dự án đã xóa
+        ctx.onDeleted();
+      } catch (e) { fail(e); }
+    }
     function infoSheet() {
-      const title = (no, text, note) => h('header', { class: 'xl-title' }, h('h2', {}, `${no}. ${text}`), h('p', {}, note));
+      const title = (no, text, note, act) => h('header', { class: 'xl-title' + (act ? ' has-act' : '') }, h('div', {}, h('h2', {}, `${no}. ${text}`), h('p', {}, note)), act);
+      const delBtn = !draft && proj.can_delete ? h('button', { type: 'button', class: 'btn sm danger', on: { click: removeProject } }, 'Xóa dự án') : null;
       return h('div', { class: 'xl-scroll' }, h('div', { class: 'xl-info' },
         owner ? null : h('p', { class: 'xl-note' }, 'Chỉ quản trị viên được sửa sheet này.'),
-        h('section', {}, title('I', 'Thông tin công trình', 'Dùng chung cho tất cả biên bản.'),
+        h('section', {}, title('I', 'Thông tin công trình', 'Dùng chung cho tất cả biên bản.', delBtn),
           h('table', { class: 'xl-form info' },
             h('tr', {}, h('th', {}, 'Mục'), h('th', {}, 'Nội dung')),
             INFO.map(([k, label, type]) => h('tr', {}, h('td', {}, label), h('td', {}, k === 'tinh_thanh'
