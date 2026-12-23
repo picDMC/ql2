@@ -17,7 +17,7 @@
 (function () {
   function say(t) { var b = document.getElementById('boot'); if (b) { b.textContent = t + ' '; var a = document.createElement('a'); a.href = ''; a.textContent = 'Tải lại'; b.appendChild(a); } }
   addEventListener('error', function (e) { say('Lỗi tải trang: ' + (e.message || (e.target && e.target.src) || 'không rõ') + '.'); }, true);
-  setTimeout(function () { say('Máy chủ phản hồi chậm, vui lòng đợi thêm hoặc'); }, 8000);
+  setTimeout(function () { say('Bạn vui lòng chờ trong giây lát hoặc nhấn nút'); }, 8000);
 })();
 </script>
 <div id="printRoot" class="print-root"></div>
