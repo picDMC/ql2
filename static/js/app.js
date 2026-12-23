@@ -41,11 +41,16 @@
     if (token) { headers.Authorization = 'Bearer ' + token; const d = deviceId(); if (d) headers['X-Device-Id'] = d; }
     const opts = { method, headers, body: body ? JSON.stringify(body) : undefined };
     // Máy chủ free đang thức dậy hoặc mạng chập chờn: chỉ tự thử lại lệnh đọc (GET), tránh ghi trùng.
-    const waits = method === 'GET' ? [2000, 5000, 10000] : [];
+    const waits = method === 'GET' ? [2000, 5000, 10000, 15000, 20000, 30000] : [];   // ~80 giây: đủ để máy chủ free thức dậy
     for (let i = 0; ; i++) {
       try { return await fetch(API + '/api' + url, method === 'GET' && AbortSignal.timeout ? { ...opts, signal: AbortSignal.timeout(30000) } : opts); }
       catch (e) {
-        if (i >= waits.length) throw new Error(`Không kết nối được máy chủ API (${API || location.origin}). Đợi khoảng 1 phút rồi thử lại.`);
+        if (i >= waits.length) {
+          // no-cors vẫn tới được máy chủ => không phải do mạng/đang ngủ mà bị chặn (CORS) hoặc dịch vụ API đang lỗi
+          const alive = await fetch(API + '/api/ping', { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false);
+          throw new Error(alive ? `Máy chủ API (${API}) có phản hồi nhưng trình duyệt không đọc được. Quản trị kiểm tra: ${API}/api/health, và biến FRONTEND_URL phải có ${location.origin}.`
+            : `Không kết nối được máy chủ API (${API || location.origin}). Đợi khoảng 1 phút rồi thử lại.`);
+        }
         await new Promise((ok) => setTimeout(ok, waits[i]));
       }
     }
