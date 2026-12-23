@@ -328,17 +328,60 @@
     });
     return body && `<section class="sheet"><h1>DANH MỤC CHI TIẾT BIÊN BẢN NGHIỆM THU</h1><table class="grid"><tr>${['STT', 'Tên biên bản', 'Ký hiệu', 'Ngày, tháng, năm', 'Ghi chú'].map((t) => `<th style="text-align:center">${t}</th>`).join('')}</tr>${body}</table></section>`;
   }
+  // ---------- định mức TT 38/2026/TT-BXD: hao phí vật liệu, nhân công, máy cho nhật ký ----------
+  let norms = null;   // chỉ tải khi xuất nhật ký (file ~5 MB, máy chủ nén còn ~0,4 MB)
+  const loadNorms = () => norms || (norms = fetch('/data/dinh-muc-tt38.json')
+    .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+    .then((d) => ({ res: d.res, items: new Map(d.items.map((x) => [x[0].toUpperCase(), x])) }))
+    .catch(() => { norms = null; throw new Error('Không tải được định mức TT38, hãy thử lại.'); }));
+  const normCode = (ma) => String(ma || '').toUpperCase().replace(/\s/g, '').replace(/^([A-Z]{2})\.?(?=\d)/, '$1.');
+  // "100m3" -> [100, "m3"]; "m³" -> [1, "m3"]
+  function unitOf(u) {
+    const s = String(u || '').normalize('NFC').toLowerCase().replace(/\s/g, '').replace(/³/g, '3').replace(/²/g, '2');
+    const m = /^(\d+(?:\.\d{3})*(?:,\d+)?)(.+)$/.exec(s);
+    return m ? [toNum(m[1]) || 1, m[2]] : [1, s];
+  }
+  // Tổng hao phí của một công tác = khối lượng (quy về đơn vị định mức) × định mức; bỏ các dòng tính theo %
+  function usageOf(w, db) {
+    const it = db.items.get(normCode(w.ma)), kl = toNum(w.kl || '');
+    if (!it) return { why: 'không có mã trong TT38' };
+    if (!(kl > 0)) return { why: 'chưa có khối lượng' };
+    const [rf, ru] = unitOf(w.dv), [nf, nu] = unitOf(it[2]);
+    if (ru && ru !== nu) return { why: `đơn vị ${w.dv} khác đơn vị định mức ${it[2]}` };
+    const qty = ru ? (kl * rf) / nf : kl;   // bỏ trống đơn vị: coi khối lượng đã theo đơn vị định mức
+    return { list: ['vat_lieu', 'nhan_cong', 'may_thi_cong'].flatMap((kind, i) => it[3 + i].map(([code, dm]) => {
+      const [name, unit] = db.res[code] || [code, ''];
+      return { kind, code, name, unit, total: qty * dm };
+    })).filter((x) => x.unit !== '%') };
+  }
+  const amount = (x) => x.toLocaleString('vi-VN', x < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 });
+  // Gộp hao phí trong một ngày theo mã; nhân công làm tròn lên thành người, máy thành số máy
+  function dayText(list) {
+    const sum = new Map();
+    list.forEach((x) => { const s = sum.get(x.code); if (s) s.total += x.total; else sum.set(x.code, { ...x }); });
+    const text = (kind, fmt) => [...sum.values()].filter((x) => x.kind === kind && x.total > 0).map((x) => `${x.name}: ${fmt(x)}`).join('; ');
+    const whole = (n) => Math.ceil(n - 1e-9);
+    return { vat_lieu: text('vat_lieu', (x) => `${amount(x.total)} ${x.unit}`), nhan_cong: text('nhan_cong', (x) => `${whole(x.total)} người`), may_thi_cong: text('may_thi_cong', (x) => `${whole(x.total)} máy`) };
+  }
+
   // Nhật ký: mỗi ngày một bộ, từ ngày bắt đầu đến ngày kết thúc tiến độ (chưa đặt thì theo ngày của công tác)
-  function diaryDocs(rows, picked, proj) {
+  function diaryDocs(rows, picked, proj, db) {
     const works = pickGroups(rows, picked).map((g) => g.w), plan = (proj.data.tien_do_tc || {})[''] || {};
     const days = works.flatMap((r) => [r.ngay_lm, r.ngay_cv]).filter((d) => ISO.test(d || '')).sort();
     const from = ISO.test(plan.bd || '') ? plan.bd : days[0], to = ISO.test(plan.kt || '') ? plan.kt : days[days.length - 1];
-    const out = [];
+    const out = [], missing = [], daily = new Map();   // daily: công tác -> hao phí mỗi ngày (chia đều số ngày thi công)
+    works.filter((r) => kindOf(r) === 'ct').forEach((w) => {
+      const u = usageOf(w, db), days = ISO.test(w.ngay_lm || '') && ISO.test(w.ngay_cv || '') ? Math.round((Date.parse(w.ngay_cv) - Date.parse(w.ngay_lm)) / 864e5) + 1 : 0;
+      if (!u.list) missing.push(`${w.stt || ''}. ${w.ma || '(không mã)'}: ${u.why}`);
+      else if (days > 0) daily.set(w, u.list.map((x) => ({ ...x, total: x.total / days })));
+      else missing.push(`${w.stt || ''}. ${w.ma}: chưa có ngày thi công`);
+    });
     for (let d = from; d && to && d <= to && out.length < 731; d = addDays(d, 1)) {
-      const names = works.filter((r) => r.ngay_lm <= d && d <= r.ngay_cv).map((r) => r.ten).join('; ');
-      out.push({ tpl: { code: 'MAU-NKTC' }, doc: { number: String(out.length + 1), data: { f: { ngay_lap: d, cong_viec: names }, t: {}, parties: {} } } });
+      const on = works.filter((r) => r.ngay_lm <= d && d <= r.ngay_cv);
+      const f = { ngay_lap: d, cong_viec: on.map((r) => r.ten).join('; '), ...dayText(on.flatMap((w) => daily.get(w) || [])) };
+      out.push({ tpl: { code: 'MAU-NKTC' }, doc: { number: String(out.length + 1), data: { f, t: {}, parties: {} } } });
     }
-    return out;
+    return { items: out, missing };
   }
 
   // ---------- trang bảng tính ----------
@@ -505,6 +548,7 @@
           : [h('b', {}, label)];
         bar.replaceChildren(...[...title, h('span', { class: 'muted small' }, saved ? name : tpl ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
           key === 'm_cv' ? button('Xuất hàng loạt', () => batchWork(code), 'ok') : null,
+          key === 'm_nk' ? button('Xuất hàng loạt', batchDiary, 'ok') : null,
           canEdit ? button(saved ? 'Đổi file' : 'Tải file Word lên', pick, 'ok') : null,
           ed ? button('Tải về', async () => { try { D.download(await ed.save(), name); } catch (e) { fail(e); } }) : null,
           saved && canEdit ? button('Xóa file', async () => { if (!confirm('Xóa file mẫu của sheet này?')) return; try { pending = false; await docSaving; await api('DELETE', url); tplChanged('thietlap'); state.textContent = ''; await show(null); } catch (e) { fail(e); } }) : null].filter(Boolean));
@@ -1198,6 +1242,26 @@
         document.body.append(d); d.showModal();
       });
     }
+    // Nhật ký kèm hao phí TT38; trả null nếu người dùng dừng để sửa các công tác chưa tính được
+    async function diaryItems(rows, picked) {
+      const { items, missing } = diaryDocs(rows, picked, proj, await loadNorms());
+      if (missing.length && !confirm(`${missing.length} công tác chưa tính được hao phí theo TT38:\n${missing.slice(0, 10).join('\n')}${missing.length > 10 ? '\n…' : ''}\n\nVẫn xuất nhật ký?`)) return null;
+      return items;
+    }
+    async function batchDiary() {
+      if (ME.guest) return ctx.needLogin();
+      try {
+        if (active.flush) await active.flush();   // lưu mẫu đang sửa dở trước khi trộn
+        if (!(await listTemplates()).some((m) => m.code === 'MAU-NKTC')) return toast('Hãy tải file Word nhật ký lên sheet Nhật ký TC trước.', true);
+        const picked = build('vl').grid.selected();
+        renumber(bang.vatlieu); autoFill(bang.vatlieu, proj.data.tien_do_tc || {});
+        const items = await diaryItems(bang.vatlieu, picked);
+        if (!items) return;
+        if (!items.length) return toast('Chưa có ngày thi công để lập nhật ký.', true);
+        if (!confirm(`Sẽ xuất ${items.length} ngày nhật ký (${picked.length ? 'theo các dòng đã tick' : 'tất cả công tác'}). Tiếp tục?`)) return;
+        if (await ctx.exportDocs(proj, items, `${slug(proj.name)}-nhat-ky-${new Date().toISOString().slice(0, 10)}`) && ME.pro) toast(`Đã xuất ${items.length} ngày nhật ký.`);
+      } catch (e) { fail(e); }
+    }
     async function exportCatalog() {
       const what = new Set(await chooseExports());
       if (!what.size) return;
@@ -1209,7 +1273,11 @@
         if (what.has('ht')) items.push(...sampleDocs(tpl('BBLM-BT'), rows, picked, proj, true));
         if (what.has('dv')) items.push(...sampleDocs(tpl('BBLM-VL'), rows, picked, proj, false));
         if (what.has('nk')) {
-          if (!draft && (await listTemplates()).some((m) => m.code === 'MAU-NKTC')) items.push(...diaryDocs(rows, picked, proj));
+          if (!draft && (await listTemplates()).some((m) => m.code === 'MAU-NKTC')) {
+            const diary = await diaryItems(rows, picked);
+            if (!diary) return;
+            items.push(...diary);
+          }
           else toast('Bỏ qua nhật ký: chưa tải file Word lên sheet Nhật ký TC.', true);
         }
         const toc = what.has('list') ? listHtml(rows, picked) : '';

@@ -93,6 +93,11 @@
     add(work, 'Công việc nghiệm thu', 'Tên công việc nghiệm thu', 'Tên công việc', 'Đối tượng nghiệm thu');
     add(val('ten_vat_lieu'), 'Tên vật liệu', 'Vật liệu nghiệm thu', 'Đối tượng nghiệm thu');
     add(val('vi_tri'), 'Vị trí', 'Vị trí sử dụng');
+    // nhật ký thi công: công việc và hao phí theo định mức TT38
+    add(val('cong_viec'), 'Công việc thực hiện', 'Công việc thi công', 'Nội dung công việc', 'Nội dung thi công');
+    add(val('vat_lieu'), 'Vật liệu', 'Vật liệu sử dụng', 'Vật tư', 'Vật tư, vật liệu');
+    add(val('nhan_cong'), 'Nhân công', 'Nhân lực', 'Nhân lực thi công', 'Tình hình nhân lực');
+    add(val('may_thi_cong'), 'Máy thi công', 'Thiết bị', 'Thiết bị thi công', 'Máy móc, thiết bị', 'Máy móc, thiết bị thi công');
     add(val('tg_bat_dau'), 'Thời gian bắt đầu'); add(val('tg_ket_thuc'), 'Thời gian kết thúc');
     add(proj.du_an, 'Dự án', 'Tên dự án', 'Công trình', 'Tên công trình');
     add(proj.dia_diem, 'Địa điểm xây dựng', 'Địa điểm');
