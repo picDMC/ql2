@@ -294,6 +294,7 @@
       if (on('i') != null) el.style.fontStyle = on('i') ? 'italic' : 'normal';
       if (on('u')) el.style.textDecoration = 'underline';
     };
+    const pmap = new WeakMap();
     const make = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
     const plain = (s) => s.replace(/\u00a0/g, ' ');
 
@@ -316,6 +317,7 @@
       css(el, base[0], base[1]); if (style) css(el, one(style, 'pPr'), one(style, 'rPr')); css(el, pPr, null);
       segments(p).forEach((s) => { const span = make('span'); span.textContent = s.t; css(span, null, one(s.el.parentNode, 'rPr')); el.append(span); });
       if (p.getElementsByTagNameNS(W, 'drawing').length) el.dataset.img = '1';
+      pmap.set(el, p); if (window.QLWordUI) window.QLWordUI.decorate(el, p);
       if (!canEdit) return el;
       el.contentEditable = 'true'; el.spellcheck = false;
       el.addEventListener('input', () => {
@@ -366,7 +368,10 @@
     }
     const el = make('div', 'dx-page');
     blocks(all(xml, 'body')[0], el);
-    return { el, save: async () => { files.set('word/document.xml', enc.encode(new XMLSerializer().serializeToString(xml))); return zip(files); } };
+    const save = async () => { files.set('word/document.xml', enc.encode(new XMLSerializer().serializeToString(xml))); return zip(files); };
+    if (!canEdit || !window.QLWordUI) return { el, save };
+    const render = () => { el.replaceChildren(); blocks(all(xml, 'body')[0], el); };
+    return window.QLWordUI.wrap({ xml, page: el, render, pmap, onChange, save });
   }
 
   window.QLDocx = { editor, fill, inspect, zip, toB64, fromB64, download };
