@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -22,6 +23,8 @@ from ..core.auth import (
     is_system_admin,
     new_id,
     now_iso,
+    set_password,
+    sign_out_everywhere,
     system_admin,
     token_email,
 )
@@ -109,6 +112,31 @@ def users_patch(uid: str, body: dict = Body(...), a=Depends(system_admin)):
     forget_profile(u['id'])
     audit(a['id'], 'user_update', uid)
     return user_out(license.profile(u['id']))
+
+
+def _temp_password():
+    chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'   # bỏ ký tự dễ nhầm: 0 O 1 l I
+    while True:
+        p = ''.join(secrets.choice(chars) for _ in range(12))
+        if any(c.isdigit() for c in p) and any(c.isalpha() for c in p):
+            return p
+
+
+@router.post('/users/{uid}/temp-password')
+@limiter.limit('20/hour')
+def users_temp_password(request: Request, uid: str, a=Depends(system_admin)):
+    """Chỉ email trong ADMIN_EMAILS. Mật khẩu trả về đúng một lần, không lưu, không ghi nhật ký."""
+    u = db.one('SELECT id::text AS id, email FROM public.profiles WHERE id::text = %s', (uid,))
+    if not u:
+        return err(404, 'Không tìm thấy người dùng.')
+    if u['email'].lower() in admin_emails():
+        return err(400, 'Tài khoản quản trị tự đổi mật khẩu ở menu Tài khoản hoặc dùng "Quên mật khẩu".')
+    password = _temp_password()
+    set_password(u['id'], password)
+    signed_out = sign_out_everywhere(u['id'])
+    forget_profile(u['id'])
+    audit(a['id'], 'user_temp_password', u['id'])
+    return JSONResponse({'email': u['email'], 'password': password, 'signed_out': signed_out}, headers={'Cache-Control': 'no-store'})
 
 
 # ---------- Dự án ----------

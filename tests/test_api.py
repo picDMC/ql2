@@ -80,3 +80,18 @@ def test_toan_bo_luong(client):
     again = c.get('/api/my-devices', headers=gs).json()['devices']
     assert len(again) == 1 and again[0]['current'] and again[0]['label'].startswith('Chrome')   # thiết bị được ghi nhận
     assert c.get('/api/health').json()['ok'] is True
+
+
+def test_mat_khau_tam(client, monkeypatch):
+    monkeypatch.setenv('ADMIN_EMAILS', 'qtmk@test.vn')
+    _, admin = make_user('qtmk@test.vn')
+    uid, u = make_user('quen@test.vn')
+    calls = []
+    monkeypatch.setattr('app.routers.api.set_password', lambda i, p: calls.append((i, p)))
+    url = f'/api/users/{uid}/temp-password'
+    assert client.post(url).status_code == 401
+    assert client.post(url, headers=u).status_code == 403                       # chỉ ADMIN_EMAILS
+    r = client.post(url, headers=admin)
+    assert r.status_code == 200 and calls == [(uid, r.json()['password'])] and len(calls[0][1]) == 12
+    me = client.get('/api/auth/me', headers=admin).json()['user']
+    assert client.post(f'/api/users/{me["id"]}/temp-password', headers=admin).status_code == 400

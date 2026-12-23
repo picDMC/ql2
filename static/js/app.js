@@ -904,6 +904,17 @@
   }
 
   // ---------- người dùng và tài khoản ----------
+  async function tempPassword(u) {
+    if (!confirm(`Cấp mật khẩu tạm cho ${u.email}?\nMật khẩu cũ sẽ mất hiệu lực và các thiết bị bị đăng xuất.`)) return;
+    try {
+      const r = await api('POST', `/users/${u.id}/temp-password`);
+      const text = `Email: ${r.email}\nMật khẩu tạm: ${r.password}\nĐăng nhập xong, vào Tài khoản → Đổi mật khẩu.`;
+      modal('Mật khẩu tạm', h('p', {}, r.email), h('p', {}, h('code', { style: 'font-size:20px;user-select:all' }, r.password)),
+        h('p', { class: 'muted small' }, 'Chỉ hiện một lần. Gửi cho đúng chủ tài khoản.'),
+        r.signed_out ? null : h('p', { class: 'err' }, 'Chưa đăng xuất được các phiên cũ. Hãy xóa phiên trong Supabase.'),
+        h('button', { type: 'button', class: 'btn', on: { click: async () => { try { await navigator.clipboard.writeText(text); toast('Đã sao chép.'); } catch (e) { toast('Không sao chép được, hãy bôi đen mật khẩu.', true); } } } }, 'Sao chép'));
+    } catch (e) { fail(e); }
+  }
   async function usersPage() {
     if (!ME.manage_users) { location.hash = '#/projects'; return; }
     const users = await api('GET', '/users');
@@ -913,7 +924,8 @@
         users.map((u) => h('tr', {}, h('td', {}, u.name), h('td', {}, u.email),
           h('td', {}, u.role === 'admin' ? 'Admin' : u.pro ? 'Pro' : 'Free'),
           h('td', {}, u.active ? 'Đang dùng' : 'Đã khóa'),
-          h('td', {}, h('button', { class: 'btn alt sm', on: { click: async () => { try { await api('PATCH', '/users/' + u.id, { active: !u.active }); usersPage(); } catch (e) { fail(e); } } } }, u.active ? 'Khóa' : 'Mở khóa')))))), 'users');
+          h('td', {}, h('button', { class: 'btn alt sm', on: { click: async () => { try { await api('PATCH', '/users/' + u.id, { active: !u.active }); usersPage(); } catch (e) { fail(e); } } } }, u.active ? 'Khóa' : 'Mở khóa'),
+            u.role === 'admin' ? null : [' ', h('button', { class: 'btn alt sm', on: { click: () => tempPassword(u) } }, 'Cấp mật khẩu tạm')]))))), 'users');
   }
   // Tài khoản / đổi mật khẩu: hộp thoại nổi (có nút ×), không che giao diện đang làm việc
   function accountPage() {

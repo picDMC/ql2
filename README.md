@@ -84,6 +84,8 @@ Chạy thêm `scripts/migrations/005_license.sql` **trước khi deploy**. Nên 
 
 In hàng loạt và sao lưu JSON được máy chủ trừ lượt và cắt theo gói. Mở từng biên bản thì thành viên vẫn đọc được nội dung.
 
+**Cấp mật khẩu tạm** (menu Người dùng, chỉ email trong `ADMIN_EMAILS`): đặt `SUPABASE_SERVICE_ROLE_KEY` ở dịch vụ `qlcl-api`. Khóa này toàn quyền trên Supabase: không đưa vào static site hay GitHub.
+
 Biến tùy chỉnh: `FREE_PROJECTS`, `FREE_EXPORTS_PER_DAY`, `FREE_PAGES`, `FREE_MEMBERS`, `PRO_MEMBERS`, `FREE_DEVICES`, `DEVICE_LIMIT`. Giới hạn số trang và in thử thực hiện ở trình duyệt nên người rành kỹ thuật có thể vượt qua.
 
 ## Chạy trên máy

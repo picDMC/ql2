@@ -100,6 +100,42 @@ def _verify(token):
     return uid, email, name
 
 
+def set_password(uid, password):
+    """Đặt mật khẩu qua Supabase Admin API. Khóa service_role chỉ nằm ở máy chủ API, không bao giờ gửi xuống trình duyệt."""
+    url = _cfg()[0]
+    key = ''.join(os.getenv('SUPABASE_SERVICE_ROLE_KEY', '').split()).strip('"\'')
+    if not (url and key):
+        raise HTTPException(503, 'Máy chủ chưa cấu hình SUPABASE_SERVICE_ROLE_KEY.')
+    headers = {'apikey': key, 'Content-Type': 'application/json', 'User-Agent': 'qlcl/1.0'}
+    if key.startswith('eyJ'):   # khóa kiểu JWT cũ cần thêm Authorization; khóa sb_secret_ mới thì không
+        headers['Authorization'] = 'Bearer ' + key
+    req = urllib.request.Request(f'{url}/auth/v1/admin/users/{uid}', data=json.dumps({'password': password}).encode(), headers=headers, method='PUT')
+    try:
+        with urllib.request.urlopen(req, timeout=10):
+            pass
+    except urllib.error.HTTPError as e:
+        log.warning(f'Supabase admin users -> HTTP {e.code}')
+        raise HTTPException(502, f'Supabase từ chối đổi mật khẩu (HTTP {e.code}). Kiểm tra SUPABASE_SERVICE_ROLE_KEY.')
+    except Exception as e:  # noqa: BLE001
+        log.warning(f'Supabase admin users lỗi mạng: {e!r}')
+        raise HTTPException(503, 'Không kết nối được Supabase, thử lại sau.')
+
+
+def sign_out_everywhere(uid):
+    """Xóa phiên đăng nhập, bộ nhớ token và danh sách thiết bị. Trả False nếu còn phần chưa xóa được."""
+    done = True
+    for sql in ('DELETE FROM auth.sessions WHERE user_id::text = %s', 'DELETE FROM public.user_devices WHERE user_id = %s'):
+        try:
+            db.run(sql, (uid,))
+        except Exception as e:  # noqa: BLE001
+            log.warning(f'sign_out_everywhere: {e!r}')
+            done = done and 'user_devices' in sql
+    with _lock:
+        for k in [k for k, v in _tok.items() if v[1] == uid]:
+            del _tok[k]
+    return done
+
+
 def bearer(request: Request):
     auth = request.headers.get('authorization', '')
     return auth[7:].strip() if auth.lower().startswith('bearer ') else ''

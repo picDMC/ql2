@@ -68,6 +68,8 @@ services:
         sync: false
       - key: ADMIN_EMAILS   # email quản trị hệ thống (cách nhau dấu phẩy)
         sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY   # khóa bí mật, CHỈ đặt ở dịch vụ API (cấp mật khẩu tạm)
+        sync: false
       - key: APP_URL   # địa chỉ web ghi trong thư mời
         value: https://hscl.io.vn
       - key: RESEND_API_KEY   # tùy chọn: gửi thư mời qua resend.com
