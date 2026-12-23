@@ -316,12 +316,23 @@
     const items = Array.isArray(j.items) ? j.items.map(String).filter(Boolean) : [];
     if (items.length) box.replaceChildren(h('ul', {}, items.map((t) => h('li', {}, t))));
   }
+  // Mở Thành viên của dự án đang xem; không đứng trong dự án nào thì cho chọn. Quyền do máy chủ kiểm tra.
+  async function openMembers() {
+    const go = (id) => { location.hash = `#/p/${id}/members`; };
+    const cur = /^#\/p\/([^/]+)/.exec(location.hash);
+    if (cur) return go(cur[1]);
+    let list;
+    try { list = await api('GET', '/projects'); } catch (e) { return fail(e); }
+    if (!list.length) return toast('Chưa có dự án trên Cloud. Hãy lưu dự án trước.', true);
+    if (list.length === 1) return go(list[0].id);
+    const d = modal('Chọn dự án để xem thành viên', list.map((p) => h('div', { class: 'dev' }, h('button', { type: 'button', class: 'btn alt sm', on: { click: () => { d.close(); go(p.id); } } }, p.name))));
+  }
   function acctMenu(anchor) {
     if (document.querySelector('.acct-menu')) return closeAcct();
     const guest = !!ME.guest, go = (hash) => () => { location.hash = hash; };
     const items = guest
       ? [['Tài khoản', go('#/account')], ['Dự án trên trình duyệt', projectsDialog], ['Đăng nhập / đăng ký', go('#/login')], ['Thông tin khuyến mãi', promoModal, 'promo']]
-      : [['Tài khoản', accountModal], ['Dự án trên Cloud', projectsDialog], ['Lời mời tham gia', () => invitesModal()], ['Các thiết bị của tôi', devicesModal], ['Thông tin khuyến mãi', promoModal, 'promo']];
+      : [['Tài khoản', accountModal], ['Dự án trên Cloud', projectsDialog], ['Thành viên dự án', openMembers], ['Lời mời tham gia', () => invitesModal()], ['Các thiết bị của tôi', devicesModal], ['Thông tin khuyến mãi', promoModal, 'promo']];
     if (!guest && ME.manage_users) items.splice(1, 0, ['Người dùng', go('#/users')]);
     const m = h('div', { class: 'acct-menu', role: 'menu' }, items.map(([t, fn, c]) => h('button', { type: 'button', role: 'menuitem', class: c || '', on: { click: (e) => { e.stopPropagation(); closeAcct(); fn(); } } }, t)));
     m.addEventListener('keydown', (e) => {
