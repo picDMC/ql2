@@ -163,6 +163,34 @@
     if (r[key] && r[key] !== r[flag]) { delete r[flag]; return; }
     if (v) r[key] = r[flag] = v; else { delete r[key]; delete r[flag]; }
   }
+  // ---------- giới hạn tiến độ: 2 mốc bắt đầu / kết thúc ở sheet Thông tin ----------
+  // Giới hạn của một hạng mục = phần chặt nhất giữa tiến độ công trình và tiến độ riêng của hạng mục
+  function limitOf(plan, name) {
+    const both = [plan[''] || {}, (name && plan[name]) || {}];
+    return { bd: both.map((x) => x.bd).filter((d) => ISO.test(d || '')).sort().pop() || '', kt: both.map((x) => x.kt).filter((d) => ISO.test(d || '')).sort()[0] || '' };
+  }
+  function limitsByRow(rows, plan) {
+    const out = new Map();
+    let hm = '';
+    rows.forEach((r) => {
+      if (!r) return;
+      if (isHeading(r)) hm = String(r.ten || '').trim();
+      else out.set(r, limitOf(plan, hm));
+    });
+    return out;
+  }
+  const outside = (d, lim) => (!lim || !ISO.test(d || '') ? '' : lim.bd && d < lim.bd ? `Trước ngày bắt đầu ${show('d', lim.bd)}` : lim.kt && d > lim.kt ? `Sau ngày kết thúc ${show('d', lim.kt)}` : '');
+  // Các ô ngày ở Danh mục HS nằm ngoài giới hạn
+  function violations(rows, plan) {
+    const lims = limitsByRow(rows, plan), out = [];
+    rows.forEach((r, i) => VL.forEach(([k, label, , , type], c) => {
+      const msg = type === 'd' && r ? outside(r[k], lims.get(r)) : '';
+      if (msg) out.push({ r: i, c, row: r, label, value: r[k], msg });
+    }));
+    return out;
+  }
+  const badText = (v) => `Dòng ${v.r + 1}, ${v.label.toLowerCase()} ${show('d', v.value)}: ${v.msg.toLowerCase()}`;
+
   // plan: { '': {bd, kt} công trình, '<tên hạng mục>': {bd, kt} }
   function autoFill(rows, plan) {
     const parts = new Map();   // hạng mục -> Map(công tác -> các dòng vật liệu, có thể rỗng)
@@ -182,11 +210,14 @@
       }
     });
     parts.forEach((groups, name) => {
-      const own = plan[name] || {}, p = own.bd && own.kt ? own : plan[''] || {};
+      const own = plan[name] || {}, lim = limitOf(plan, name);
+      const p = lim.bd && lim.kt && lim.kt >= lim.bd ? lim : own.bd && own.kt ? own : plan[''] || {};
       const ok = ISO.test(p.bd || '') && ISO.test(p.kt || '') && p.kt >= p.bd;
       const span = ok ? Math.round((Date.parse(p.kt) - Date.parse(p.bd)) / 864e5) : 0;
       [...groups].forEach(([key, list], i) => {
-        const day = ok ? addDays(p.bd, groups.size > 1 ? Math.round((i * span) / (groups.size - 1)) : 0) : '';
+        // lùi ngày lấy mẫu để ngày kết quả (lấy mẫu + số ngày nghiệm thu) không vượt ngày kết thúc
+        const need = Math.max(0, ...(list.length ? list.map((m) => toNum(m.so_ngay_nt || daysOf(m.ten)) || 0) : [+daysOf(key.ten)]));
+        const day = ok ? addDays(p.bd, Math.max(0, Math.min(groups.size > 1 ? Math.round((i * span) / (groups.size - 1)) : 0, span - need))) : '';
         list.forEach((r) => {
           if (!r._g) {   // giờ, số ngày: điền 1 lần, sau đó sửa/xóa tùy ý
             Object.entries(TIMES).forEach(([c, v]) => { if (!r[c]) r[c] = v; });
@@ -515,6 +546,8 @@
         });
         g.w.ngay_lm = bd; g.w.ngay_cv = kt; delete g.w._d; delete g.w._k;
         autoFill(bang.vatlieu, proj.data.tien_do_tc || {}); changed(); draw();
+        const bad = violations(bang.vatlieu, proj.data.tien_do_tc || {}).filter((v) => v.row === g.w || g.mats.includes(v.row));
+        if (bad.length) toast('Vượt giới hạn tiến độ ở sheet Thông tin. ' + badText(bad[0]), true);
       }
       // nhân công, máy, vật liệu của công tác (ghi cạnh thanh)
       function resources(rows, g, days) {
@@ -541,7 +574,9 @@
         });
         if (!groups.size) { el.replaceChildren(h('p', { class: 'xl-note' }, 'Chưa có công tác. Nhập ở sheet Danh mục HS.')); return; }
         const all = [...groups.keys()].filter(has), today = new Date().toISOString().slice(0, 10);
-        const first = all.map((r) => r.ngay_lm).sort()[0] || today, last = all.map((r) => r.ngay_cv).sort().pop() || first;
+        const plan = proj.data.tien_do_tc || {}, lims = limitsByRow(rows, plan), bad = violations(rows, plan), total = limitOf(plan, '');
+        const marks = Object.values(plan).flatMap((x) => [x.bd, x.kt]).filter((d) => ISO.test(d || ''));   // khung biểu đồ luôn thấy được các mốc
+        const first = [...all.map((r) => r.ngay_lm), ...marks].sort()[0] || today, last = [...all.map((r) => r.ngay_cv), ...marks].sort().pop() || first;
         const from = addDays(first, -7), n = Math.min(Math.max(diff(from, last) + 30, 60), 1500), width = n * W + 'px';
         const months = [], days = [];
         for (let i = 0; i < n; i++) {
@@ -556,6 +591,11 @@
           const time = h('div', { class: 'gt-time', style: 'width:' + width });
           return { time, row: h('div', { class: 'gt-row ' + cls }, h('div', { class: 'gt-left' }, h('b', {}, id), h('span', { title: name }, name)), time) };
         };
+        // vạch đỏ: mốc bắt đầu / kết thúc ở sheet Thông tin
+        const limitLines = (time, lim) => {
+          if (lim.bd) time.append(h('span', { class: 'gt-lim', title: 'Ngày bắt đầu ' + show('d', lim.bd), style: `left:${at(lim.bd)}px` }));
+          if (lim.kt) time.append(h('span', { class: 'gt-lim', title: 'Ngày kết thúc ' + show('d', lim.kt), style: `left:${at(lim.kt) + W - 2}px` }));
+        };
         let no = 0;
         const body = list.map((g) => {
           if (g.hm) {
@@ -565,9 +605,11 @@
               time.append(h('span', { class: 'gt-sum', style: `left:${at(bd)}px;width:${(diff(bd, kt) + 1) * W}px` }),
                 h('span', { class: 'gt-tx', style: `right:${n * W - at(bd) + 6}px` }, show('d', bd)));
             }
+            limitLines(time, limitOf(plan, String(g.hm.ten || '').trim()));
             return row;
           }
-          const w = g.w, { time, row } = line('', w.stt || '', w.ten);
+          const w = g.w, { time, row } = line('', w.stt || '', w.ten), lim = lims.get(w) || total;
+          limitLines(time, lim);
           if (!has(w)) {
             if (canEdit) { time.title = 'Nhấp đúp để đặt ngày'; time.addEventListener('dblclick', (e) => { const d = addDays(from, Math.floor((e.clientX - time.getBoundingClientRect().left) / W)); apply(g, d, d, false); }); }
             return row;
@@ -579,6 +621,7 @@
             bar.style.left = at(bd) + 'px'; bar.style.width = (diff(bd, kt) + 1) * W + 'px';
             a.style.right = n * W - at(bd) + 6 + 'px'; a.textContent = show('d', bd);
             b.style.left = at(kt) + W + 6 + 'px'; b.textContent = show('d', kt) + (res ? ' ' + res : '');
+            bar.classList.toggle('over', !!(outside(bd, lim) || outside(kt, lim)));
           };
           place(w.ngay_lm, w.ngay_cv); time.append(a, bar, b);
           if (canEdit) bar.addEventListener('pointerdown', (e) => {
@@ -601,7 +644,10 @@
           });
           return row;
         });
-        el.replaceChildren(head, ...body);
+        const note = h('div', { class: 'gt-note' + (bad.length ? ' over' : ''), role: 'status' },
+          total.bd || total.kt ? `Tiến độ công trình (sheet Thông tin): ${show('d', total.bd) || '…'} – ${show('d', total.kt) || '…'}` : 'Chưa đặt ngày bắt đầu, kết thúc công trình ở sheet Thông tin.',
+          bad.length ? h('b', { title: bad.slice(0, 20).map(badText).join('\n') }, ` ⚠ ${bad.length} ngày vượt giới hạn. ${badText(bad[0])}.`) : null);
+        el.replaceChildren(note, head, ...body);
         el.scrollLeft = x0; el.scrollTop = y0;
       }
       draw();
@@ -627,17 +673,40 @@
 
     function planTable() {
       const names = [...new Set(bang.vatlieu.filter((r) => r && isHeading(r) && String(r.ten || '').trim()).map((r) => r.ten.trim()))];
+      const inputs = [], warn = h('div', { class: 'xl-warn', role: 'status' });
+      // cảnh báo: mốc ngược, hạng mục ra ngoài tiến độ công trình, ngày ở Danh mục HS / Tiến độ vượt mốc
+      function check() {
+        const all = proj.data.tien_do_tc || {}, total = all[''] || {}, msgs = [];
+        inputs.forEach(({ el, name, k }) => {
+          const x = all[name] || {}, label = name || 'Toàn công trình';
+          let msg = k === 'kt' && x.bd && x.kt && x.kt < x.bd ? 'Ngày kết thúc trước ngày bắt đầu' : '';
+          if (!msg && name) msg = outside(x[k], total);
+          if (name) { el.min = total.bd || ''; el.max = total.kt || ''; }
+          el.classList.toggle('over', !!msg); el.title = msg;
+          if (msg) msgs.push(`${label}: ${msg.toLowerCase()}.`);
+        });
+        const bad = violations(bang.vatlieu, all);
+        if (bad.length) msgs.push(`${bad.length} ngày ở Danh mục HS / Tiến độ vượt giới hạn. ${badText(bad[0])}.`);
+        warn.replaceChildren(...msgs.map((m) => h('p', {}, '⚠ ' + m)));
+      }
       const set = (name, k, v) => {
         const all = { ...proj.data.tien_do_tc }, x = { ...all[name], [k]: v };
         all[name] = x; proj.data.tien_do_tc = all; changed(true);
         const before = JSON.stringify(bang.vatlieu);
         autoFill(bang.vatlieu, all);
         if (JSON.stringify(bang.vatlieu) !== before) changed();
+        check();
       };
-      const date = (name, k, label) => h('input', { type: 'date', value: ((proj.data.tien_do_tc || {})[name] || {})[k] || '', disabled: !owner, 'aria-label': label, on: { change: (e) => set(name, k, e.target.value) } });
-      return h('table', { class: 'xl-form info plan' },
+      const date = (name, k, label) => {
+        const el = h('input', { type: 'date', value: ((proj.data.tien_do_tc || {})[name] || {})[k] || '', disabled: !owner, 'aria-label': label, on: { change: (e) => set(name, k, e.target.value) } });
+        inputs.push({ el, name, k });
+        return el;
+      };
+      const table = h('table', { class: 'xl-form info plan' },
         h('tr', {}, h('th', {}, 'Công trình / Hạng mục'), h('th', {}, 'Ngày bắt đầu'), h('th', {}, 'Ngày kết thúc')),
         ['', ...names].map((name) => { const label = name || 'Toàn công trình'; return h('tr', {}, h('td', {}, label), h('td', {}, date(name, 'bd', label + ': ngày bắt đầu')), h('td', {}, date(name, 'kt', label + ': ngày kết thúc'))); }));
+      check();
+      return [table, warn];
     }
 
     // ----- Thành phần các bên ký hồ sơ -----
@@ -746,7 +815,9 @@
       const isVL = sheet === 'vl';
       let onlyVL = false;   // menu chuột phải "Chỉ hiện vật liệu": ẩn nhân công, máy
       const tbody = h('tbody'), rowCache = new Map();   // giữ lại các dòng không đổi, chỉ dựng lại dòng vừa sửa
-      let painted = [];
+      let painted = [], lims = new Map(), bad = [];
+      const planNow = () => proj.data.tien_do_tc || {};
+      const warnBar = h('div', { class: 'xl-over', role: 'status', hidden: true });
       const snapshot = () => { undo.push(JSON.stringify(rows)); redoSt.length = 0; if (undo.length > 50) undo.shift(); };
       const restore = (s) => { rows.splice(0, rows.length, ...JSON.parse(s)); };
       const doUndo = () => { if (!canEdit || !undo.length) return; redoSt.push(JSON.stringify(rows)); restore(undo.pop()); checked.clear(); commit(); };
@@ -755,7 +826,7 @@
       const passes = (row) => Object.entries(filters).every(([k, set]) => !set.has(show((cols.find((c) => c[0] === k) || [])[4], row && row[k])));
 
       function render() {
-        if (isVL) { renumber(rows); autoFill(rows, proj.data.tien_do_tc || {}); }
+        if (isVL) { renumber(rows); autoFill(rows, planNow()); lims = limitsByRow(rows, planNow()); bad = violations(rows, planNow()); }
         const top = scroll.scrollTop, left = scroll.scrollLeft;
         const filtering = Object.keys(filters).length > 0;
         const total = filtering ? rows.length : Math.max(MIN, rows.length + 10);
@@ -778,17 +849,24 @@
         else { table.replaceChild(colgroup, table.children[0]); table.replaceChild(thead, table.children[1]); }
         view.forEach((i, k) => { const tr = rowOf(i), at = tbody.children[k]; if (at !== tr) tbody.insertBefore(tr, at || null); });
         while (tbody.children.length > view.length) tbody.lastChild.remove();
+        if (warnBar.parentNode !== scroll) table.after(warnBar);
+        warnBar.hidden = !bad.length;
+        if (bad.length) warnBar.replaceChildren(h('b', {}, `⚠ ${bad.length} ô vượt giới hạn tiến độ (sheet Thông tin). `), badText(bad[0]) + '. ',
+          h('button', { type: 'button', class: 'btn alt sm', on: { click: () => { if (view.includes(bad[0].r)) go(bad[0].r, bad[0].c); px.focus({ preventScroll: true }); } } }, 'Đến ô'));
         scroll.scrollTop = top; scroll.scrollLeft = left;
         hint.hidden = !canEdit || rows.length > 0;
         paint();
       }
       function rowOf(i) {
-        const row = rows[i], sig = row ? JSON.stringify(row) : '';
+        const row = rows[i], lim = row && lims.get(row), sig = row ? JSON.stringify([row, lim]) : '';
         const hit = rowCache.get(i);
         if (hit && hit.row === row && hit.sig === sig) { hit.tr.firstChild.firstChild.checked = !!row && checked.has(row); return hit.tr; }
         const tr = h('tr', { class: row && isHeading(row) ? 'hm' : isVL && row && row.ten && kindOf(row) === 'ct' ? 'ct' : '' },
           h('td', { class: 'sel' }, h('input', { type: 'checkbox', 'aria-label': 'Chọn dòng ' + (i + 1), checked: !!row && checked.has(row), disabled: blank(row), on: { change: (e) => { e.target.checked ? checked.add(row) : checked.delete(row); px.focus({ preventScroll: true }); go(i, -1); } } })),
-          cols.map((c, ci) => { const f = row && row._f && row._f[c[0]]; return h('td', { 'data-r': i, 'data-c': ci, class: c[4] ? 'num' : '', style: cellStyle(f) }, row ? display(c[4], row[c[0]], f) : ''); }));
+          cols.map((c, ci) => {
+            const f = row && row._f && row._f[c[0]], msg = row && c[4] === 'd' ? outside(row[c[0]], lim) : '';
+            return h('td', { 'data-r': i, 'data-c': ci, class: (c[4] ? 'num' : '') + (msg ? ' over' : ''), title: msg || null, style: cellStyle(f) }, row ? display(c[4], row[c[0]], f) : '');
+          }));
         if (hit && hit.tr.parentNode === tbody) hit.tr.replaceWith(tr);
         rowCache.set(i, { row, sig, tr });
         return tr;
@@ -840,7 +918,9 @@
       }
       function commit() { // gọi sau mỗi đợt sửa
         while (rows.length && blank(rows[rows.length - 1]) && !rows[rows.length - 1]._f) rows.pop();
+        const had = bad.length;
         changed(); render();
+        if (bad.length > had) toast('Vượt giới hạn tiến độ ở sheet Thông tin. ' + badText(bad[bad.length - 1]), true);
       }
       function edit(initial) {
         if (!canEdit || editing || focus.c < 0) return;
@@ -999,7 +1079,7 @@
         el: scroll,
         selected: () => rows.filter((r) => checked.has(r) && !isHeading(r) && !(onlyVL && isLabor(r))),
         flush: () => endEdit(true),
-        sig: () => JSON.stringify(rows),
+        sig: () => JSON.stringify([rows, isVL ? planNow() : null]),   // đổi mốc ở Thông tin cũng phải vẽ lại
         refresh: () => { undo.length = redoSt.length = 0; render(); },
         fmtOf, border, undo: doUndo, redo: doRedo, canUndo: () => canEdit && undo.length > 0, canRedo: () => canEdit && redoSt.length > 0,
         focus: () => px.focus({ preventScroll: true }),

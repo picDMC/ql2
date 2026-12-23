@@ -455,3 +455,13 @@ dialog.proj-dlg{position:fixed;margin:0;z-index:50;padding:0;width:max-content;m
 .gt-bar i.l{left:-2px}.gt-bar i.r{right:-2px}
 .gt-sum{position:absolute;top:50%;height:8px;margin-top:-4px;border:solid #e0115f;border-width:2px 2px 0}
 @media (max-width:600px){.gt-left{width:170px}.gt-left b{width:34px}}
+/* Cảnh báo vượt giới hạn tiến độ (mốc ở sheet Thông tin) */
+.xl td.over{background-color:#fde2e0!important;color:var(--warn)!important;font-weight:700}
+.xl-over{position:sticky;bottom:0;left:0;z-index:4;padding:6px 12px;background:#fde2e0;color:#8c2019;border-top:1px solid var(--warn);font-size:13px}
+.xl-over[hidden]{display:none}
+.xl-warn p{margin:6px 0 0;font-size:13px;color:var(--warn)}
+.xl-form.info input.over{color:var(--warn);background:#fde2e0;font-weight:700}
+.gt-note{position:sticky;left:0;padding:6px 10px;font-size:13px;color:var(--muted)}
+.gt-note b,.gt-note.over{color:var(--warn)}
+.gt-lim{position:absolute;top:0;bottom:0;border-left:2px dashed var(--warn);pointer-events:none}
+.gt-bar.over{background:var(--warn)}
