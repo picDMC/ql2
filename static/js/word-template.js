@@ -190,7 +190,7 @@
     addRun(last, mark(name), null);
     if (rPr) kids(last, 'r').pop().prepend(rPr.cloneNode(true));
   }
-  function fillSigners(body, proj, used) {   // used: ô ký đã đặt bằng trường {{ky_…}} thì không tự ghi tên nữa
+  function fillSigners(body, proj, used, chtBoxes) {   // used: ô ký đã đặt bằng trường {{ky_…}} thì không tự ghi tên nữa
     const slots = [];   // gom đủ các ô ký rồi mới ghi tên (cần biết biểu mẫu có ô Chỉ huy trưởng hay không)
     const put = (role, ps, style, box) => { if (role) slots.push({ role, ps, style, box }); };   // box: bảng ký chứa ô
     for (const tbl of all(body, 'tbl')) {
@@ -218,7 +218,7 @@
     let count = 0;
     for (const { role, ps, style, box } of slots) {
       if (used.has(role)) continue;
-      const hasCht = used.has('cht') || slots.some((s) => s.role === 'cht' && s.box === box);   // chỉ xét trong cùng bảng ký
+      const hasCht = chtBoxes.has(box) || slots.some((s) => s.role === 'cht' && s.box === box);   // chỉ xét trong cùng bảng ký
       const x = signerOf(proj, role, hasCht);
       if (x) { writeName(ps, style, x.ho_ten); count++; }
     }
@@ -283,14 +283,16 @@
 
     if (!coding) repeatRows(body, data, proj);
     // 1) mã {{khóa}} (tùy chọn)
-    const hasChtField = all(body, 'p').some((p) => /\{\{\s*ky_cht\s*\}\}/.test(textOf(p)));
+    // chỉ coi là "đã có ô Chỉ huy trưởng" khi {{ky_cht}} nằm cùng bảng ký, không xét cả file (file gộp PYC + BBNT)
+    const tableOf = (p) => { for (let e = p.parentNode; e && e !== body; e = e.parentNode) if (e.localName === 'tbl') return e; return null; };
+    const chtBoxes = new Set(all(body, 'p').filter((p) => /\{\{\s*ky_cht\s*\}\}/.test(textOf(p))).map(tableOf).filter(Boolean));
     for (const p of all(body, 'p')) {
       const found = [...textOf(p).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].reverse();
       for (const m of found) {
         const k = m[1], sign = /^ky_(cdt|tvgs|cht|kt|tvtk|tvqlda|tn)$/.exec(k);
         if (sign) used.add(sign[1]);
         if (coding) { done.add(p); continue; }
-        const raw = sign ? (signerOf(proj, sign[1], hasChtField) || {}).ho_ten : f[k] != null && f[k] !== '' ? f[k] : (data.m || {})[k] || proj[k];   // data.m: cột của dòng đang trộn
+        const raw = sign ? (signerOf(proj, sign[1], chtBoxes.has(tableOf(p))) || {}).ho_ten : f[k] != null && f[k] !== '' ? f[k] : (data.m || {})[k] || proj[k];   // data.m: cột của dòng đang trộn
         const part = /^(tg_bat_dau|tg_ket_thuc|ngay_lap)_(gio|phut|ngay|thang|nam)$/.exec(k);
         if (part) {
           const d = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d))?/.exec(f[part[1]] || '') || [];
@@ -449,7 +451,7 @@
         break;
       }
     }
-    count += fillSigners(body, proj, used);
+    count += fillSigners(body, proj, used, chtBoxes);
     if (coding) all(body, 't').forEach((t) => { t.textContent = t.textContent.replace(MARKS, ''); });
     else colorize(body);
     return count;
