@@ -425,6 +425,9 @@ table.xl-form.info{border:2px solid #00c;font-family:"Times New Roman",serif;fon
 .dx-p[contenteditable]:focus{outline:1px dashed #0070c0;background:#f3f9ff}
 .dx-p[data-img]::after{content:" [ảnh]";color:#888;font-size:11px}
 ::highlight(dx-field){color:#d00000}
+::highlight(dx-sel){background-color:#b4d5fe}
+td:has(>.dx-picked){background:#dbeafe}
+.dx-resize,.dx-resize *{cursor:col-resize!important}
 ::highlight(dx-sug){background-color:#fff176}
 .dx-sugs{display:flex;flex-direction:column;gap:4px}
 .dx-sug{display:grid;grid-template-columns:auto 1fr;gap:2px 6px;padding:4px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px}

@@ -178,9 +178,10 @@
       });
     }
 
-    let sel = [], cur = null;
+    let sel = [], cur = null, multi = false;   // multi: đang quét nhiều đoạn / nhiều ô
     const offset = (el, node, at) => { const r = document.createRange(); r.selectNodeContents(el); r.setEnd(node, at); return r.toString().length; };
     function remember() {
+      if (multi) return;
       const s = getSelection(); if (!s.rangeCount || !page.contains(s.anchorNode)) return;
       const range = s.getRangeAt(0);
       sel = [...page.querySelectorAll('.dx-p')].filter((e) => range.intersectsNode(e)).map((e) => ({ p: pmap.get(e), a: e.contains(range.startContainer) ? offset(e, range.startContainer, range.startOffset) : 0, b: e.contains(range.endContainer) ? offset(e, range.endContainer, range.endOffset) : e.textContent.length }));
@@ -188,7 +189,7 @@
       reflect();
     }
     const undo = [];
-    const redraw = () => { render(); paginate(); reflect(); };
+    const redraw = () => { render(); paginate(); reflect(); if (multi) paintSel(); };
     const run = (fn) => { if (!sel.length) return; undo.push([...body.children].map((c) => c.cloneNode(true))); if (undo.length > 30) undo.shift(); fn(); redraw(); onChange(); };
     const chars = (fn) => run(() => sel.forEach(({ p, a, b }) => split(p, a, b > a ? b : p.textContent.length).forEach(fn)));
     const rp = (name, at) => chars((r) => set(r, 'rPr', name, at));
@@ -270,7 +271,10 @@
     menu(svg('M2 2h9v5M2 2v11h5M2 6h9M6 2v11M12 9v6M9 12h6'), 'Dòng, cột', [['Thêm dòng', 'r+'], ['Xóa dòng', 'r-'], ['Thêm cột', 'c+'], ['Xóa cột', 'c-'], ['Xóa bảng', 't-']], (k) => table(({ tr, tbl, i }) => {
       const rows = kids(tbl, 'tr'), grid = kid(tbl, 'tblGrid');
       if (k === 'r+') { const n = tr.cloneNode(false); kids(tr, 'tc').forEach((c) => n.append(blank(c))); tr.after(n); }
-      else if (k === 'r-' && rows.length > 1) tr.remove();
+      else if (k === 'r-') {
+        const gone = new Set(multi ? sel.map(({ p }) => p.parentNode.parentNode).filter((r) => rows.includes(r)) : [tr]);
+        if (rows.length > gone.size) { gone.forEach((r) => r.remove()); dropMulti(); }
+      }
       else if (k === 'c+') { rows.forEach((r) => { const c = kids(r, 'tc')[i]; if (c) c.after(blank(c)); }); const g = grid && kids(grid, 'gridCol')[i]; if (g) g.after(g.cloneNode()); }
       else if (k === 'c-' && kids(tr, 'tc').length > 1) { rows.forEach((r) => { const c = kids(r, 'tc')[i]; if (c) c.remove(); }); const g = grid && kids(grid, 'gridCol')[i]; if (g) g.remove(); }
       else if (k === 't-') { if (tbl.parentNode.localName === 'tc') tbl.parentNode.append(make(tbl, 'p')); tbl.remove(); }
@@ -394,6 +398,107 @@
       new ResizeObserver(() => paginate()).observe(view);
       return { el: root, save };
     }
+    // ----- quét nhiều hàng / nhiều ô bằng chuột; kéo mép phải của ô để chỉnh độ rộng cột -----
+    const boxOf = (p) => [...page.querySelectorAll('.dx-p')].find((x) => pmap.get(x) === p);
+    function paintSel() {
+      page.querySelectorAll('.dx-picked').forEach((x) => x.classList.remove('dx-picked'));
+      const hl = window.Highlight && CSS.highlights ? new Highlight() : null;
+      for (const { p } of multi ? sel : []) {
+        const x = boxOf(p); if (!x) continue;
+        x.classList.add('dx-picked');
+        if (hl) { const r = document.createRange(); r.selectNodeContents(x); hl.add(r); }
+      }
+      if (hl) CSS.highlights.set('dx-sel', hl);
+    }
+    function dropMulti() { if (!multi) return; multi = false; sel = []; paintSel(); }
+    const whole = (x) => ({ p: pmap.get(x), a: 0, b: x.textContent.length });
+    function between(from, to) {   // cùng bảng: khối ô chữ nhật; còn lại: mọi đoạn nằm giữa
+      const a = from.closest('td'), b = to.closest('td');
+      if (a && b && a !== b && a.closest('table') === b.closest('table')) {
+        const rows = [...a.closest('table').rows].filter((r) => !r.classList.contains('dx-gap'));
+        const col = (c) => [...c.parentNode.cells].slice(0, c.cellIndex).reduce((n, x) => n + x.colSpan, 0);
+        const r1 = rows.indexOf(a.parentNode), r2 = rows.indexOf(b.parentNode);
+        const c1 = Math.min(col(a), col(b)), c2 = Math.max(col(a) + a.colSpan, col(b) + b.colSpan);
+        return rows.slice(Math.min(r1, r2), Math.max(r1, r2) + 1).flatMap((r) => [...r.cells].filter((c) => col(c) < c2 && col(c) + c.colSpan > c1)).flatMap((c) => [...c.querySelectorAll('.dx-p')]).map(whole);
+      }
+      const all = [...page.querySelectorAll('.dx-p')], i = all.indexOf(from), j = all.indexOf(to);
+      return all.slice(Math.min(i, j), Math.max(i, j) + 1).map(whole);
+    }
+    const EDGE = 6;
+    const edgeCell = (e) => { const c = e.target.closest && e.target.closest('td'); return c && page.contains(c) && Math.abs(c.getBoundingClientRect().right - e.clientX) <= EDGE ? c : null; };
+    function resize(cell, startX) {
+      const table = cell.closest('table'), first = table.querySelector('.dx-p'), tc = first && pmap.get(first).parentNode;
+      if (!tc || tc.localName !== 'tc') return;
+      const tbl = tc.parentNode.parentNode, rows = [...table.rows].filter((r) => !r.classList.contains('dx-gap'));
+      const count = Math.max(...rows.map((r) => [...r.cells].reduce((n, c) => n + c.colSpan, 0)));
+      const index = [...cell.parentNode.cells].slice(0, cell.cellIndex + 1).reduce((n, c) => n + c.colSpan, 0) - 1;
+      let grid = kid(tbl, 'tblGrid');
+      const old = grid ? kids(grid, 'gridCol').map((g) => +g.getAttributeNS(W, 'w') || 0) : [];
+      const usable = old.length === count && old.every((w) => w > 0), total = usable ? old.reduce((a, b) => a + b) : count;
+      const widths = Array.from({ length: count }, (_, i) => ((usable ? old[i] : 1) / total) * table.offsetWidth);
+      const group = document.createElement('colgroup'), cols = widths.map(() => group.appendChild(document.createElement('col')));
+      const show = (w) => { w.forEach((x, i) => { cols[i].style.width = x + 'px'; }); table.style.width = w.reduce((a, b) => a + b) + 'px'; };
+      let next = widths;
+      const move = (e) => {
+        let d = Math.max(20 - widths[index], e.clientX - startX);
+        if (index + 1 < count) d = Math.min(d, widths[index + 1] - 20);
+        next = widths.map((w, i) => (i === index ? w + d : i === index + 1 ? w - d : w));
+        show(next);
+      };
+      const up = (e) => {
+        removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+        if (Math.abs(e.clientX - startX) < 2) { redraw(); return; }
+        undo.push([...body.children].map((c) => c.cloneNode(true)));   // chụp trước khi ghi vào file
+        const tw = next.map((w) => Math.round(w * 15)), sum = tw.reduce((a, b) => a + b);
+        let pr = kid(tbl, 'tblPr'); if (!pr) tbl.prepend(pr = make(tbl, 'tblPr'));
+        if (!grid) pr.after(grid = make(tbl, 'tblGrid'));
+        grid.replaceChildren(...tw.map((w) => make(tbl, 'gridCol', { w })));
+        const put = (name, at, after) => { const x = make(tbl, name, at), was = kid(pr, name); if (was) was.replaceWith(x); else pr.insertBefore(x, [...pr.children].find((c) => after.includes(c.localName)) || null); };
+        put('tblW', { w: sum, type: 'dxa' }, ['jc', 'tblCellSpacing', 'tblInd', 'tblBorders', 'shd', 'tblLayout', 'tblCellMar', 'tblLook']);
+        put('tblLayout', { type: 'fixed' }, ['tblCellMar', 'tblLook']);
+        for (const tr of kids(tbl, 'tr')) {
+          let at = 0;
+          for (const c of kids(tr, 'tc')) {
+            let cp = kid(c, 'tcPr'); if (!cp) c.prepend(cp = make(tbl, 'tcPr'));
+            const span = +val(kid(cp, 'gridSpan'), 'val') || 1, w = make(tbl, 'tcW', { w: tw.slice(at, at + span).reduce((a, b) => a + b, 0), type: 'dxa' }), was = kid(cp, 'tcW');
+            if (was) was.replaceWith(w); else cp.prepend(w);
+            at += span;
+          }
+        }
+        redraw(); onChange();
+      };
+      table.querySelectorAll(':scope > colgroup').forEach((x) => x.remove()); table.prepend(group);
+      table.style.tableLayout = 'fixed'; table.style.maxWidth = 'none'; show(widths);
+      addEventListener('pointermove', move); addEventListener('pointerup', up);
+    }
+    page.addEventListener('pointermove', (e) => { page.style.cursor = !e.buttons && edgeCell(e) ? 'col-resize' : ''; page.classList.toggle('dx-resize', !e.buttons && !!edgeCell(e)); });
+    page.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.pointerType === 'touch') return;
+      const edge = edgeCell(e);
+      if (edge) { e.preventDefault(); dropMulti(); resize(edge, e.clientX); return; }
+      const from = e.target.closest('.dx-p') || e.target.closest('td')?.querySelector('.dx-p');
+      dropMulti();
+      if (!from) return;
+      const move = (ev) => {
+        const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+        const to = hit && page.contains(hit) && (hit.closest('.dx-p') || hit.closest('td')?.querySelector('.dx-p'));
+        if (!to || (to === from && !multi)) return;
+        multi = true; getSelection().removeAllRanges(); document.activeElement?.blur();
+        sel = between(from, to); cur = sel[0] && sel[0].p; paintSel();
+      };
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (multi) reflect(); };
+      addEventListener('pointermove', move); addEventListener('pointerup', up);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (!multi || !page.isConnected || !page.offsetParent || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); run(() => sel.forEach(({ p, a, b }) => { if (b > a) splice(p, a, b, ''); })); sel = sel.map((s) => ({ ...s, b: 0 })); }
+      else if (e.key === 'Escape') dropMulti();
+    });
+    document.addEventListener('copy', (e) => {
+      if (!multi || !page.isConnected || !page.offsetParent) return;
+      e.preventDefault(); e.clipboardData.setData('text/plain', sel.map(({ p }) => textOf(p)).join('\n'));
+    });
+
     root.className = 'dx-edit';
     document.addEventListener('selectionchange', remember);
     page.addEventListener('input', paginate);

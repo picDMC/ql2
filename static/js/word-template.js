@@ -704,7 +704,8 @@
             t.prepend(group);
             t.style.tableLayout = 'fixed'; t.style.width = pt(widths.reduce((a, b) => a + b, 0)); t.style.maxWidth = '100%';
             t.style.marginLeft = pt(attr(one(one(c, 'tblPr'), 'tblInd'), 'w'));
-            for (const cell of t.querySelectorAll('td')) cell.style.padding = '0 3pt 0 0';
+            const mar = one(one(c, 'tblPr'), 'tblCellMar');   // chỉ bỏ lề trái khi chính bảng khai báo lề 0
+            if (attr(one(mar, 'left'), 'w') === '0') for (const cell of t.querySelectorAll('td')) cell.style.padding = '0 3pt 0 0';
           }
           box.append(t);
         }
