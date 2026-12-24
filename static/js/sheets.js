@@ -518,6 +518,7 @@
       active = build(SUB_DOCS[current] ? `${current}:${sub[current] || SUB_DOCS[current][0][0]}` : current);
       grid = active.grid || null;
       active.el.classList.remove('off');
+      if (active.onShow) active.onShow();
       if (grid) {
         if (active.sig !== grid.sig()) grid.refresh();   // dữ liệu bị đổi khi đang ẩn (nhập Excel cả 2 sheet)
         setTimeout(grid.focus);
@@ -535,6 +536,7 @@
       const url = `/projects/${proj.id}/templates/${code}`, D = window.QLDocx;
       const bar = h('div', { class: 'dx-bar' }), body = h('div', {}), state = h('span', { class: 'muted small', role: 'status' });
       let ed = null, name = '', timer = null, pending = false, saved = false;
+      let preview = false, at = 0, total = 0, seq = 0;   // chế độ xem trước kết quả trộn: bản ghi đang xem / tổng số
       const put = async (blob) => {
         if (blob.size > 2e6) throw new Error('File mẫu tối đa 2 MB.');
         await api('PUT', url, { name, content: D.toB64(await blob.arrayBuffer()) });
@@ -564,6 +566,43 @@
         } } });
         input.click();
       };
+      // ----- xem trước: trộn dữ liệu thật vào mẫu đang mở, đúng như khi xuất hàng loạt; tắt đi thì về bản có công thức {{…}} -----
+      async function previewItems() {
+        const picked = build('vl').grid.selected(), rows = bang.vatlieu;
+        renumber(rows); autoFill(rows, proj.data.tien_do_tc || {});
+        if (code === 'MAU-NKTC') return diaryDocs(rows, picked, proj, await loadNorms()).items;
+        return WORK_DOCS.includes(code) ? workDocs(tpl, rows, picked, proj) : sampleDocs(tpl, rows, picked, proj, code === 'BBLM-BT');
+      }
+      async function drawPreview() {
+        const run = ++seq;
+        state.textContent = 'Đang tạo bản xem trước…';
+        try {
+          await flush();
+          const items = await previewItems();
+          total = items.length; at = Math.max(0, Math.min(at, total - 1));
+          let node;
+          const x = items[at];
+          if (!x) node = h('p', { class: 'xl-note' }, 'Chưa có dữ liệu để xem trước. Nhập công tác, vật liệu ở sheet Danh mục HS (hoặc bỏ tick các dòng không liên quan).');
+          else if (!saved && !D.BUILTIN[code]) node = h('div', { class: 'preview', html: R.renderRed(x.tpl, x.doc, proj, CAT) });   // chưa có file mẫu riêng: xuất theo biểu mẫu có sẵn
+          else {
+            let buf = await (await ed.save()).arrayBuffer();
+            if (saved && code === 'MAU-NKTC') buf = await D.pages(buf, 6, 7);
+            const cols = Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns]));
+            const out = await D.fill(buf, R, proj.data, [{ number: x.doc.number, data: { ...x.doc.data, cols } }]);
+            node = (await D.editor(await out.blob.arrayBuffer(), false)).el;
+          }
+          if (run !== seq || !preview) return;   // đã tắt hoặc đã chuyển bản ghi khác trong lúc chờ
+          state.textContent = ''; body.replaceChildren(node); drawBar();
+        } catch (e) { if (run === seq) { setPreview(false); fail(e); } }
+      }
+      function setPreview(on) {
+        preview = on; seq++; state.textContent = '';
+        if (!on && ed) body.replaceChildren(ed.el);
+        else if (!on && tpl) body.replaceChildren(h('div', { class: 'preview', html: R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) }));
+        drawBar();
+        if (on) drawPreview();
+      }
+      pane.onShow = () => { if (preview) drawPreview(); };   // dữ liệu ở Danh mục HS có thể vừa đổi
       function drawBar() {
         const title = SUB_DOCS[key]
           ? SUB_DOCS[key].map(([c, l]) => h('button', { type: 'button', class: 'btn sm ' + (c === code ? '' : 'alt'), 'aria-pressed': String(c === code), on: { click: () => { if (c !== code) { sub[key] = c; draw(); } } } }, l))
@@ -571,12 +610,16 @@
         bar.replaceChildren(...[...title, h('span', { class: 'muted small' }, saved ? name : tpl || D.BUILTIN[code] ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
           key === 'm_cv' ? button('Xuất hàng loạt', () => batchWork(code), 'ok') : null,
           key === 'm_nk' ? button('Xuất hàng loạt', batchDiary, 'ok') : null,
+          h('button', { type: 'button', class: 'btn sm ' + (preview ? 'ok' : 'alt'), 'aria-pressed': String(preview), title: 'Bật: xem kết quả trộn. Tắt: sửa mẫu có công thức {{…}}', on: { click: () => setPreview(!preview) } }, preview ? 'Xem trước ✓' : 'Xem trước'),
+          preview && total > 1 ? button('‹', () => { at = (at + total - 1) % total; drawPreview(); }) : null,
+          preview && total ? h('span', { class: 'muted small' }, `${at + 1}/${total}`) : null,
+          preview && total > 1 ? button('›', () => { at = (at + 1) % total; drawPreview(); }) : null,
           canEdit ? button(saved ? 'Đổi file' : 'Tải file Word lên', pick, 'ok') : null,
           ed ? button('Tải về', async () => { try { D.download(await ed.save(), name); } catch (e) { fail(e); } }) : null,
           saved && canEdit ? button('Xóa file', async () => { if (!confirm('Xóa file mẫu của sheet này?')) return; try { pending = false; await docSaving; await api('DELETE', url); tplChanged('thietlap'); state.textContent = ''; await show(null); } catch (e) { fail(e); } }) : null].filter(Boolean));
       }
       async function show(buf) {
-        saved = !!buf; ed = null;
+        saved = !!buf; ed = null; preview = false; seq++;
         let data = buf;
         if (!data && D.BUILTIN[code]) { name = `${code}.docx`; data = await D.builtin(code); }   // mẫu có sẵn; sửa thì lưu thành mẫu riêng
         if (!data && canEdit) {   // chưa tải file lên: dựng .docx từ mẫu có sẵn (hoặc trang trắng); chỉ lưu khi có sửa
