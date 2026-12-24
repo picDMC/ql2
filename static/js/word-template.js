@@ -234,7 +234,8 @@
     for (const p of all(body, 'p')) {
       const found = [...textOf(p).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].reverse();
       for (const m of found) {
-        const k = m[1], v = k === 'so' ? number : f[k] != null && f[k] !== '' ? (R.fieldType(k) === 'date' ? R.fmtDate(f[k]) : R.fieldType(k) === 'dt' ? R.fmtDT(f[k]) : f[k]) : proj[k];
+        const k = m[1], raw = f[k] != null && f[k] !== '' ? f[k] : (data.m || {})[k] || proj[k];   // data.m: cột của dòng đang trộn
+        const v = k === 'so' ? number : /^\d{4}-\d\d-\d\d$/.test(raw) ? R.fmtDate(raw) : /^\d{4}-\d\d-\d\dT/.test(raw) ? R.fmtDT(raw) : raw;
         splice(p, m.index, m.index + m[0].length, typeof v === 'string' || typeof v === 'number' ? mark(String(v)) : '');
         count++; done.add(p);
       }
@@ -472,7 +473,7 @@
   }
 
   // ---------- xem & sửa chữ trực tiếp; định dạng, bảng, ảnh trong file được giữ nguyên ----------
-  async function editor(buf, canEdit, onChange) {
+  async function editor(buf, canEdit, onChange, fields) {
     const files = await open(buf), xml = parseXml(files.get('word/document.xml'));
     const attr = (e, n) => (e ? e.getAttributeNS(W, n) : null);
     const one = (e, n) => (e ? kids(e, n)[0] : null);
@@ -569,7 +570,7 @@
     const save = async () => { files.set('word/document.xml', enc.encode(new XMLSerializer().serializeToString(xml))); return zip(files); };
     if (!canEdit || !window.QLWordUI) return { el, save };
     const render = () => { el.replaceChildren(); blocks(all(xml, 'body')[0], el); };
-    return window.QLWordUI.wrap({ xml, page: el, render, pmap, onChange, save });
+    return window.QLWordUI.wrap({ xml, page: el, render, pmap, onChange, save, change, fields });
   }
 
   // Mẫu Word có sẵn cho mọi người dùng (dự án chưa tải mẫu riêng thì dùng file này)

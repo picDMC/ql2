@@ -262,7 +262,26 @@
       if (data.t.danh_muc_vl) data.t.danh_muc_vl = [tpl.code === 'BBNT-VL-A' ? ['1', name, row.nguon || ''] : ['1', [name, row.nguon].filter(Boolean).join(', '), '']];
       if (data.t.mau) data.t.mau = [['1', name, row.so_mau || '', '']];
     }
+    data.m = { ten_vat_lieu: name, doi_tuong_lay_mau: work, ten_cong_viec: work, ma: row.ma, stt: row.stt, ly_trinh: row.ly_trinh, dv: row.dv, kl: row.kl, so_mau: row.so_mau, nguon: row.nguon, noi_dung: row.noi_dung,
+      ngay_lap: row[dateKey], ngay_lay_mau: row.ngay_lm, gio_lay_mau: row.gio_lm, ngay_nghiem_thu: day, gio_nghiem_thu: time };
     return { template_code: tpl.code, number, data };
+  }
+
+  // ---------- trường trộn {{mã}} chèn vào file Word (dữ liệu lấy khi xuất hàng loạt) ----------
+  const PROJECT_FIELDS = ['Dự án', [['du_an', 'Tên dự án'], ['dia_diem', 'Địa điểm'], ['goi_thau', 'Gói thầu'], ['hang_muc', 'Hạng mục'], ['tinh_thanh', 'Tỉnh/thành'],
+    ['chu_dau_tu', 'Chủ đầu tư'], ['tvqlda', 'Tư vấn QLDA'], ['tvgs', 'Tư vấn giám sát'], ['tvtk', 'Tư vấn thiết kế'], ['nttc', 'Nhà thầu thi công'], ['nttc_lien_danh', 'Nhà thầu liên danh'],
+    ['don_vi_thi_nghiem', 'Đơn vị thí nghiệm'], ['hop_dong_so', 'Số hợp đồng'], ['hop_dong_ngay', 'Ngày ký hợp đồng']]];
+  const NUMBER_FIELDS = [['so', 'Số biên bản'], ['ngay_lap', 'Ngày lập']];
+  const TIME_FIELDS = [['tg_bat_dau', 'Thời gian bắt đầu'], ['tg_ket_thuc', 'Thời gian kết thúc']];
+  const ITEM_FIELDS = [['ma', 'Mã hiệu'], ['stt', 'STT'], ['ly_trinh', 'Lý trình/cao độ'], ['dv', 'Đơn vị'], ['kl', 'Khối lượng']];
+  function mergeFields(code) {
+    let own = null;
+    if (code === 'MAU-NKTC') own = ['Nhật ký', [...NUMBER_FIELDS, ['cong_viec', 'Công việc trong ngày'], ['vat_lieu', 'Vật liệu'], ['nhan_cong', 'Nhân công'], ['may_thi_cong', 'Máy thi công']]];
+    else if (WORK_DOCS.includes(code)) own = ['Công tác', [...NUMBER_FIELDS, ['so_pyc', 'Số phiếu yêu cầu'], ['ten_cong_viec', 'Tên công việc'], ...ITEM_FIELDS, ['vat_lieu', 'Vật liệu sử dụng'],
+      ['ngay_lay_mau', 'Ngày lấy mẫu'], ['ngay_nghiem_thu', 'Ngày nghiệm thu'], ['gio_nghiem_thu', 'Giờ nghiệm thu'], ...TIME_FIELDS]];
+    else if (code.startsWith('BBLM')) own = ['Mẫu vật liệu', [...NUMBER_FIELDS, ['ten_vat_lieu', 'Tên vật liệu'], ['doi_tuong_lay_mau', 'Đối tượng lấy mẫu'], ...ITEM_FIELDS, ['so_mau', 'Số lượng mẫu'], ['nguon', 'Nguồn gốc'],
+      ['noi_dung', 'Nội dung lấy mẫu'], ['ngay_lay_mau', 'Ngày lấy mẫu'], ['gio_lay_mau', 'Giờ lấy mẫu'], ['ngay_nghiem_thu', 'Ngày kết quả'], ...TIME_FIELDS]];
+    return own ? [own, PROJECT_FIELDS] : [PROJECT_FIELDS];
   }
 
   // ---------- in hàng loạt nghiệm thu công việc: mỗi công tác ở Danh mục HS = 1 bộ, số = STT công tác ----------
@@ -292,6 +311,8 @@
       f.so_pyc = pyc;   // mẫu Word riêng cần số phiếu kể cả khi biểu mẫu gốc không khai báo
       // dòng "Bắt đầu / Kết thúc" trong file Word cần giờ kể cả khi biểu mẫu gốc không khai báo (PYC)
       for (const [k, t] of [['tg_bat_dau', gio], ['tg_ket_thuc', gioKt]]) if (ISO.test(day || '') && /^\d\d:/.test(t || '')) f[k] = `${day}T${t}`; else delete f[k];
+      Object.assign(doc.data.m, { ma: g.w.ma, stt: no, dv: g.w.dv, kl: g.w.kl, ngay_lay_mau: lm, ngay_nghiem_thu: cv, gio_nghiem_thu: gio,
+        vat_lieu: g.mats.filter((m) => m !== g.w).map((m) => m.ten).join('; ') });
       return { tpl, doc };
     });
   }
@@ -561,7 +582,7 @@
           name = `${code}.docx`;
           data = await window.QLWordUI.fromHtml(tpl ? R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) : '');
         }
-        if (data) ed = await D.editor(data, canEdit, () => { pending = true; state.textContent = 'Chờ lưu…'; clearTimeout(timer); timer = setTimeout(flush, 1500); });
+        if (data) ed = await D.editor(data, canEdit, () => { pending = true; state.textContent = 'Chờ lưu…'; clearTimeout(timer); timer = setTimeout(flush, 1500); }, canEdit ? mergeFields(code) : null);
         drawBar();
         if (ed) body.replaceChildren(ed.el);
         else if (tpl) body.replaceChildren(h('div', { class: 'preview', html: R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) }));

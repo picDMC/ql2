@@ -66,7 +66,7 @@
     return [...p.getElementsByTagNameNS(W, 'r')].filter((r) => { const s = pos; pos += len(r); return s >= a && pos <= b && pos > s; });
   }
 
-  function wrap({ xml, page, render, pmap, onChange, save }) {
+  function wrap({ xml, page, render, pmap, onChange, save, change, fields }) {
     const body = xml.getElementsByTagNameNS(W, 'body')[0], sect = kid(body, 'sectPr');
     const dim = (n, a, d) => +(val(sect, n, a) || d) / 15;   // twip -> px
     const G = { w: dim('pgSz', 'w', 11906), h: dim('pgSz', 'h', 16838), t: dim('pgMar', 'top', 1134), b: dim('pgMar', 'bottom', 1134), l: dim('pgMar', 'left', 1701), r: dim('pgMar', 'right', 1134) };
@@ -194,6 +194,41 @@
     menu(svg(GRID), 'Viền bảng', [['Có viền', 'single'], ['Không viền', 'nil']], borders);
     menu(svg('M2 2h12v12H2zM5 6.5h6M5 9.5h6'), 'Căn dọc ô', [['Trên', 'top'], ['Giữa', 'center'], ['Dưới', 'bottom']], (v) => table(({ tc }) => set(tc, 'tcPr', 'vAlign', { val: v })));
 
+    // ----- bảng trường trộn (như Mail Merge): chọn trường, nhấn Insert để chèn {{mã}} tại con trỏ -----
+    function mergeLayout(view) {
+      const side = el('div', 'dx-fields'), hint = el('small', '', 'Đặt con trỏ trong văn bản, chọn trường rồi nhấn <b>Insert</b> (hoặc nhấp đúp).');
+      hint.setAttribute('role', 'status');
+      let picked = null;
+      const insert = () => {
+        if (!picked) { hint.textContent = 'Hãy chọn một trường trong danh sách.'; return; }
+        if (!sel[0] || !page.querySelector('.dx-p') || !body.contains(sel[0].p)) { hint.textContent = 'Hãy bấm vào chỗ cần chèn trong văn bản trước.'; return; }
+        const { p, a } = sel[0], b = sel.length > 1 ? a : Math.max(a, sel[0].b), text = `{{${picked.dataset.code}}}`, end = a + text.length;
+        run(() => change(p, a, b, text));
+        hint.textContent = `Đã chèn ${text}`;
+        const box = [...page.querySelectorAll('.dx-p')].find((x) => pmap.get(x) === p);
+        if (!box) return;
+        box.focus({ preventScroll: true });
+        const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+        for (let node, left = end; (node = walker.nextNode()); left -= node.length) if (left <= node.length) { getSelection().collapse(node, left); break; }
+        sel = [{ p, a: end, b: end }];   // chèn tiếp ngay sau trường vừa chèn
+      };
+      const button = (cls, html, fn) => { const x = el('button', cls, html); x.type = 'button'; x.onmousedown = (e) => e.preventDefault(); x.onclick = fn; return x; };
+      side.append(el('strong', '', 'Trường trộn'), hint, button('dx-ins', 'Chèn (Insert)', insert));
+      fields.forEach(([title, list]) => {
+        side.append(el('em', '', title));
+        list.forEach(([code, label]) => {
+          const x = button('dx-field', `<span>${label}</span><code>{{${code}}}</code>`, () => {
+            if (picked) picked.classList.remove('on');
+            picked = x; x.classList.add('on');
+          });
+          x.dataset.code = code; x.ondblclick = insert; side.append(x);
+        });
+      });
+      const work = el('div', 'dx-work'); work.append(side, view);
+      work.addEventListener('keydown', (e) => { if (e.key === 'Insert' && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); insert(); } });
+      return work;
+    }
+
     // nút sáng theo định dạng tại con trỏ
     function reflect() {
       if (!sel[0] || !cur) return;
@@ -210,7 +245,13 @@
 .dx-tools sup{font-size:7px;margin-left:-3px}.dx-tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .dx-tools select.dx-font,.dx-tools select.dx-size{width:165px;height:30px;margin:0 2px 0 0;padding:0 6px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#1f2937;font:13px "Segoe UI",sans-serif}.dx-tools select.dx-size{width:64px}
 .dx-menu i{border:3px solid transparent;border-top-color:#64748b;margin-top:3px}.dx-menu select,.dx-color input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer}
-.dx-color:after{content:"";position:absolute;left:7px;right:7px;bottom:3px;height:3px;background:var(--c)}`;
+.dx-color:after{content:"";position:absolute;left:7px;right:7px;bottom:3px;height:3px;background:var(--c)}
+.dx-work{display:flex;align-items:flex-start;background:#e5e7eb}.dx-work>.dx-view{flex:1;min-width:0}
+.dx-fields{box-sizing:border-box;position:sticky;top:84px;flex:none;display:flex;flex-direction:column;gap:3px;width:250px;max-height:calc(100vh - 230px);overflow:auto;margin:8px 0 8px 8px;padding:8px;background:#fff;border:1px solid #d8dee6;border-radius:6px;color:#1f2937;font:13px/1.3 "Segoe UI",sans-serif}
+.dx-fields>*{flex:none}.dx-fields small{color:#64748b}.dx-fields em{margin-top:6px;font-weight:700;font-style:normal;color:#17324d}.dx-fields button{box-sizing:border-box;width:100%;text-align:left;cursor:pointer;border:1px solid transparent;border-radius:4px;background:none;color:inherit;font:inherit;padding:3px 6px}
+.dx-fields .dx-field:hover{background:#e8eef7}.dx-fields .dx-field.on{background:#dbeafe;border-color:#93c5fd}.dx-field span,.dx-field code{display:block}.dx-field code{font-size:11px;color:#1d4ed8}
+.dx-fields .dx-ins{text-align:center;background:#17324d;color:#fff}
+@media (max-width:900px){.dx-work{flex-direction:column;align-items:stretch}.dx-fields{width:auto;max-height:170px;margin:8px 8px 0;z-index:4}}`;
 
     const style = document.createElement('style');
     style.textContent = CSS_TOOLS + '.dx-view{overflow:auto;background:#e5e7eb;padding:8px}.dx-ruler{height:18px;margin:0 auto 6px;font:10px/18px sans-serif;color:#555;position:relative}.dx-ruler span{position:absolute}.dx-paper{position:relative;margin:auto}.dx-paper>div>i{position:absolute;left:0;right:0;background:#fff;box-shadow:0 0 4px #0004}.dx-paper>div>i:after{content:attr(data-n);position:absolute;right:8px;bottom:6px;font:11px sans-serif;color:#888}.dx-paper .dx-page{position:relative;box-sizing:border-box;margin:0;background:none;box-shadow:none;border:0;max-width:none;min-height:0;color:#000}.dx-gap{border:0!important}';
@@ -219,7 +260,7 @@
     for (let i = 0, cm = 1440 / 15 / 2.54; i * cm < G.w; i++) { const s = document.createElement('span'); s.textContent = Math.abs(Math.round(i - G.l / cm)); s.style.left = i * cm + 'px'; ruler.append(s); }
     const view = document.createElement('div'), root = document.createElement('div');
     view.className = 'dx-view'; paper.className = 'dx-paper'; paper.style.width = G.w + 'px';
-    paper.append(sheets, page); view.append(ruler, paper); root.append(style, bar, view);
+    paper.append(sheets, page); view.append(ruler, paper); root.append(style, bar, fields ? mergeLayout(view) : view);
     document.addEventListener('selectionchange', remember);
     page.addEventListener('input', paginate);
     page.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === 'Backspace') paginate(); });
