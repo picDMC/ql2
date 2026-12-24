@@ -29,10 +29,22 @@ def profile(uid):
         r = db.one(f'SELECT {_BASE_COLS}, {_PRO_COLS} FROM public.profiles WHERE id=%s', (uid,))
     except UndefinedColumn:   # chưa chạy migration 005: mọi người là bản miễn phí
         r = db.one(f'SELECT {_BASE_COLS} FROM public.profiles WHERE id=%s', (uid,))
-    if r:
-        until = r.get('pro_until')
-        r.update(pro=bool(r.get('pro')), pro_until=until.isoformat() if until else None, plan_type=r.get('plan_type'))
+    return _norm(r) if r else r
+
+
+def _norm(r):
+    until = r.get('pro_until')
+    r.update(pro=bool(r.get('pro')), pro_until=until.isoformat() if until else None, plan_type=r.get('plan_type'))
     return r
+
+
+def profiles():
+    """Mọi hồ sơ theo tên, trong 1 truy vấn (menu Người dùng)."""
+    try:
+        rows = db.all_(f'SELECT {_BASE_COLS}, {_PRO_COLS} FROM public.profiles ORDER BY name')
+    except UndefinedColumn:   # chưa chạy migration 005
+        rows = db.all_(f'SELECT {_BASE_COLS} FROM public.profiles ORDER BY name')
+    return [_norm(r) for r in rows]
 
 
 def is_pro(user):

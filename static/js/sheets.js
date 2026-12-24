@@ -888,6 +888,8 @@
       let onlyVL = false;   // menu chuột phải "Chỉ hiện vật liệu": ẩn nhân công, máy
       const tbody = h('tbody'), rowCache = new Map();   // giữ lại các dòng không đổi, chỉ dựng lại dòng vừa sửa
       let painted = [], lims = new Map(), bad = [];
+      let headSig = '', allBox = null, fillTimer = null, drawn = false;
+      const FIRST = 150, CHUNK = 800;   // mở sheet lớn: vẽ ngay phần đang thấy, các dòng còn lại vẽ nối sau
       const planNow = () => proj.data.tien_do_tc || {};
       const warnBar = h('div', { class: 'xl-over', role: 'status', hidden: true });
       const snapshot = () => { undo.push(JSON.stringify(rows)); redoSt.length = 0; if (undo.length > 50) undo.shift(); };
@@ -904,23 +906,33 @@
         const total = filtering ? rows.length : Math.max(MIN, rows.length + 10);
         view = [];
         for (let i = 0; i < total; i++) if ((!filtering || (rows[i] && passes(rows[i]))) && !(onlyVL && isLabor(rows[i]))) view.push(i);
-        const width = 44 + cols.reduce((a, c) => a + c[2], 0);
-        const colEls = [h('col', { style: 'width:44px' }), cols.map((c) => h('col', { style: `width:${c[2]}px` }))];
-        const allBox = h('input', { type: 'checkbox', 'aria-label': 'Chọn tất cả', checked: view.some((i) => !blank(rows[i])) && view.every((i) => blank(rows[i]) || checked.has(rows[i])), on: { change: (e) => { view.forEach((i) => { if (!blank(rows[i])) e.target.checked ? checked.add(rows[i]) : checked.delete(rows[i]); }); render(); } } });
-        const grouped = cols.some((c) => c[5]), rz = (ci) => h('span', { class: 'rz', on: { mousedown: (e) => resize(e, ci) } }), span = grouped ? 2 : null;
-        const head = h('tr', { class: 'head' }, h('th', { rowspan: span }, 'Chọn', h('br'), allBox), cols.map((c, ci) => {
-          if (!c[5]) return h('th', { class: c[3] || '', rowspan: span }, c[1], rz(ci));
-          if (cols[ci - 1] && cols[ci - 1][5] === c[5]) return null;   // cột tiếp theo của cùng nhóm
-          return h('th', { class: 'grp ' + c[7], colspan: cols.filter((x) => x[5] === c[5]).length }, c[5]);
-        }));
-        const sub = grouped ? h('tr', { class: 'sub' }, cols.map((c, ci) => (c[5] ? h('th', { class: c[7] }, c[6], rz(ci)) : null))) : null;
-        const frow = h('tr', { class: 'filt' }, h('th', {}), cols.map((c) => h('th', {}, h('button', { type: 'button', class: filters[c[0]] ? 'on' : '', 'aria-label': 'Lọc ' + c[1], on: { click: (e) => filterMenu(e, c) } }, '▼'))));
-        const colgroup = h('colgroup', {}, colEls), thead = h('thead', {}, head, sub, frow);
-        table.style.width = width + 'px';
-        if (tbody.parentNode !== table) table.replaceChildren(colgroup, thead, tbody);
-        else { table.replaceChild(colgroup, table.children[0]); table.replaceChild(thead, table.children[1]); }
-        view.forEach((i, k) => { const tr = rowOf(i), at = tbody.children[k]; if (at !== tr) tbody.insertBefore(tr, at || null); });
-        while (tbody.children.length > view.length) tbody.lastChild.remove();
+        // Tiêu đề chỉ dựng lại khi đổi độ rộng cột hoặc bộ lọc: thay tiêu đề buộc trình duyệt tính lại bố cục cả bảng
+        const sig = cols.map((c) => c[2] + (filters[c[0]] ? 'f' : '')).join();
+        if (sig !== headSig || tbody.parentNode !== table) {
+          headSig = sig;
+          const width = 44 + cols.reduce((a, c) => a + c[2], 0);
+          const colEls = [h('col', { style: 'width:44px' }), cols.map((c) => h('col', { style: `width:${c[2]}px` }))];
+          allBox = h('input', { type: 'checkbox', 'aria-label': 'Chọn tất cả', on: { change: (e) => { view.forEach((i) => { if (!blank(rows[i])) e.target.checked ? checked.add(rows[i]) : checked.delete(rows[i]); }); render(); } } });
+          const grouped = cols.some((c) => c[5]), rz = (ci) => h('span', { class: 'rz', on: { mousedown: (e) => resize(e, ci) } }), span = grouped ? 2 : null;
+          const head = h('tr', { class: 'head' }, h('th', { rowspan: span }, 'Chọn', h('br'), allBox), cols.map((c, ci) => {
+            if (!c[5]) return h('th', { class: c[3] || '', rowspan: span }, c[1], rz(ci));
+            if (cols[ci - 1] && cols[ci - 1][5] === c[5]) return null;   // cột tiếp theo của cùng nhóm
+            return h('th', { class: 'grp ' + c[7], colspan: cols.filter((x) => x[5] === c[5]).length }, c[5]);
+          }));
+          const sub = grouped ? h('tr', { class: 'sub' }, cols.map((c, ci) => (c[5] ? h('th', { class: c[7] }, c[6], rz(ci)) : null))) : null;
+          const frow = h('tr', { class: 'filt' }, h('th', {}), cols.map((c) => h('th', {}, h('button', { type: 'button', class: filters[c[0]] ? 'on' : '', 'aria-label': 'Lọc ' + c[1], on: { click: (e) => filterMenu(e, c) } }, '▼'))));
+          const colgroup = h('colgroup', {}, colEls), thead = h('thead', {}, head, sub, frow);
+          table.style.width = width + 'px';
+          if (tbody.parentNode !== table) table.replaceChildren(colgroup, thead, tbody);
+          else { table.replaceChild(colgroup, table.children[0]); table.replaceChild(thead, table.children[1]); }
+        }
+        allBox.checked = view.some((i) => !blank(rows[i])) && view.every((i) => blank(rows[i]) || checked.has(rows[i]));
+        clearTimeout(fillTimer);
+        const end = drawn ? view.length : Math.min(view.length, FIRST);
+        for (let k = 0; k < end; k++) { const tr = rowOf(view[k]), at = tbody.children[k]; if (at !== tr) tbody.insertBefore(tr, at || null); }
+        while (tbody.children.length > end) tbody.lastChild.remove();
+        drawn = true;
+        if (end < view.length) fillTimer = setTimeout(fillRest);
         if (warnBar.parentNode !== scroll) table.after(warnBar);
         warnBar.hidden = !bad.length;
         if (bad.length) warnBar.replaceChildren(h('b', {}, `⚠ ${bad.length} ô vượt giới hạn tiến độ (sheet Thông tin). `), badText(bad[0]) + '. ',
@@ -928,6 +940,12 @@
         scroll.scrollTop = top; scroll.scrollLeft = left;
         hint.hidden = !canEdit || rows.length > 0;
         paint();
+      }
+      function fillRest() {   // vẽ tiếp từng đợt để trang vẫn bấm, cuộn được trong lúc dựng bảng
+        const k = tbody.children.length, part = view.slice(k, k + CHUNK);
+        tbody.append(...part.map(rowOf));
+        if (part.includes(focus.r) || part.includes(anchor.r)) paint();   // vùng chọn nằm trong đợt vừa vẽ thì tô lại
+        if (k + part.length < view.length) fillTimer = setTimeout(fillRest);
       }
       function rowOf(i) {
         const row = rows[i], lim = row && lims.get(row), sig = row ? JSON.stringify([row, lim]) : '';
@@ -1163,7 +1181,7 @@
           if (replace) rows.splice(0, rows.length);
           rows.push(...list); checked.clear(); commit();
         },
-        destroy() { endEdit(true); closeMenu(); document.removeEventListener('mouseup', stopDrag); document.removeEventListener('mousedown', closeMenu); },
+        destroy() { clearTimeout(fillTimer); endEdit(true); closeMenu(); document.removeEventListener('mouseup', stopDrag); document.removeEventListener('mousedown', closeMenu); },
       };
     }
 

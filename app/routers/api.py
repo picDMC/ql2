@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from .. import db
 from ..core import license, mail
@@ -34,6 +34,7 @@ router = APIRouter(prefix='/api')
 
 with open(os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data', 'bieu-mau-nghiem-thu.json'), encoding='utf-8') as _f:
     CATALOG = json.load(_f)
+_CATALOG_JSON = json.dumps(CATALOG, ensure_ascii=False, separators=(',', ':')).encode('utf-8')   # mã hóa 1 lần lúc khởi động
 TPL = {t['code']: t for t in CATALOG['templates']}
 ORDER = {t['code']: i for i, t in enumerate(CATALOG['templates'])}
 
@@ -74,7 +75,7 @@ def ping():
 
 @router.get('/catalog')
 def catalog(_u=Depends(current_user)):
-    return CATALOG
+    return Response(_CATALOG_JSON, media_type='application/json')
 
 
 @router.get('/auth/me')
@@ -96,7 +97,7 @@ def export_slot(u=Depends(current_user)):
 # ---------- Người dùng (quản trị) ----------
 @router.get('/users')
 def users_list(_a=Depends(system_admin)):
-    return [user_out(license.profile(r['id'])) for r in db.all_('SELECT id::text AS id FROM public.profiles ORDER BY name')]
+    return JSONResponse([user_out(p) for p in license.profiles()])   # 1 truy vấn cho cả danh sách
 
 
 @router.patch('/users/{uid}')
@@ -197,8 +198,8 @@ def projects_list(u=Depends(current_user)):
     else:
         rows = db.all_("SELECT p.id, p.name, '{}' AS data, p.updated_at, m.party AS party, p.created_by FROM public.projects p JOIN public.project_members m ON m.project_id = p.id "
                        'WHERE p.deleted = 0 AND m.user_id = %s ORDER BY p.updated_at DESC', (u['id'],))
-    return [{**project_out(p, p['party']), 'can_edit': u['role'] == 'admin' or p['created_by'] == u['id'] or p['party'] == 'quan_tri',
-             'owned': p['created_by'] == u['id']} for p in rows]
+    return JSONResponse([{**project_out(p, p['party']), 'can_edit': u['role'] == 'admin' or p['created_by'] == u['id'] or p['party'] == 'quan_tri',
+                          'owned': p['created_by'] == u['id']} for p in rows])
 
 
 @router.post('/projects')
@@ -218,7 +219,8 @@ def projects_create(body: dict = Body(...), u=Depends(current_user)):
 @router.get('/projects/{pid}')
 def projects_get(pid: str, u=Depends(current_user)):
     party, p = access(u, pid, cols=PROJECT_COLS)
-    return {**project_out(p, party), 'can_edit': party == 'quan_tri', 'can_delete': u['role'] == 'admin' or p['created_by'] == u['id']}
+    # trả JSONResponse thẳng: dự án có bảng tính lớn, khỏi để FastAPI duyệt lại từng ô trước khi gửi
+    return JSONResponse({**project_out(p, party), 'can_edit': party == 'quan_tri', 'can_delete': u['role'] == 'admin' or p['created_by'] == u['id']})
 
 
 @router.put('/projects/{pid}')
@@ -235,7 +237,7 @@ def projects_update(pid: str, body: dict = Body(...), u=Depends(current_user)):
     row = db.one('UPDATE public.projects SET name=%s, data=%s, updated_at=%s WHERE id=%s RETURNING id, name, data, updated_at',
                  (name, json.dumps(data, ensure_ascii=False), now_iso(), pid))
     audit(u['id'], 'project_update', pid)
-    return {**project_out(row, party), 'can_edit': True}
+    return JSONResponse({**project_out(row, party), 'can_edit': True})
 
 
 @router.put('/projects/{pid}/sheets')
@@ -518,7 +520,7 @@ def docs_get(did: str, include: str = '', u=Depends(current_user)):
     out = {**doc_out(d, True), 'party': party}
     if with_project:
         out['project'] = {**project_out(p, party), 'can_edit': party == 'quan_tri'}
-    return out
+    return JSONResponse(out)
 
 
 @router.put('/documents/{did}')
