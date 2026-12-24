@@ -275,6 +275,8 @@
   const NUMBER_FIELDS = [['so', 'Số biên bản'], ['ngay_lap', 'Ngày lập']];
   const TIME_FIELDS = [['tg_bat_dau', 'Thời gian bắt đầu'], ['tg_ket_thuc', 'Thời gian kết thúc']];
   const ITEM_FIELDS = [['ma', 'Mã hiệu'], ['stt', 'STT'], ['ly_trinh', 'Lý trình/cao độ'], ['dv', 'Đơn vị'], ['kl', 'Khối lượng']];
+  const SIGNER_FIELDS = ['Người ký', [['ky_cdt', 'Chủ đầu tư'], ['ky_tvgs', 'Tư vấn giám sát'], ['ky_cht', 'Chỉ huy trưởng'], ['ky_kt', 'Kỹ thuật thi công'],
+    ['ky_tvtk', 'Tư vấn thiết kế'], ['ky_tvqlda', 'Tư vấn QLDA'], ['ky_tn', 'Đơn vị thí nghiệm']]];
   function mergeFields(code) {
     let own = null;
     if (code === 'MAU-NKTC') own = ['Nhật ký', [...NUMBER_FIELDS, ['cong_viec', 'Công việc trong ngày'], ['vat_lieu', 'Vật liệu'], ['nhan_cong', 'Nhân công'], ['may_thi_cong', 'Máy thi công']]];
@@ -282,7 +284,7 @@
       ['ngay_lay_mau', 'Ngày lấy mẫu'], ['ngay_nghiem_thu', 'Ngày nghiệm thu'], ['gio_nghiem_thu', 'Giờ nghiệm thu'], ...TIME_FIELDS]];
     else if (code.startsWith('BBLM')) own = ['Mẫu vật liệu', [...NUMBER_FIELDS, ['ten_vat_lieu', 'Tên vật liệu'], ['doi_tuong_lay_mau', 'Đối tượng lấy mẫu'], ...ITEM_FIELDS, ['so_mau', 'Số lượng mẫu'], ['nguon', 'Nguồn gốc'],
       ['noi_dung', 'Nội dung lấy mẫu'], ['ngay_lay_mau', 'Ngày lấy mẫu'], ['gio_lay_mau', 'Giờ lấy mẫu'], ['ngay_nghiem_thu', 'Ngày kết quả'], ...TIME_FIELDS]];
-    return own ? [own, PROJECT_FIELDS] : [PROJECT_FIELDS];
+    return own ? [own, SIGNER_FIELDS, PROJECT_FIELDS] : [SIGNER_FIELDS, PROJECT_FIELDS];
   }
 
   // ---------- in hàng loạt nghiệm thu công việc: mỗi công tác ở Danh mục HS = 1 bộ, số = STT công tác ----------

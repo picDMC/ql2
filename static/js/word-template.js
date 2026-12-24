@@ -189,7 +189,7 @@
     addRun(last, mark(name), null);
     if (rPr) kids(last, 'r').pop().prepend(rPr.cloneNode(true));
   }
-  function fillSigners(body, proj) {
+  function fillSigners(body, proj, used) {   // used: ô ký đã đặt bằng trường {{ky_…}} thì không tự ghi tên nữa
     const slots = [];   // gom đủ các ô ký rồi mới ghi tên (cần biết biểu mẫu có ô Chỉ huy trưởng hay không)
     const put = (role, ps, style) => { if (role) slots.push({ role, ps, style }); };
     for (const tbl of all(body, 'tbl')) {
@@ -214,9 +214,10 @@
       if (list[i + 1] && blanks.length < 2) continue;
       put(headingRole(heads), [...heads, ...blanks], heads[heads.length - 1]);
     }
-    const hasCht = slots.some((s) => s.role === 'cht');
+    const hasCht = used.has('cht') || slots.some((s) => s.role === 'cht');
     let count = 0;
     for (const { role, ps, style } of slots) {
+      if (used.has(role)) continue;
       const x = signerOf(proj, role, hasCht);
       if (x) { writeName(ps, style, x.ho_ten); count++; }
     }
@@ -227,14 +228,16 @@
   function fillBody(body, R, data, proj, number) {
     let count = 0;
     const labels = labelsOf(R, data, proj, number), f = data.f || {};
-    const done = new Set();
+    const done = new Set(), used = new Set();
     all(body, 't').forEach((t) => { t.textContent = t.textContent.normalize('NFC'); });
 
     // 1) mã {{khóa}} (tùy chọn)
     for (const p of all(body, 'p')) {
       const found = [...textOf(p).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].reverse();
       for (const m of found) {
-        const k = m[1], raw = f[k] != null && f[k] !== '' ? f[k] : (data.m || {})[k] || proj[k];   // data.m: cột của dòng đang trộn
+        const k = m[1], sign = /^ky_(cdt|tvgs|cht|kt|tvtk|tvqlda|tn)$/.exec(k);
+        if (sign) used.add(sign[1]);
+        const raw = sign ? (signerOf(proj, sign[1], true) || {}).ho_ten : f[k] != null && f[k] !== '' ? f[k] : (data.m || {})[k] || proj[k];   // data.m: cột của dòng đang trộn
         const v = k === 'so' ? number : /^\d{4}-\d\d-\d\d$/.test(raw) ? R.fmtDate(raw) : /^\d{4}-\d\d-\d\dT/.test(raw) ? R.fmtDT(raw) : raw;
         splice(p, m.index, m.index + m[0].length, typeof v === 'string' || typeof v === 'number' ? mark(String(v)) : '');
         count++; done.add(p);
@@ -381,7 +384,7 @@
         break;
       }
     }
-    count += fillSigners(body, proj);
+    count += fillSigners(body, proj, used);
     colorize(body);
     return count;
   }
