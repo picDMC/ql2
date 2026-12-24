@@ -18,3 +18,10 @@ fi
 
 sed -e "s|__API_BASE_URL__|${API_BASE_URL}|g" -e "s|__SUPABASE_URL__|${SUPABASE_URL}|g" -e "s|__SUPABASE_ANON_KEY__|${SUPABASE_ANON_KEY}|g" static/config.template.js > static/config.js
 echo "Da sinh static/config.js voi API_BASE_URL=${API_BASE_URL}"
+
+# Nén JS/CSS để web tải nhanh. Chỉ chạy trên Render (không đụng mã nguồn ở máy bạn); lỗi thì giữ nguyên file gốc.
+if [ -n "$RENDER" ]; then
+  for f in static/js/*.js static/css/*.css; do
+    if npx -y esbuild@0.25.0 "$f" --minify --charset=utf8 --log-level=warning --outfile=/tmp/min.out; then cp /tmp/min.out "$f"; else echo "Bo qua nen: $f"; fi
+  done
+fi

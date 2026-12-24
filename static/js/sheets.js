@@ -56,6 +56,15 @@
   };
   const ico = (svg) => { const t = document.createElement('template'); t.innerHTML = svg; return t.content.firstChild; };
 
+  // Thư viện nặng, ít dùng: chỉ tải khi chọn file (mở web nhanh hơn)
+  const libs = {};
+  const lazy = (file) => libs[file] || (libs[file] = new Promise((ok, bad) => {
+    const s = document.createElement('script');
+    s.src = `/js/${file}.js`; s.onload = ok;
+    s.onerror = () => { delete libs[file]; s.remove(); bad(new Error('Không tải được thư viện đọc file, hãy thử lại.')); };
+    document.head.append(s);
+  }));
+
   let H = null, menuEl = null;   // H: hàm dựng phần tử của app.js
   const closeMenu = () => { if (menuEl) menuEl.remove(); menuEl = null; };
   function popup(x, y, ...kids) {
@@ -416,7 +425,7 @@
 
   // ---------- trang bảng tính ----------
   async function page(ctx, proj) {
-    const { h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu } = ctx;
+    const { h, api, toast, fail, CAT, root, slug, ME, sampleProject, acctMenu } = ctx;
     H = h;
     const canEdit = ctx.canWrite, owner = ctx.canWrite;
     const templates = CAT.templates.filter((t) => t.kind !== 'chi_muc_danh_muc');
@@ -567,7 +576,7 @@
           const file = input.files[0];
           if (!file) return;
           try {
-            const doc = await window.QLDoc.read(file), buf = doc.buf;   // .doc được đổi sang .docx ngay tại đây
+            await lazy('doc2docx'); const doc = await window.QLDoc.read(file), buf = doc.buf;   // .doc được đổi sang .docx ngay tại đây
             await D.editor(buf, false);   // kiểm tra đọc được trước khi lưu
             await flush(); name = doc.name; await put(new Blob([buf])); await show(buf); warnLost(doc);
           } catch (e) { fail(e); }
@@ -806,7 +815,7 @@
             h('tr', {}, h('th', {}, 'Mục'), h('th', {}, 'Nội dung')),
             INFO.map(([k, label, type]) => h('tr', {}, h('td', {}, label), h('td', {}, k === 'tinh_thanh'
               ? h('select', { disabled: !owner, 'aria-label': label, on: { change: (e) => { proj.data[k] = provSel.value = e.target.value; changed(true); } } }, provinceOptions(proj.data[k], ''))
-              : h('input', { type: type === 'd' ? 'date' : 'text', value: proj.data[k] || '', disabled: !owner, 'aria-label': label, on: { input: (e) => { proj.data[k] = e.target.value; changed(true); } } })))))),
+              : h('input', { type: type === 'd' ? 'date' : 'text', value: proj.data[k] || '', placeholder: k === 'nttc_lien_danh' ? '(nếu có liên danh)' : null, disabled: !owner, 'aria-label': label, on: { input: (e) => { proj.data[k] = e.target.value; changed(true); } } })))))),
         h('section', {}, title('II', 'Tiến độ thi công', 'Ngày lấy mẫu ở Danh mục HS được trải đều trong khoảng này. Hạng mục để trống thì dùng tiến độ công trình.'),
           planTable()),
         h('section', {}, title('III', 'Thành phần ký biên bản', owner ? 'Biên bản tự lấy họ tên và chức vụ. Bấm + để thêm người.' : 'Biên bản tự lấy họ tên và chức vụ.'),
@@ -928,7 +937,7 @@
           const file = pick.files[0];
           if (!file) return;
           try {
-            const doc = await window.QLDoc.read(file), buf = doc.buf;
+            await lazy('doc2docx'); const doc = await window.QLDoc.read(file), buf = doc.buf;
             if (buf.byteLength > 2e6) return toast('File mẫu tối đa 2 MB (hãy nén bớt ảnh trong file).', true);
             const n = await window.QLDocx.inspect(buf, R, t);
             if (!n) return toast('Không nhận diện được vị trí điền nào. Mẫu cần có nhãn như "Dự án:", "Địa điểm xây dựng:", "Ông (Bà):".', true);
@@ -1263,7 +1272,7 @@
     // ----- Nhập Excel dự toán -----
     const fileIn = h('input', { type: 'file', accept: '.xlsx,.xlsm,.xls,.csv', hidden: true, on: { change: async () => {
       const file = fileIn.files[0]; fileIn.value = ''; if (!file) return;
-      try { const wb = await window.DtioExcel.open(file); wb.fileName = file.name; await importDialog(wb); } catch (e) { fail(e); }
+      try { await lazy('excel-import'); const wb = await window.DtioExcel.open(file); wb.fileName = file.name; await importDialog(wb); } catch (e) { fail(e); }
     } } });
     // Sheet Excel nào ứng với sheet còn lại (xếp theo độ ưu tiên); bỏ các bảng giá, phân tích, chênh lệch
     const PARTNER = { td: [/công trình/, /tiến độ/, /tiên lượng/, /dự toán/, /khối lượng/], vl: [/tổng hợp (vật liệu|vật tư)/, /vật liệu/, /vật tư/] };
@@ -1437,7 +1446,7 @@
     const openList = () => window.QLOpenProjects();
     const newProject = async () => {
       const name = await askName('Dự án mới', ''); if (!name) return;
-      try { const p = await api('POST', '/projects', { name, data: blankProject() }); location.hash = `#/p/${p.id}/sheet`; } catch (x) { fail(x); }
+      try { const p = await api('POST', '/projects', { name, data: sampleProject() }); location.hash = `#/p/${p.id}/sheet`; } catch (x) { fail(x); }
     };
     const undoBtn = btn(IC.undo, 'Hoàn tác (Ctrl+Z)', () => { grid && grid.undo(); });
     const redoBtn = btn(IC.redo, 'Làm lại (Ctrl+Y)', () => { grid && grid.redo(); });

@@ -214,6 +214,20 @@
   const blankProject = () => ({ du_an: '', dia_diem: '', goi_thau: '', hang_muc: '', tinh_thanh: '', chu_dau_tu: '', tvqlda: '', tvgs: '', tvtk: '', nttc: '', nttc_lien_danh: '',
     hop_dong_so: '', hop_dong_ngay: '', don_vi_thi_nghiem: '', coc_tong_so: '', coc_duong_kinh: '', coc_chieu_dai: '', coc_thi_nghiem: '', coc_dai_tra: '', nhan_su: [] });
 
+  // Dữ liệu mẫu điền sẵn khi mở lần đầu và khi tạo dự án mới (ngày tính theo giờ máy người dùng)
+  const SAMPLE_DAYS = 60;
+  function sampleProject() {
+    const now = new Date(), pad = (n) => String(n).padStart(2, '0');
+    const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const today = iso(now), end = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + SAMPLE_DAYS));
+    return { ...blankProject(), du_an: 'Dự án mới', dia_diem: 'Đà Nẵng', goi_thau: 'Gói Thầu thi công', hang_muc: 'Hạng mục thi công', tinh_thanh: 'Đà Nẵng',
+      chu_dau_tu: 'Tên chủ đầu tư', tvqlda: 'Tên Tư vấn quản lý dự án', tvgs: 'Tên Tư vấn giám sát', tvtk: 'Tên Tư vấn thiết kế', nttc: 'Tên nhà thầu thi công',
+      hop_dong_so: 'Số hợp đồng', hop_dong_ngay: today, don_vi_thi_nghiem: 'Tên Đơn vị thí nghiệm',
+      tien_do_tc: { '': { bd: today, kt: end } },
+      // mỗi bên 2 người = số dòng mặc định ở mục Thành phần ký biên bản; người thứ 2 được tích "Ký"
+      nhan_su: ['cdt', 'tvgs', 'nttc', 'tvtk', 'tvqlda', 'tn'].flatMap((party) => [false, true].map((ky) => ({ party, ho_ten: 'Nguyễn Văn A', chuc_vu: 'Chức vụ A', ky }))) };
+  }
+
   // Tiêu đề tab trình duyệt: "Tên dự án - Hồ sơ chất lượng IO"
   const APP_TITLE = 'Hồ sơ chất lượng IO';
   const setTitle = (name) => { document.title = name ? `${name} - ${APP_TITLE}` : APP_TITLE; };
@@ -483,7 +497,7 @@
     const name = h('input', { type: 'text', placeholder: 'Tên dự án mới' });
     const create = async () => {
       if (!name.value.trim()) return toast('Nhập tên dự án.', true);
-      try { const p = await api('POST', '/projects', { name: name.value, data: blankProject() }); go(`#/p/${p.id}/sheet`); } catch (e) { fail(e); }
+      try { const p = await api('POST', '/projects', { name: name.value, data: sampleProject() }); go(`#/p/${p.id}/sheet`); } catch (e) { fail(e); }
     };
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') create(); });
     const head = h('div', { class: 'proj-head' }, h('b', {}, 'Dự án'), h('button', { type: 'button', class: 'proj-x', title: 'Đóng', 'aria-label': 'Đóng', on: { click: closeProjects } }, '×'));
@@ -527,7 +541,7 @@
       h('div', { class: 'card' }, h('div', { class: 'bar' }, h('div', { class: 'grow' }, name),
         h('button', { class: 'btn', on: { click: async () => {
           if (!name.value.trim()) return toast('Nhập tên dự án.', true);
-          try { const p = await api('POST', '/projects', { name: name.value, data: blankProject() }); location.hash = `#/p/${p.id}/sheet`; } catch (e) { fail(e); }
+          try { const p = await api('POST', '/projects', { name: name.value, data: sampleProject() }); location.hash = `#/p/${p.id}/sheet`; } catch (e) { fail(e); }
         } } }, 'Tạo dự án'))),
       list.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Dự án'), h('th', {}, 'Vai trò của bạn'), h('th', {}, 'Cập nhật'), h('th', {}, 'Ghi chú')),
         list.map((p) => h('tr', { class: 'row', on: { pointerenter: () => prefetch('/projects/' + p.id), pointerdown: () => prefetch('/projects/' + p.id), click: () => (location.hash = `#/p/${p.id}/sheet`) } }, h('td', {}, p.name), h('td', {}, partyName(p.party)), h('td', {}, fmtTime(p.updated_at)),
@@ -548,9 +562,11 @@
   const afterLogin = () => (readDraft() ? '#/new' : (!QLLocal.count() && readLast()) || '#/projects');
   async function draftPage() {
     const d = readDraft();
-    const proj = { id: 'new', name: '', data: (d && d.data) || blankProject(), party: 'quan_tri', can_edit: true, draft: true };
+    // Lần đầu: không có bản nháp và chưa có dự án nào (trên trình duyệt lẫn tài khoản)
+    const first = !(d && d.data) && !QLLocal.count() && (ME.guest || !(await api('GET', '/projects').catch(() => [1])).length);
+    const proj = { id: 'new', name: '', data: (d && d.data) || (first ? sampleProject() : blankProject()), party: 'quan_tri', can_edit: true, draft: true };
     ownsCur = true;
-    cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, prefetch: () => {}, saveDraft, clearDraft, canWrite: true, exportDocs, themeBtn, userBox, needLogin }, proj);
+    cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, sampleProject, acctMenu, prefetch: () => {}, saveDraft, clearDraft, canWrite: true, exportDocs, themeBtn, userBox, needLogin }, proj);
   }
 
   // ---------- trang dự án ----------
@@ -560,7 +576,7 @@
     const [proj, data] = await Promise.all([pre || api('GET', '/projects/' + id), extra]);
     setTitle(proj.name); ownsCur = !!proj.can_edit;
     prefetch(`/projects/${id}/documents`); prefetch(`/projects/${id}/members`);   // bấm sang tab là có sẵn
-    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, blankProject, acctMenu, prefetch, canWrite: canWrite(), exportDocs, themeBtn, userBox, needLogin, onDeleted: () => { saveLast(''); toast('Đã xóa dự án.'); location.hash = '#/projects'; } }, proj); return; }
+    if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, sampleProject, acctMenu, prefetch, canWrite: canWrite(), exportDocs, themeBtn, userBox, needLogin, onDeleted: () => { saveLast(''); toast('Đã xóa dự án.'); location.hash = '#/projects'; } }, proj); return; }
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['settings', 'Thông tin dự án'], ['comments', 'Bình luận']];
     const body = h('div');
     shell(h('div', {}, h('h2', {}, proj.name), h('p', { class: 'muted small' }, 'Vai trò của bạn: ' + partyName(proj.party)),
