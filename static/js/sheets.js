@@ -1355,8 +1355,10 @@
     const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
     const saveNow = async () => { if (grid) grid.flush(); if (draft) return saveNew(); await save(); if (!blocked) toast('Đã lưu.'); refocus(); };
     saveBtn = !canEdit ? null : btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', saveNow, 'Lưu', draft && (bang.tiendo.length || bang.vatlieu.length) ? 'need' : '');
+    let pageEl = null;
     const onKey = (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return;
+      // Trang đã bị thay (2 lượt tải chồng nhau nên chưa kịp gỡ sự kiện): bỏ qua, tránh bật hộp "Lưu dự án" trên dự án đã lưu
+      if (!pageEl.isConnected || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return;
       e.preventDefault();
       if (canEdit && !document.querySelector('dialog[open], .xi-overlay')) saveNow();
     };
@@ -1430,7 +1432,8 @@
     document.addEventListener('mousedown', closeMenu);
     const drawAll = () => { draw(); syncFmt(); };
     const needSave = (e) => { if (draft && e.target.closest('a[href^="#/p/new/"]')) { e.preventDefault(); toast('Bấm nút Lưu để đặt tên dự án trước.', true); } };
-    root.replaceChildren(h('div', { class: 'xl-page', on: { click: needSave } }, h('div', { class: 'xl-top' }, row1, fmtbar), stage, tabs));
+    pageEl = h('div', { class: 'xl-page', on: { click: needSave } }, h('div', { class: 'xl-top' }, row1, fmtbar), stage, tabs);
+    root.replaceChildren(pageEl);
     drawAll();
     // Dựng sẵn 2 sheet bảng khi máy rảnh để lần bấm đầu tiên cũng nhanh
     const warm = setTimeout(() => Object.keys(COLS).forEach((k) => { if (!panes.has(k)) build(k); }), 600);
