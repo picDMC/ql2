@@ -20,6 +20,7 @@
   const ROWKEY = { td: 'tiendo', vl: 'vatlieu' };
   const SHEETS = [['thietlap', 'Thiết lập'], ['thongtin', 'Thông tin'], ['vl', 'Danh mục HS'], ['td', 'Tiến độ'],
     ['m_tn', 'Lấy mẫu TN'], ['m_vl', 'BB lấy mẫu VLĐV'], ['m_cv', 'NT công việc'], ['m_ht', 'BB hiện trường'], ['m_xl', 'BB xử lý hiện trường'], ['m_nk', 'Nhật ký TC']];
+  const HIDDEN = ['thietlap', 'm_ht', 'm_xl'];   // sheet đang ẩn (muốn hiện lại thì bỏ khỏi danh sách này)
   // Sheet biên bản -> mã mẫu Word. MAU-*: chưa có biểu mẫu sẵn, chỉ dùng file Word tải lên.
   const DOC_SHEETS = { m_tn: 'BBLM-BT', m_vl: 'BBLM-VL', m_cv: 'BBNT-CV', m_ht: 'MAU-BBHT', m_xl: 'MAU-BBXLHT', m_nk: 'MAU-NKTC' };
   // Sheet có nhiều mẫu: nút chuyển ngay trên thanh công cụ của sheet
@@ -418,7 +419,7 @@
     Object.values(bang.links).forEach((l) => { if (l.vl === 'ngay_nt') l.vl = 'ngay_cv'; });
     const draft = !!proj.draft;   // chưa đặt tên: chỉ giữ trên trình duyệt cho tới khi bấm Lưu
     let current = localStorage.getItem('sheet:' + proj.id) || (draft ? 'vl' : 'td');
-    if (current === 'thietlap') current = 'vl';   // sheet Thiết lập đang ẩn
+    if (HIDDEN.includes(current)) current = 'vl';   // đang nhớ sheet đã ẩn thì về Danh mục HS
     let saveBtn = null;
     let dirty = false, timer = null, chain = Promise.resolve(), blocked = false, infoDirty = false;
 
@@ -513,7 +514,7 @@
         active.el.classList.add('off');
       }
       closeMenu();
-      tabs.replaceChildren(...SHEETS.filter(([k]) => k !== 'thietlap').map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current), class: k === current ? 'on' : '', on: { click: () => { if (k === current) return; current = k; try { localStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
+      tabs.replaceChildren(...SHEETS.filter(([k]) => !HIDDEN.includes(k)).map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current), class: k === current ? 'on' : '', on: { click: () => { if (k === current) return; current = k; try { localStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
       active = build(SUB_DOCS[current] ? `${current}:${sub[current] || SUB_DOCS[current][0][0]}` : current);
       grid = active.grid || null;
       active.el.classList.remove('off');
