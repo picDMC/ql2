@@ -270,6 +270,14 @@
   }
   // dòng "Ông: … Chức vụ: …" -> bảng 4 cột không viền để thẳng hàng dọc
   const LINE = /^\s*((?:[-–+•*]\s*)?(?:Ông(?:\s*(?:\/\s*Bà|\(\s*Bà\s*\)))?|Bà)\s*:)([\s\S]*?)(Chức\s*vụ\s*:)([\s\S]*)$/iu;
+  // cột "+ Ông (Bà):" cần rộng hơn "+ Ông:" để không xuống dòng (kể cả bảng đã tạo trước đó)
+  function widen(tbl) {
+    const cols = all(tbl, 'gridCol'), size = (i) => Number(cols[i].getAttributeNS(W, 'w'));
+    if (cols.length !== 4 || size(0) !== 1134) return 0;
+    const set = (i, w) => { cols[i].setAttributeNS(W, 'w:w', w); kids(tbl, 'tr').forEach((tr) => all(kids(tr, 'tc')[i], 'tcW')[0]?.setAttributeNS(W, 'w:w', w)); };
+    set(1, size(1) - (1814 - 1134)); set(0, 1814);
+    return 1;
+  }
   function tabulate(body) {
     const d = body.ownerDocument;
     const el = (tag, attrs, ...children) => { const x = d.createElementNS(W, 'w:' + tag); for (const k in attrs) x.setAttributeNS(W, 'w:' + k, attrs[k]); x.append(...children); return x; };
@@ -303,10 +311,13 @@
           return el('tc', {}, el('tcPr', {}, el('tcW', { w: widths[i], type: 'dxa' })), para);
         })));
       }
+      if (lines.some((x) => /Bà/i.test(x.m[1]))) widen(tbl);
       g[0].p.before(tbl);
       g.forEach((x) => x.p.remove());
     }
-    return groups.length;
+    let fixed = 0;
+    for (const t of kids(body, 'tbl')) if (/^\s*[-+•*–]?\s*(Ông\s*[\/(]\s*Bà|Bà)/.test(all(t, 'p').length ? textOf(all(t, 'p')[0]) : '')) fixed += widen(t);
+    return groups.length + fixed;
   }
   function toCodes(body, fields) {
     if (flagged(body)) return 0;
