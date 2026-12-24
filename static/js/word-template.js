@@ -190,7 +190,7 @@
     addRun(last, mark(name), null);
     if (rPr) kids(last, 'r').pop().prepend(rPr.cloneNode(true));
   }
-  function fillSigners(body, proj, used, chtBoxes) {   // used: ô ký đã đặt bằng trường {{ky_…}} thì không tự ghi tên nữa
+  function fillSigners(body, proj, used, chtBoxes) {   // used: ô ký đã đặt bằng trường {ky_…} thì không tự ghi tên nữa
     const slots = [];   // gom đủ các ô ký rồi mới ghi tên (cần biết biểu mẫu có ô Chỉ huy trưởng hay không)
     const put = (role, ps, style, box) => { if (role) slots.push({ role, ps, style, box }); };   // box: bảng ký chứa ô
     for (const tbl of all(body, 'tbl')) {
@@ -229,9 +229,9 @@
   // ---------- mẫu "thấy mã nào điền mã đó" ----------
   const FLAG = '_qlclCodes';   // bookmark ẩn đánh dấu mẫu đã chuyển: không tự điền nữa (Word lưu lại vẫn còn)
   const PARTIES = ['cdt', 'tvqlda', 'tvtk', 'tvgs', 'nttc', 'tn'];
-  const REPEAT = /\{\{\s*(cdt|tvqlda|tvtk|tvgs|nttc|tn)_(ten|chuc_vu)\s*\}\}/;
+  const REPEAT = /\{\s*(cdt|tvqlda|tvtk|tvgs|nttc|tn)_(ten|chuc_vu)\s*\}/;
   const flagged = (body) => all(body, 'bookmarkStart').some((b) => b.getAttributeNS(W, 'name') === FLAG);
-  // dòng có {{tvgs_ten}}…: nhân theo số người; các dòng liền kề cùng mã được gộp làm một
+  // dòng có {tvgs_ten}…: nhân theo số người; các dòng liền kề cùng mã được gộp làm một
   function repeatRows(body, data, proj) {
     const groups = [];
     for (const p of all(body, 'p')) {
@@ -257,17 +257,27 @@
       last.after(...copies); units.forEach((u) => u.remove());
     }
   }
-  // chạy đúng logic tự điền nhưng ghi {{mã}} thay cho giá trị
+  // chạy đúng logic tự điền nhưng ghi {mã} thay cho giá trị
+  // chỉ {tên_trường_hợp_lệ} mới là mã; sheets.js bổ sung tên các trường vào KNOWN
+  const KNOWN = new Set(['so', 'so_pyc', 'du_an', 'dia_diem', 'goi_thau', 'hang_muc', 'tinh_thanh', 'chu_dau_tu', 'tvqlda', 'tvgs', 'tvtk', 'nttc', 'don_vi_thi_nghiem']);
+  const isCode = (k) => KNOWN.has(k) || /^(ky_(cdt|tvgs|cht|kt|tvtk|tvqlda|tn)|(cdt|tvqlda|tvtk|tvgs|nttc|tn)_(ten|chuc_vu)|(tg_bat_dau|tg_ket_thuc|ngay_lap)(_(gio|phut|ngay|thang|nam))?)$/.test(k);
+  // mẫu cũ {{mã}} -> {mã}
+  function shorten(body) {
+    let n = 0;
+    for (const p of all(body, 'p')) for (const m of [...textOf(p).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].reverse())
+      if (isCode(m[1])) { splice(p, m.index, m.index + m[0].length, `{${m[1]}}`); n++; }
+    return n;
+  }
   function toCodes(body, fields) {
     if (flagged(body)) return 0;
     const labels = new Map(fields.flatMap(([, list]) => list)), f = {}, proj = {};
-    for (const k of labels.keys()) if (!/^ky_|^(cdt|tvqlda|tvtk|tvgs|nttc|tn)_(ten|chuc_vu)$|^(tg_bat_dau|tg_ket_thuc|ngay_lap)_/.test(k)) f[k] = `{{${k}}}`;
-    ['du_an', 'dia_diem', 'goi_thau', 'hang_muc', 'chu_dau_tu', 'tvqlda', 'tvgs', 'tvtk', 'nttc', 'don_vi_thi_nghiem'].forEach((k) => (proj[k] = `{{${k}}}`));
-    const sign = (role, party, chuc_vu) => ({ party, chuc_vu, ky: true, ho_ten: `{{ky_${role}}}` });
+    for (const k of labels.keys()) if (!/^ky_|^(cdt|tvqlda|tvtk|tvgs|nttc|tn)_(ten|chuc_vu)$|^(tg_bat_dau|tg_ket_thuc|ngay_lap)_/.test(k)) f[k] = `{${k}}`;
+    ['du_an', 'dia_diem', 'goi_thau', 'hang_muc', 'chu_dau_tu', 'tvqlda', 'tvgs', 'tvtk', 'nttc', 'don_vi_thi_nghiem'].forEach((k) => (proj[k] = `{${k}}`));
+    const sign = (role, party, chuc_vu) => ({ party, chuc_vu, ky: true, ho_ten: `{ky_${role}}` });
     proj.nhan_su = [...['cdt', 'tvqlda', 'tvtk', 'tvgs', 'tn'].map((p) => sign(p, p, '')), sign('cht', 'nttc', 'chỉ huy'), sign('kt', 'nttc', 'kỹ thuật')];
-    const parties = {}; PARTIES.forEach((p) => (parties[p] = [{ ho_ten: `{{${p}_ten}}`, chuc_vu: `{{${p}_chuc_vu}}` }]));
+    const parties = {}; PARTIES.forEach((p) => (parties[p] = [{ ho_ten: `{${p}_ten}`, chuc_vu: `{${p}_chuc_vu}` }]));
     const R = { fieldType: () => 'text', fieldLabel: (k) => labels.get(k) || k, fmtDate: (v) => v, fmtDT: (v) => v, stt: () => false };
-    const count = fillBody(body, R, { f, parties }, proj, '{{so}}', true);
+    const count = fillBody(body, R, { f, parties }, proj, '{so}', true);
     const flag = body.ownerDocument.createElementNS(W, 'w:bookmarkStart'), end = body.ownerDocument.createElementNS(W, 'w:bookmarkEnd');
     flag.setAttributeNS(W, 'w:id', '9999'); flag.setAttributeNS(W, 'w:name', FLAG); end.setAttributeNS(W, 'w:id', '9999');
     body.prepend(flag, end);
@@ -281,14 +291,16 @@
     const done = new Set(), used = new Set();
     all(body, 't').forEach((t) => { t.textContent = t.textContent.normalize('NFC'); });
 
+    shorten(body);
     if (!coding) repeatRows(body, data, proj);
-    // 1) mã {{khóa}} (tùy chọn)
-    // chỉ coi là "đã có ô Chỉ huy trưởng" khi {{ky_cht}} nằm cùng bảng ký, không xét cả file (file gộp PYC + BBNT)
+    // 1) mã {khóa} (tùy chọn)
+    // chỉ coi là "đã có ô Chỉ huy trưởng" khi {ky_cht} nằm cùng bảng ký, không xét cả file (file gộp PYC + BBNT)
     const tableOf = (p) => { for (let e = p.parentNode; e && e !== body; e = e.parentNode) if (e.localName === 'tbl') return e; return null; };
-    const chtBoxes = new Set(all(body, 'p').filter((p) => /\{\{\s*ky_cht\s*\}\}/.test(textOf(p))).map(tableOf).filter(Boolean));
+    const chtBoxes = new Set(all(body, 'p').filter((p) => /\{\s*ky_cht\s*\}/.test(textOf(p))).map(tableOf).filter(Boolean));
     for (const p of all(body, 'p')) {
-      const found = [...textOf(p).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].reverse();
+      const found = [...textOf(p).matchAll(/\{\s*(\w+)\s*\}/g)].reverse();
       for (const m of found) {
+        if (!isCode(m[1]) && !(m[1] in f) && !(m[1] in (data.m || {}))) continue;   // {chữ khác} giữ nguyên
         const k = m[1], sign = /^ky_(cdt|tvgs|cht|kt|tvtk|tvqlda|tn)$/.exec(k);
         if (sign) used.add(sign[1]);
         if (coding) { done.add(p); continue; }
@@ -346,7 +358,7 @@
     };
     for (const g of groups) {
       const list = g.party ? people(g.party) : [];
-      if (!list.length || g.units.some((u) => /\{\{/.test((u.localName === 'p' ? [u] : all(u, 'p')).map(textOf).join()))) continue;
+      if (!list.length || g.units.some((u) => /\{/.test((u.localName === 'p' ? [u] : all(u, 'p')).map(textOf).join()))) continue;
       if (coding) g.units.splice(1).forEach((u) => u.remove());   // chỉ giữ một dòng lặp
       while (g.units.length < list.length) { const last = g.units[g.units.length - 1], copy = last.cloneNode(true); last.after(copy); g.units.push(copy); }
       g.units.forEach((u, i) => fillPerson(u, list[i] || { ho_ten: '', chuc_vu: '' }));
@@ -380,7 +392,7 @@
     // 4) "- Bắt đầu:   giờ   , ngày ….. tháng ….. năm 2026" (và Kết thúc)
     for (const [re, value] of [[/bắt\s*đầu(?:\s*nghiệm\s*thu)?\s*:/i, f.tg_bat_dau], [/kết\s*thúc(?:\s*nghiệm\s*thu)?\s*:/i, f.tg_ket_thuc]]) {
       const key = re.source.startsWith('bắt') ? 'tg_bat_dau' : 'tg_ket_thuc';
-      const v = coding ? [0, ...['nam', 'thang', 'ngay', 'gio', 'phut'].map((x) => `{{${key}_${x}}}`)] : /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(value || '');
+      const v = coding ? [0, ...['nam', 'thang', 'ngay', 'gio', 'phut'].map((x) => `{${key}_${x}}`)] : /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(value || '');
       if (!v) continue;
       for (const p of all(body, 'p')) {
         const s = textOf(p), head = re.exec(s);
@@ -403,7 +415,7 @@
       const found = [...textOf(p).matchAll(/(số\s*:?)([\s….·_]*\d*[\s….·_]*)\/\s*(CV|PYC)(?![\p{L}\d])/giu)].reverse();
       for (const m of found) {
         const pyc = m[3].toUpperCase() === 'PYC';
-        const stem = coding ? (pyc ? '{{so_pyc}}' : '{{so}}') : String((pyc && f.so_pyc) || number || '').split('/')[0];
+        const stem = coding ? (pyc ? '{so_pyc}' : '{so}') : String((pyc && f.so_pyc) || number || '').split('/')[0];
         if (!stem) continue;
         const from = m.index + m[1].length;
         splice(p, from, from + m[2].length, ' ' + mark(stem));
@@ -438,7 +450,7 @@
     }
 
     // 6) dòng ngày lập: "Đà Nẵng, ngày … tháng … năm …"
-    const day = coding ? 'ngày {{ngay_lap_ngay}} tháng {{ngay_lap_thang}} năm {{ngay_lap_nam}}' : R.fmtDate(f.ngay_lap);
+    const day = coding ? 'ngày {ngay_lap_ngay} tháng {ngay_lap_thang} năm {ngay_lap_nam}' : R.fmtDate(f.ngay_lap);
     if (day) {
       const DATE = /ngày[\s….\d_/]*tháng[\s….\d_/]*năm[\s….\d_]*$/i;
       for (const p of all(body, 'p')) {
@@ -640,6 +652,8 @@
     const el = make('div', 'dx-page');
     blocks(all(xml, 'body')[0], el);
     const save = async () => { files.set('word/document.xml', enc.encode(new XMLSerializer().serializeToString(xml))); return zip(files); };
+    const shortened = shorten(all(xml, 'body')[0]);
+    if (shortened) { el.replaceChildren(); blocks(all(xml, 'body')[0], el); if (canEdit && onChange) setTimeout(onChange, 0); }   // đổi mã cũ và tự lưu
     if (!window.QLWordUI) return { el, save };
     if (!canEdit) return window.QLWordUI.wrap({ xml, page: el, pmap, save, readOnly: true });   // chỉ xem / xem trước: vẫn chia trang
     const render = () => { el.replaceChildren(); blocks(all(xml, 'body')[0], el); };
@@ -653,5 +667,5 @@
     if (!r.ok) throw new Error('Không tải được file mẫu có sẵn.');
     return r.arrayBuffer();
   }
-  window.QLDocx = { BUILTIN, builtin, editor, fill, pages, inspect, zip, toB64, fromB64, download };
+  window.QLDocx = { KNOWN, BUILTIN, builtin, editor, fill, pages, inspect, zip, toB64, fromB64, download };
 })();

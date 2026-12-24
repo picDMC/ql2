@@ -268,7 +268,7 @@
     return { template_code: tpl.code, number, data };
   }
 
-  // ---------- trường trộn {{mã}} chèn vào file Word (dữ liệu lấy khi xuất hàng loạt) ----------
+  // ---------- trường trộn {mã} chèn vào file Word (dữ liệu lấy khi xuất hàng loạt) ----------
   const PROJECT_FIELDS = ['Dự án', [['du_an', 'Tên dự án'], ['dia_diem', 'Địa điểm'], ['goi_thau', 'Gói thầu'], ['hang_muc', 'Hạng mục'], ['tinh_thanh', 'Tỉnh/thành'],
     ['chu_dau_tu', 'Chủ đầu tư'], ['tvqlda', 'Tư vấn QLDA'], ['tvgs', 'Tư vấn giám sát'], ['tvtk', 'Tư vấn thiết kế'], ['nttc', 'Nhà thầu thi công'], ['nttc_lien_danh', 'Nhà thầu liên danh'],
     ['don_vi_thi_nghiem', 'Đơn vị thí nghiệm'], ['hop_dong_so', 'Số hợp đồng'], ['hop_dong_ngay', 'Ngày ký hợp đồng']]];
@@ -291,6 +291,7 @@
     const rest = [SIGNER_FIELDS, REPEAT_FIELDS, DATE_FIELDS, PROJECT_FIELDS];
     return own ? [own, ...rest] : rest;
   }
+  const learnCodes = () => SHEETS.forEach(([c]) => mergeFields(c).forEach(([, list]) => list.forEach(([k]) => window.QLDocx.KNOWN.add(k))));
 
   // ---------- in hàng loạt nghiệm thu công việc: mỗi công tác ở Danh mục HS = 1 bộ, số = STT công tác ----------
   const WORK_DOCS = ['PYC', 'BBNT-CV'];
@@ -573,7 +574,7 @@
         } } });
         input.click();
       };
-      // ----- xem trước: trộn dữ liệu thật vào mẫu đang mở, đúng như khi xuất hàng loạt; tắt đi thì về bản có công thức {{…}} -----
+      // ----- xem trước: trộn dữ liệu thật vào mẫu đang mở, đúng như khi xuất hàng loạt; tắt đi thì về bản có công thức {…} -----
       async function previewItems() {
         const picked = build('vl').grid.selected(), rows = bang.vatlieu;
         renumber(rows); autoFill(rows, proj.data.tien_do_tc || {});
@@ -617,7 +618,7 @@
         bar.replaceChildren(...[...title, h('span', { class: 'muted small' }, saved ? name : tpl || D.BUILTIN[code] ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
           key === 'm_cv' ? button('Xuất hàng loạt', () => batchWork(code), 'ok') : null,
           key === 'm_nk' ? button('Xuất hàng loạt', batchDiary, 'ok') : null,
-          h('button', { type: 'button', class: 'btn sm ' + (preview ? 'ok' : 'alt'), 'aria-pressed': String(preview), title: 'Bật: xem kết quả trộn. Tắt: sửa mẫu có công thức {{…}}', on: { click: () => setPreview(!preview) } }, preview ? 'Xem trước ✓' : 'Xem trước'),
+          h('button', { type: 'button', class: 'btn sm ' + (preview ? 'ok' : 'alt'), 'aria-pressed': String(preview), title: 'Bật: xem kết quả trộn. Tắt: sửa mẫu có công thức {…}', on: { click: () => setPreview(!preview) } }, preview ? 'Xem trước ✓' : 'Xem trước'),
           preview && total > 1 ? button('‹', () => { at = (at + total - 1) % total; drawPreview(); }) : null,
           preview && total ? h('span', { class: 'muted small' }, `${at + 1}/${total}`) : null,
           preview && total > 1 ? button('›', () => { at = (at + 1) % total; drawPreview(); }) : null,
@@ -633,6 +634,7 @@
           name = `${code}.docx`;
           data = await window.QLWordUI.fromHtml(tpl ? R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) : '');
         }
+        learnCodes();
         if (data) ed = await D.editor(data, canEdit, () => { pending = true; state.textContent = 'Chờ lưu…'; clearTimeout(timer); timer = setTimeout(flush, 1500); }, canEdit ? mergeFields(code) : null);
         drawBar();
         if (ed) body.replaceChildren(ed.el);

@@ -66,12 +66,12 @@
     return [...p.getElementsByTagNameNS(W, 'r')].filter((r) => { const s = pos; pos += len(r); return s >= a && pos <= b && pos > s; });
   }
 
-  // tô đỏ {{trường trộn}} ở chế độ sửa: chỉ tô trên màn hình (CSS Highlight), không đổi nội dung file Word
+  // tô đỏ {trường trộn} ở chế độ sửa: chỉ tô trên màn hình (CSS Highlight), không đổi nội dung file Word
   function paintFields() {
     if (!window.Highlight || !window.CSS || !CSS.highlights) return;
     const marks = new Highlight();
     document.querySelectorAll('.dx-edit .dx-p').forEach((box) => {
-      const found = [...box.textContent.matchAll(/\{\{\s*\w+\s*\}\}/g)];
+      const found = [...box.textContent.matchAll(/\{\s*(\w+)\s*\}/g)].filter((m) => window.QLDocx.KNOWN.has(m[1]) || /^(ky|cdt|tvqlda|tvtk|tvgs|nttc|tn|tg_bat_dau|tg_ket_thuc|ngay_lap)_/.test(m[1]));
       if (!found.length) return;
       const nodes = [], walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
       for (let n; (n = walker.nextNode());) nodes.push(n);
@@ -107,7 +107,7 @@
     let carry = '';   // nhãn kết thúc bằng ":" chờ chỗ trống ở đoạn sau
     ps.forEach((p) => {
       const text = textOf(p);
-      if (text.includes('{{')) { carry = ''; return; }
+      if (/\{\w+\}/.test(text)) { carry = ''; return; }
       let last = 0, found = false;
       for (const m of text.matchAll(/…[….]*|\.{3,}[….]*/g)) {
         const before = text.slice(last, m.index), head = text.slice(0, m.index);
@@ -278,7 +278,7 @@
     menu(svg(GRID), 'Viền bảng', [['Có viền', 'single'], ['Không viền', 'nil']], borders);
     menu(svg('M2 2h12v12H2zM5 6.5h6M5 9.5h6'), 'Căn dọc ô', [['Trên', 'top'], ['Giữa', 'center'], ['Dưới', 'bottom']], (v) => table(({ tc }) => set(tc, 'tcPr', 'vAlign', { val: v })));
 
-    // ----- bảng trường trộn (như Mail Merge): chọn trường, nhấn Insert để chèn {{mã}} tại con trỏ -----
+    // ----- bảng trường trộn (như Mail Merge): chọn trường, nhấn Insert để chèn {mã} tại con trỏ -----
     function mergeLayout(view) {
       const side = el('div', 'dx-fields'), hint = el('small', '', 'Đặt con trỏ trong văn bản, chọn trường rồi nhấn <b>Insert</b> (hoặc nhấp đúp).');
       hint.setAttribute('role', 'status');
@@ -286,7 +286,7 @@
       const insert = () => {
         if (!picked) { hint.textContent = 'Hãy chọn một trường trong danh sách.'; return; }
         if (!sel[0] || !page.querySelector('.dx-p') || !body.contains(sel[0].p)) { hint.textContent = 'Hãy bấm vào chỗ cần chèn trong văn bản trước.'; return; }
-        const { p, a } = sel[0], b = sel.length > 1 ? a : Math.max(a, sel[0].b), text = `{{${picked.dataset.code}}}`, end = a + text.length;
+        const { p, a } = sel[0], b = sel.length > 1 ? a : Math.max(a, sel[0].b), text = `{${picked.dataset.code}}`, end = a + text.length;
         run(() => change(p, a, b, text));
         hint.textContent = `Đã chèn ${text}`;
         const box = [...page.querySelectorAll('.dx-p')].find((x) => pmap.get(x) === p);
@@ -301,7 +301,7 @@
       fields.forEach(([title, list]) => {
         side.append(el('em', '', title));
         list.forEach(([code, label]) => {
-          const x = button('dx-field', `<span>${label}</span><code>{{${code}}}</code>`, () => {
+          const x = button('dx-field', `<span>${label}</span><code>{${code}}</code>`, () => {
             if (picked) picked.classList.remove('on');
             picked = x; x.classList.add('on');
           });
@@ -322,7 +322,7 @@
         if (!chosen.length) return;
         undo.push([...body.children].map((c) => c.cloneNode(true)));
         chosen.forEach((s) => {
-          const code = `{{${s.pick.value}}}`;
+          const code = `{${s.pick.value}}`;
           if (s.a === s.b && s.a) splice(s.p, s.a - 1, s.a, textOf(s.p).slice(s.a - 1) + ' ' + code);
           else splice(s.p, s.a, s.b, code);
         });
