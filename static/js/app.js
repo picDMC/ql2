@@ -113,6 +113,12 @@
   }
   // ---------- bộ nhớ đệm: bấm là hiện ngay, dữ liệu mới tải ngầm ----------
   const STORE = 'qlcl_cache';   // hồ sơ + danh sách dự án của lần trước, để mở web là thấy ngay
+  const SNAP = 'qlcl_snap';     // bản chụp dự án mở gần nhất: hiện ngay (chỉ đọc) trong lúc máy chủ đang thức dậy
+  function readSnap(id) {
+    try { const s = JSON.parse(localStorage.getItem(SNAP) || 'null'); return s && s.uid === uidNow() && s.id === id ? JSON.parse(s.text) : null; } catch (e) { return null; }
+  }
+  function writeSnap(id, text) { try { localStorage.setItem(SNAP, JSON.stringify({ uid: uidNow(), id, text })); } catch (e) { /* đầy/bị chặn */ } }
+  const dropSnap = () => { try { localStorage.removeItem(SNAP); } catch (e) { /* bị chặn */ } };
   const cache = new Map();      // url -> { t: lúc tải, p: Promise<chuỗi JSON> }
   let cacheUid = '';
   const uidNow = () => { const s = Auth.session(); return (s && s.user && s.user.id) || ''; };
@@ -128,7 +134,7 @@
   function dropCache(all) {
     cache.clear();
     try {
-      if (all) return localStorage.removeItem(STORE);
+      if (all) { dropSnap(); return localStorage.removeItem(STORE); }
       const s = readStore(); if (s && s.projects) { delete s.projects; localStorage.setItem(STORE, JSON.stringify(s)); }
     } catch (e) { /* bị chặn */ }
   }
@@ -137,6 +143,8 @@
     entry.p = send('GET', url, undefined, quiet).then((j) => {
       const text = JSON.stringify(j);
       if (url === '/projects' && cache.get(url) === entry) writeStore({ projects: text });
+      const m = /^\/projects\/([^/?]+)$/.exec(url);
+      if (m && cache.get(url) === entry) writeSnap(m[1], text);
       return text;
     });
     cache.set(url, entry);
@@ -571,6 +579,18 @@
 
   // ---------- trang dự án ----------
   async function projectPage(id, tab, pre) {
+    const url = '/projects/' + id;
+    const snap = tab === 'sheet' && !pre && !ME.guest && !cache.has(url) && readSnap(id);
+    if (snap) {   // hiện bản đã lưu trên máy (chỉ đọc để không ghi đè), có dữ liệu mới thì vẽ lại
+      const at = location.hash;
+      setTitle(snap.name); ownsCur = false;
+      cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, sampleProject, acctMenu, prefetch, canWrite: false, exportDocs, themeBtn, userBox, needLogin }, snap);
+      toast('Đang đồng bộ dữ liệu mới, tạm thời chỉ xem…');
+      load(url).then(() => { if (location.hash === at) route(); }).catch((e) => {
+        if (e.status === 403 || e.status === 404) { dropSnap(); if (location.hash === at) route(); } else fail(e);
+      });
+      return;
+    }
     // Gọi song song thông tin dự án và dữ liệu của tab để giảm thời gian chờ
     const extra = !['sheet', 'print', 'settings', 'comments'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
     const [proj, data] = await Promise.all([pre || api('GET', '/projects/' + id), extra]);

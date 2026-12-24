@@ -30,6 +30,9 @@ services:
         name: Strict-Transport-Security
         value: max-age=15552000
       # Cache trình duyệt cho file hầu như không đổi (mã nguồn app không cache lâu để bản mới có hiệu lực ngay).
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
       - path: /js/vendor/*
         name: Cache-Control
         value: public, max-age=86400, stale-while-revalidate=604800

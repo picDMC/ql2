@@ -24,4 +24,6 @@ if [ -n "$RENDER" ]; then
   for f in static/js/*.js static/css/*.css; do
     if npx -y esbuild@0.25.0 "$f" --minify --charset=utf8 --log-level=warning --outfile=/tmp/min.out; then cp /tmp/min.out "$f"; else echo "Bo qua nen: $f"; fi
   done
+  # Đóng dấu phiên bản: mỗi lần deploy, máy người dùng tự tải bản mới
+  sed -i "s|__BUILD__|$(date +%s)|" static/sw.js
 fi
