@@ -573,9 +573,10 @@
     const el = make('div', 'dx-page');
     blocks(all(xml, 'body')[0], el);
     const save = async () => { files.set('word/document.xml', enc.encode(new XMLSerializer().serializeToString(xml))); return zip(files); };
-    if (!canEdit || !window.QLWordUI) return { el, save };
+    if (!window.QLWordUI) return { el, save };
+    if (!canEdit) return window.QLWordUI.wrap({ xml, page: el, pmap, save, readOnly: true });   // chỉ xem / xem trước: vẫn chia trang
     const render = () => { el.replaceChildren(); blocks(all(xml, 'body')[0], el); };
-    return window.QLWordUI.wrap({ xml, page: el, render, pmap, onChange, save, change, fields });
+    return window.QLWordUI.wrap({ xml, page: el, render, pmap, onChange, save, change, fields, textOf, splice });
   }
 
   // Mẫu Word có sẵn cho mọi người dùng (dự án chưa tải mẫu riêng thì dùng file này)

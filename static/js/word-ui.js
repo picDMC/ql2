@@ -70,7 +70,7 @@
   function paintFields() {
     if (!window.Highlight || !window.CSS || !CSS.highlights) return;
     const marks = new Highlight();
-    document.querySelectorAll('.dx-paper .dx-p').forEach((box) => {
+    document.querySelectorAll('.dx-edit .dx-p').forEach((box) => {
       const found = [...box.textContent.matchAll(/\{\{\s*\w+\s*\}\}/g)];
       if (!found.length) return;
       const nodes = [], walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
@@ -85,7 +85,53 @@
     CSS.highlights.set('dx-field', marks);
   }
 
-  function wrap({ xml, page, render, pmap, onChange, save, change, fields }) {
+  // ---------- tự nhận diện trường trộn (theo nhãn) ----------
+  const ALIAS = { ten_cong_viec: ['công việc nghiệm thu', 'đối tượng nghiệm thu', 'tên công việc'], ly_trinh: ['lý trình', 'cao độ', 'vị trí'], so_pyc: ['phiếu yêu cầu số'], so: ['biên bản số'] };
+  const norm = (s) => String(s).normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
+  function detect(xml, fields, textOf) {
+    const labels = [];
+    fields.forEach(([, list]) => list.forEach(([code, label]) => {
+      if (!code.startsWith('ky_')) [label, ...(ALIAS[code] || [])].forEach((w) => labels.push([norm(w), code]));
+    }));
+    const has = (code) => labels.some((l) => l[1] === code);
+    const match = (s) => {   // nhãn nằm sát chỗ trống nhất; bằng nhau thì lấy nhãn dài hơn
+      let best = '', score = -1;
+      const t = norm(s);
+      for (const [w, code] of labels) {
+        const i = w.length > 2 ? t.lastIndexOf(w) : -1, v = i < 0 ? -1 : (i + w.length) * 100 + w.length;
+        if (v > score) { score = v; best = code; }
+      }
+      return best;
+    };
+    const ps = [...xml.getElementsByTagNameNS(W, 'p')], out = [];
+    let carry = '';   // nhãn kết thúc bằng ":" chờ chỗ trống ở đoạn sau
+    ps.forEach((p) => {
+      const text = textOf(p);
+      if (text.includes('{{')) { carry = ''; return; }
+      let last = 0, found = false;
+      for (const m of text.matchAll(/…[….]*|\.{3,}[….]*/g)) {
+        const before = text.slice(last, m.index), head = text.slice(0, m.index);
+        last = m.index + m[0].length; found = true;
+        if (/(ngày|tháng|năm|giờ)[\s:,]*$/i.test(before)) continue;   // ngày giờ đã được tự điền
+        let code = match(before) || (head.trim() ? '' : match(carry));
+        if (/số\s*:?\s*$/i.test(before)) code = /^\s*\/\s*PYC/i.test(text.slice(last)) ? 'so_pyc' : code || 'so';
+        out.push({ p, a: m.index, b: last, code: has(code) ? code : '', text: (head.trim() ? head.slice(-40) : carry) + ' ▢' });
+      }
+      if (!found && /:\s*$/.test(text)) {
+        const next = ps[ps.indexOf(p) + 1], code = match(text);
+        if (code && !(next && /^[\s….]*[….]{3}|^\s*…/.test(textOf(next)))) out.push({ p, a: text.length, b: text.length, code, text: text.slice(-40) + ' ▢' });
+      }
+      const cell = p.parentNode, prev = cell.localName === 'tc' && cell.previousElementSibling;
+      if (!text.trim() && prev && prev.localName === 'tc') {   // ô trống cạnh ô nhãn
+        const label = [...prev.getElementsByTagNameNS(W, 'p')].map(textOf).join(' '), code = match(label);
+        if (code) out.push({ p, a: 0, b: 0, code, text: label.slice(-40) + ' ▢' });
+      }
+      if (text.trim()) carry = /:\s*$/.test(text) ? text.trim() : '';
+    });
+    return out;
+  }
+
+  function wrap({ xml, page, render, pmap, onChange, save, change, fields, readOnly, textOf, splice }) {
     const body = xml.getElementsByTagNameNS(W, 'body')[0], sect = kid(body, 'sectPr');
     const dim = (n, a, d) => +(val(sect, n, a) || d) / 15;   // twip -> px
     const G = { w: dim('pgSz', 'w', 11906), h: dim('pgSz', 'h', 16838), t: dim('pgMar', 'top', 1134), b: dim('pgMar', 'bottom', 1134), l: dim('pgMar', 'left', 1701), r: dim('pgMar', 'right', 1134) };
@@ -98,15 +144,33 @@
         page.querySelectorAll('.dx-gap').forEach((x) => x.remove());
         const blocks = [...page.querySelectorAll(':scope > .dx-p, :scope > table > tbody > tr')];
         blocks.forEach((x) => { if (x.tagName !== 'TR') x.style.marginTop = ''; });
+        // ngắt trang: pageBreakBefore, <w:br type="page">, ngắt section (trừ loại continuous)
+        const sects = [...xml.getElementsByTagNameNS(W, 'sectPr')];
+        const newPage = (s) => { const next = sects[sects.indexOf(s) + 1]; return !!next && val(next, 'type') !== 'continuous'; };
+        const breaks = (x) => {
+          let before = false, after = false;
+          for (const e of x.tagName === 'TR' ? x.querySelectorAll('.dx-p') : [x]) {
+            const p = pmap.get(e); if (!p) continue;
+            const pr = kid(p, 'pPr'), flag = kid(pr, 'pageBreakBefore'), sect = kid(pr, 'sectPr');
+            if (flag && !['0', 'false'].includes(flag.getAttributeNS(W, 'val'))) before = true;
+            let text = false;   // ngắt trang đứng trước chữ thì cả đoạn sang trang mới
+            for (const c of p.getElementsByTagNameNS(W, '*')) {
+              if (c.localName === 't' && c.textContent.trim()) text = true;
+              else if (c.localName === 'br' && c.getAttributeNS(W, 'type') === 'page') { if (text) after = true; else before = true; }
+            }
+            if (sect && newPage(sect)) after = true;
+          }
+          return { before, after };
+        };
         let n = 0, force = false;
         for (const x of blocks) {
           const top = x.getBoundingClientRect().top - page.getBoundingClientRect().top, h = x.offsetHeight, start = n * (G.h + GAP) + G.t, end = start + G.h - G.t - G.b;
-          const p = pmap.get(x), brk = p && !!kid(kid(p, 'pPr'), 'pageBreakBefore');
-          if ((force || brk || top + h > end) && top > start + 1) {
+          const brk = breaks(x);
+          if ((force || brk.before || top + h > end) && top > start + 1) {
             const push = (++n) * (G.h + GAP) + G.t - top;
             if (x.tagName === 'TR') { const g = document.createElement('tr'); g.className = 'dx-gap'; g.style.height = push + 'px'; x.before(g); } else x.style.marginTop = push + 'px';
           }
-          force = !!p && [...p.getElementsByTagNameNS(W, 'br')].some((b) => b.getAttributeNS(W, 'type') === 'page');
+          force = brk.after;
         }
         sheets.replaceChildren(...Array.from({ length: n + 1 }, (_, i) => { const s = document.createElement('i'); s.style.cssText = `top:${i * (G.h + GAP)}px;height:${G.h}px`; s.dataset.n = `Trang ${i + 1}/${n + 1}`; return s; }));
         paper.style.height = (n + 1) * (G.h + GAP) + 'px';
@@ -244,6 +308,42 @@
           x.dataset.code = code; x.ondblclick = insert; side.append(x);
         });
       });
+      const list = el('div', 'dx-sugs');
+      let found = [];
+      const domOf = (p) => [...body.querySelectorAll('.dx-p')].find((x) => pmap.get(x) === p);
+      const mark = () => {   // tô vàng các chỗ được gợi ý
+        if (!window.Highlight || !CSS.highlights) return;
+        const hl = new Highlight();
+        found.forEach((s) => { const x = domOf(s.p); if (x) { const r = document.createRange(); r.selectNodeContents(x); hl.add(r); } });
+        CSS.highlights.set('dx-sug', hl);
+      };
+      const apply = () => {
+        const chosen = found.filter((s) => s.check.checked && s.pick.value && s.p.isConnected).reverse();
+        if (!chosen.length) return;
+        undo.push([...body.children].map((c) => c.cloneNode(true)));
+        chosen.forEach((s) => {
+          const code = `{{${s.pick.value}}}`;
+          if (s.a === s.b && s.a) splice(s.p, s.a - 1, s.a, textOf(s.p).slice(s.a - 1) + ' ' + code);
+          else splice(s.p, s.a, s.b, code);
+        });
+        found = []; list.replaceChildren(); mark(); redraw(); onChange();
+      };
+      const scan = () => {
+        found = detect(xml, fields, textOf);
+        list.replaceChildren(el('small', '', found.length ? `Tìm thấy ${found.length} chỗ trống. Kiểm tra rồi bấm Chèn.` : 'Không tìm thấy chỗ trống phù hợp.'));
+        found.forEach((s) => {
+          const row = el('div', 'dx-sug'), name = el('span'), check = el('input'), pick = el('select');
+          check.type = 'checkbox'; check.checked = !!s.code; name.textContent = s.text;
+          pick.append(new Option('— chọn trường —', ''));
+          fields.forEach(([, items]) => items.forEach(([code, label]) => pick.append(new Option(label, code))));
+          pick.value = s.code; pick.onchange = () => { check.checked = !!pick.value; };
+          name.onclick = () => { const x = domOf(s.p); if (x) x.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+          s.check = check; s.pick = pick; row.append(check, name, pick); list.append(row);
+        });
+        if (found.length) list.append(button('dx-ins', 'Chèn các trường đã chọn', apply), button('', 'Bỏ qua', () => { found = []; list.replaceChildren(); mark(); }));
+        mark();
+      };
+      side.children[2].after(button('dx-ins', 'Tự nhận diện trường', scan), list);
       const work = el('div', 'dx-work'); work.append(side, view);
       work.addEventListener('keydown', (e) => { if (e.key === 'Insert' && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); insert(); } });
       return work;
@@ -281,6 +381,12 @@
     const view = document.createElement('div'), root = document.createElement('div');
     view.className = 'dx-view'; paper.className = 'dx-paper'; paper.style.width = G.w + 'px';
     paper.append(sheets, page); view.append(ruler, paper); root.append(style, bar, fields ? mergeLayout(view) : view);
+    if (readOnly) {   // không thanh công cụ, không sửa
+      root.replaceChildren(style, view);
+      new ResizeObserver(() => paginate()).observe(view);
+      return { el: root, save };
+    }
+    root.className = 'dx-edit';
     document.addEventListener('selectionchange', remember);
     page.addEventListener('input', paginate);
     page.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === 'Backspace') paginate(); });
