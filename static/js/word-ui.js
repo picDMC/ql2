@@ -163,10 +163,14 @@
           return { before, after };
         };
         let n = 0, force = false;
-        for (const x of blocks) {
+        // dòng trống không tự mở trang mới; trống / ngắt trang ở cuối file thì bỏ qua (tránh trang trắng)
+        const real = (x) => x.tagName === 'TR' || !!x.textContent.trim() || x.hasAttribute('data-img') || !!x.querySelector('img');
+        const lastReal = blocks.reduce((last, x, i) => (real(x) ? i : last), -1);
+        for (const [i, x] of blocks.entries()) {
+          if (i > lastReal) break;
           const top = x.getBoundingClientRect().top - page.getBoundingClientRect().top, h = x.offsetHeight, start = n * (G.h + GAP) + G.t, end = start + G.h - G.t - G.b;
           const brk = breaks(x);
-          if ((force || brk.before || top + h > end) && top > start + 1) {
+          if ((force || brk.before || (real(x) && top + h > end)) && top > start + 1) {
             const push = (++n) * (G.h + GAP) + G.t - top;
             if (x.tagName === 'TR') { const g = document.createElement('tr'); g.className = 'dx-gap'; g.style.height = push + 'px'; x.before(g); } else x.style.marginTop = push + 'px';
           }
