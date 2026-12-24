@@ -131,7 +131,7 @@
     return out;
   }
 
-  function wrap({ xml, page, render, pmap, onChange, save, change, fields, readOnly, textOf, splice, toCodes }) {
+  function wrap({ xml, page, render, pmap, onChange, save, change, fields, readOnly, textOf, splice, toCodes, history }) {
     const body = xml.getElementsByTagNameNS(W, 'body')[0], sect = kid(body, 'sectPr');
     const dim = (n, a, d) => +(val(sect, n, a) || d) / 15;   // twip -> px
     const G = { w: dim('pgSz', 'w', 11906), h: dim('pgSz', 'h', 16838), t: dim('pgMar', 'top', 1134), b: dim('pgMar', 'bottom', 1134), l: dim('pgMar', 'left', 1701), r: dim('pgMar', 'right', 1134) };
@@ -188,9 +188,8 @@
       if (sel[0]) cur = sel[0].p;
       reflect();
     }
-    const undo = [];
     const redraw = () => { render(); paginate(); reflect(); if (multi) paintSel(); };
-    const run = (fn) => { if (!sel.length) return; undo.push([...body.children].map((c) => c.cloneNode(true))); if (undo.length > 30) undo.shift(); fn(); redraw(); onChange(); };
+    const run = (fn) => { if (!sel.length) return; fn(); redraw(); onChange(); };
     const chars = (fn) => run(() => sel.forEach(({ p, a, b }) => split(p, a, b > a ? b : p.textContent.length).forEach(fn)));
     const rp = (name, at) => chars((r) => set(r, 'rPr', name, at));
     const toggle = (name, at = {}) => { let off; chars((r) => { if (off === undefined) off = on(r, name); set(r, 'rPr', name, off ? (name === 'u' ? { val: 'none' } : { val: '0' }) : at); }); };
@@ -242,7 +241,9 @@
     const color = (html, title, v, fn) => { const l = el('label', 'dx-color', html), i = el('input'); i.type = 'color'; i.value = v; l.title = title; i.setAttribute('aria-label', title); l.style.setProperty('--c', v); i.onchange = () => { l.style.setProperty('--c', i.value); fn(i.value.slice(1)); }; l.append(i); group.append(l); };
 
     newRow();
-    btn(svg('M6 3 2.5 6.5 6 10M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7'), 'Hoàn tác', () => { const s = undo.pop(); if (!s) return; body.replaceChildren(...s); sel = []; redraw(); onChange(); });
+    const travel = (kind) => { if (!history || !history[kind]()) return; dropMulti(); sel = []; cur = null; redraw(); };
+    btn(svg('M6 3 2.5 6.5 6 10M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7'), 'Hoàn tác (Ctrl+Z)', () => travel('undo'));
+    btn(svg('M10 3l3.5 3.5L10 10M13.5 6.5H6a3.5 3.5 0 0 0 0 7h3'), 'Làm lại (Ctrl+Y)', () => travel('redo'));
     newGroup();
     const font = combo('Phông chữ', ['Times New Roman', 'Arial', 'Calibri', 'Tahoma', 'Verdana', 'Cambria'], (f) => rp('rFonts', { ascii: f, hAnsi: f, cs: f, eastAsia: f }), 'dx-font');
     const sz = combo('Cỡ', [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36].map(String), (v) => rp('sz', { val: v * 2 }), 'dx-size');
@@ -324,7 +325,6 @@
       const apply = () => {
         const chosen = found.filter((s) => s.check.checked && s.pick.value && s.p.isConnected).reverse();
         if (!chosen.length) return;
-        undo.push([...body.children].map((c) => c.cloneNode(true)));
         chosen.forEach((s) => {
           const code = `{${s.pick.value}}`;
           if (s.a === s.b && s.a) splice(s.p, s.a - 1, s.a, textOf(s.p).slice(s.a - 1) + ' ' + code);
@@ -349,9 +349,8 @@
       };
       const note = el('small');
       const convert = () => {
-        undo.push([...body.children].map((c) => c.cloneNode(true)));
         const n = toCodes();
-        if (!n) { undo.pop(); note.textContent = 'Mẫu đã chuyển rồi, hoặc không có chỗ nào tự điền.'; return; }
+        if (!n) { note.textContent = 'Mẫu đã chuyển rồi, hoặc không có chỗ nào tự điền.'; return; }
         note.textContent = `Đã chèn mã vào ${n} vị trí. Mẫu này không tự điền nữa; bấm Hoàn tác nếu muốn trả lại.`;
         redraw(); onChange();
       };
@@ -448,7 +447,6 @@
       const up = (e) => {
         removeEventListener('pointermove', move); removeEventListener('pointerup', up);
         if (Math.abs(e.clientX - startX) < 2) { redraw(); return; }
-        undo.push([...body.children].map((c) => c.cloneNode(true)));   // chụp trước khi ghi vào file
         const tw = next.map((w) => Math.round(w * 15)), sum = tw.reduce((a, b) => a + b);
         let pr = kid(tbl, 'tblPr'); if (!pr) tbl.prepend(pr = make(tbl, 'tblPr'));
         if (!grid) pr.after(grid = make(tbl, 'tblGrid'));
@@ -499,6 +497,12 @@
       e.preventDefault(); e.clipboardData.setData('text/plain', sel.map(({ p }) => textOf(p)).join('\n'));
     });
 
+    document.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== 'z' && k !== 'y') || !page.isConnected || !page.offsetParent || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+      e.preventDefault();
+      travel(k === 'y' || e.shiftKey ? 'redo' : 'undo');
+    });
     root.className = 'dx-edit';
     document.addEventListener('selectionchange', remember);
     page.addEventListener('input', paginate);

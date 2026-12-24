@@ -661,7 +661,7 @@
         while (a < old.length && a < now.length && old[a] === now[a]) a++;
         while (z < old.length - a && z < now.length - a && old[old.length - 1 - z] === now[now.length - 1 - z]) z++;
         change(p, a, old.length - z, now.slice(a, now.length - z));
-        onChange();
+        onChange(true);
       });
       el.addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s*\n\s*/g, ' ')); });
       el.addEventListener('drop', (e) => e.preventDefault());
@@ -716,10 +716,30 @@
     const save = async () => { files.set('word/document.xml', enc.encode(new XMLSerializer().serializeToString(xml))); return zip(files); };
     const shortened = shorten(all(xml, 'body')[0]) + tabulate(all(xml, 'body')[0]);
     if (shortened) { el.replaceChildren(); blocks(all(xml, 'body')[0], el); if (canEdit && onChange) setTimeout(onChange, 0); }   // đổi mã cũ và tự lưu
+    // lịch sử Hoàn tác / Làm lại: chụp thân văn bản sau mỗi thay đổi (gõ liên tục được gộp làm một bước)
+    let history = null;
+    if (canEdit && onChange) {
+      const notify = onChange, body = () => all(xml, 'body')[0], snap = () => body().cloneNode(true);
+      const past = [], future = [];
+      let now = snap(), time = 0, typed = false;
+      onChange = (typing) => {
+        if (!(typing === true && typed && Date.now() - time < 800)) { past.push(now); if (past.length > 50) past.shift(); }
+        future.length = 0; now = snap(); typed = typing === true; time = Date.now();
+        notify();
+      };
+      const step = (from, to) => {
+        if (!from.length) return false;
+        to.push(now); now = from.pop(); typed = false;
+        body().replaceChildren(...now.cloneNode(true).children);
+        notify();
+        return true;
+      };
+      history = { undo: () => step(past, future), redo: () => step(future, past) };
+    }
     if (!window.QLWordUI) return { el, save };
     if (!canEdit) return window.QLWordUI.wrap({ xml, page: el, pmap, save, readOnly: true });   // chỉ xem / xem trước: vẫn chia trang
     const render = () => { el.replaceChildren(); blocks(all(xml, 'body')[0], el); };
-    return window.QLWordUI.wrap({ xml, page: el, render, pmap, onChange, save, change, fields, textOf, splice, toCodes: () => toCodes(all(xml, 'body')[0], fields) });
+    return window.QLWordUI.wrap({ xml, page: el, render, pmap, onChange, save, change, fields, textOf, splice, history, toCodes: () => toCodes(all(xml, 'body')[0], fields) });
   }
 
   // Mẫu Word có sẵn cho mọi người dùng (dự án chưa tải mẫu riêng thì dùng file này)
