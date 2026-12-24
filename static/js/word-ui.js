@@ -131,7 +131,7 @@
     return out;
   }
 
-  function wrap({ xml, page, render, pmap, onChange, save, change, fields, readOnly, textOf, splice }) {
+  function wrap({ xml, page, render, pmap, onChange, save, change, fields, readOnly, textOf, splice, toCodes }) {
     const body = xml.getElementsByTagNameNS(W, 'body')[0], sect = kid(body, 'sectPr');
     const dim = (n, a, d) => +(val(sect, n, a) || d) / 15;   // twip -> px
     const G = { w: dim('pgSz', 'w', 11906), h: dim('pgSz', 'h', 16838), t: dim('pgMar', 'top', 1134), b: dim('pgMar', 'bottom', 1134), l: dim('pgMar', 'left', 1701), r: dim('pgMar', 'right', 1134) };
@@ -343,7 +343,15 @@
         if (found.length) list.append(button('dx-ins', 'Chèn các trường đã chọn', apply), button('', 'Bỏ qua', () => { found = []; list.replaceChildren(); mark(); }));
         mark();
       };
-      side.children[2].after(button('dx-ins', 'Tự nhận diện trường', scan), list);
+      const note = el('small');
+      const convert = () => {
+        undo.push([...body.children].map((c) => c.cloneNode(true)));
+        const n = toCodes();
+        if (!n) { undo.pop(); note.textContent = 'Mẫu đã chuyển rồi, hoặc không có chỗ nào tự điền.'; return; }
+        note.textContent = `Đã chèn mã vào ${n} vị trí. Mẫu này không tự điền nữa; bấm Hoàn tác nếu muốn trả lại.`;
+        redraw(); onChange();
+      };
+      side.children[2].after(button('dx-ins', 'Chuyển tự điền thành mã', convert), note, button('dx-ins', 'Tự nhận diện trường', scan), list);
       const work = el('div', 'dx-work'); work.append(side, view);
       work.addEventListener('keydown', (e) => { if (e.key === 'Insert' && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); insert(); } });
       return work;

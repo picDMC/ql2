@@ -277,6 +277,10 @@
   const ITEM_FIELDS = [['ma', 'Mã hiệu'], ['stt', 'STT'], ['ly_trinh', 'Lý trình/cao độ'], ['dv', 'Đơn vị'], ['kl', 'Khối lượng']];
   const SIGNER_FIELDS = ['Người ký', [['ky_cdt', 'Chủ đầu tư'], ['ky_tvgs', 'Tư vấn giám sát'], ['ky_cht', 'Chỉ huy trưởng'], ['ky_kt', 'Kỹ thuật thi công'],
     ['ky_tvtk', 'Tư vấn thiết kế'], ['ky_tvqlda', 'Tư vấn QLDA'], ['ky_tn', 'Đơn vị thí nghiệm']]];
+  const PARTY_NAMES = [['cdt', 'Chủ đầu tư'], ['tvqlda', 'Tư vấn QLDA'], ['tvtk', 'Tư vấn thiết kế'], ['tvgs', 'TVGS'], ['nttc', 'Nhà thầu'], ['tn', 'Thí nghiệm']];
+  const REPEAT_FIELDS = ['Thành phần (dòng lặp)', PARTY_NAMES.flatMap(([k, n]) => [[`${k}_ten`, `${n}: họ tên`], [`${k}_chuc_vu`, `${n}: chức vụ`]])];
+  const DATE_FIELDS = ['Ngày giờ (tách phần)', [['ngay_lap', 'Ngày lập'], ['tg_bat_dau', 'Bắt đầu'], ['tg_ket_thuc', 'Kết thúc']].flatMap(([k, n]) =>
+    (k === 'ngay_lap' ? [] : [['gio', 'giờ'], ['phut', 'phút']]).concat([['ngay', 'ngày'], ['thang', 'tháng'], ['nam', 'năm']]).map(([x, m]) => [`${k}_${x}`, `${n}: ${m}`]))];
   function mergeFields(code) {
     let own = null;
     if (code === 'MAU-NKTC') own = ['Nhật ký', [...NUMBER_FIELDS, ['cong_viec', 'Công việc trong ngày'], ['vat_lieu', 'Vật liệu'], ['nhan_cong', 'Nhân công'], ['may_thi_cong', 'Máy thi công']]];
@@ -284,7 +288,8 @@
       ['ngay_lay_mau', 'Ngày lấy mẫu'], ['ngay_nghiem_thu', 'Ngày nghiệm thu'], ['gio_nghiem_thu', 'Giờ nghiệm thu'], ...TIME_FIELDS]];
     else if (code.startsWith('BBLM')) own = ['Mẫu vật liệu', [...NUMBER_FIELDS, ['ten_vat_lieu', 'Tên vật liệu'], ['doi_tuong_lay_mau', 'Đối tượng lấy mẫu'], ...ITEM_FIELDS, ['so_mau', 'Số lượng mẫu'], ['nguon', 'Nguồn gốc'],
       ['noi_dung', 'Nội dung lấy mẫu'], ['ngay_lay_mau', 'Ngày lấy mẫu'], ['gio_lay_mau', 'Giờ lấy mẫu'], ['ngay_nghiem_thu', 'Ngày kết quả'], ...TIME_FIELDS]];
-    return own ? [own, SIGNER_FIELDS, PROJECT_FIELDS] : [SIGNER_FIELDS, PROJECT_FIELDS];
+    const rest = [SIGNER_FIELDS, REPEAT_FIELDS, DATE_FIELDS, PROJECT_FIELDS];
+    return own ? [own, ...rest] : rest;
   }
 
   // ---------- in hàng loạt nghiệm thu công việc: mỗi công tác ở Danh mục HS = 1 bộ, số = STT công tác ----------
