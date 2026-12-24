@@ -424,6 +424,7 @@ table.xl-form.info{border:2px solid #00c;font-family:"Times New Roman",serif;fon
 .dx-p{min-height:1.3em;margin:3px 0;white-space:pre-wrap;tab-size:8}
 .dx-p[contenteditable]:focus{outline:1px dashed #0070c0;background:#f3f9ff}
 .dx-p[data-img]::after{content:" [ảnh]";color:#888;font-size:11px}
+::highlight(dx-field){color:#d00000}
 .dx-t{width:100%;border-collapse:collapse}
 .dx-t td{vertical-align:top;padding:2px 5px}
 .dx-t.lines td{border:1px solid #000}

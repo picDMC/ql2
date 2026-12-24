@@ -66,6 +66,25 @@
     return [...p.getElementsByTagNameNS(W, 'r')].filter((r) => { const s = pos; pos += len(r); return s >= a && pos <= b && pos > s; });
   }
 
+  // tô đỏ {{trường trộn}} ở chế độ sửa: chỉ tô trên màn hình (CSS Highlight), không đổi nội dung file Word
+  function paintFields() {
+    if (!window.Highlight || !window.CSS || !CSS.highlights) return;
+    const marks = new Highlight();
+    document.querySelectorAll('.dx-paper .dx-p').forEach((box) => {
+      const found = [...box.textContent.matchAll(/\{\{\s*\w+\s*\}\}/g)];
+      if (!found.length) return;
+      const nodes = [], walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      for (let n; (n = walker.nextNode());) nodes.push(n);
+      const point = (at) => { for (const n of nodes) { if (at <= n.length) return [n, at]; at -= n.length; } };
+      for (const m of found) {
+        const r = document.createRange();
+        r.setStart(...point(m.index)); r.setEnd(...point(m.index + m[0].length));
+        marks.add(r);
+      }
+    });
+    CSS.highlights.set('dx-field', marks);
+  }
+
   function wrap({ xml, page, render, pmap, onChange, save, change, fields }) {
     const body = xml.getElementsByTagNameNS(W, 'body')[0], sect = kid(body, 'sectPr');
     const dim = (n, a, d) => +(val(sect, n, a) || d) / 15;   // twip -> px
@@ -91,6 +110,7 @@
         }
         sheets.replaceChildren(...Array.from({ length: n + 1 }, (_, i) => { const s = document.createElement('i'); s.style.cssText = `top:${i * (G.h + GAP)}px;height:${G.h}px`; s.dataset.n = `Trang ${i + 1}/${n + 1}`; return s; }));
         paper.style.height = (n + 1) * (G.h + GAP) + 'px';
+        paintFields();
       });
     }
 
