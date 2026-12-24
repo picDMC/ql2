@@ -163,9 +163,10 @@
     const party = role === 'kt' || role === 'cht' ? 'nttc' : role;
     const list = (proj.nhan_su || []).filter((x) => x.party === party && x.ky && x.ho_ten);
     if (party !== 'nttc') return list[0];
-    const cht = (x) => /chỉ huy|CHT/i.test(x.chuc_vu || ''), kt = (x) => /kỹ thuật/i.test(x.chuc_vu || '');
+    const title = (x) => String(x.chuc_vu || '').normalize('NFC');   // chức vụ gõ tổ hợp dấu vẫn nhận ra
+    const cht = (x) => /chỉ huy|CHT/i.test(title(x)), kt = (x) => /kỹ thuật/i.test(title(x));
     if (role === 'cht') return list.find(cht) || list.find((x) => !kt(x));
-    // biểu mẫu không có ô Chỉ huy trưởng: ô kỹ thuật là ô ký duy nhất của nhà thầu nên không được bỏ trống
+    // cạnh đó không có ô Chỉ huy trưởng: ô kỹ thuật là ô ký duy nhất của nhà thầu nên không được bỏ trống
     return list.find(kt) || list.filter((x) => !cht(x)).pop() || (hasCht ? undefined : list[0]);
   }
   function headingRole(ps) {
@@ -191,7 +192,7 @@
   }
   function fillSigners(body, proj, used) {   // used: ô ký đã đặt bằng trường {{ky_…}} thì không tự ghi tên nữa
     const slots = [];   // gom đủ các ô ký rồi mới ghi tên (cần biết biểu mẫu có ô Chỉ huy trưởng hay không)
-    const put = (role, ps, style) => { if (role) slots.push({ role, ps, style }); };
+    const put = (role, ps, style, box) => { if (role) slots.push({ role, ps, style, box }); };   // box: bảng ký chứa ô
     for (const tbl of all(body, 'tbl')) {
       if (/CỘNG\s*H(ÒA|OÀ)/i.test(all(tbl, 'p').map(textOf).join(' ').normalize('NFC'))) continue;   // bảng tiêu đề, không phải bảng ký
       const rows = kids(tbl, 'tr');
@@ -200,7 +201,7 @@
         if (!role) return;
         const below = rows[i + 1] && kids(rows[i + 1], 'tc')[j];
         const space = below && !all(below, 'p').some((p) => textOf(p).trim()) ? kids(below, 'p') : null;
-        put(role, space && space.length ? space : ps, heads[heads.length - 1]);
+        put(role, space && space.length ? space : ps, heads[heads.length - 1], tbl);
       }));
     }
     // tiêu đề ký đặt ngoài bảng
@@ -214,10 +215,10 @@
       if (list[i + 1] && blanks.length < 2) continue;
       put(headingRole(heads), [...heads, ...blanks], heads[heads.length - 1]);
     }
-    const hasCht = used.has('cht') || slots.some((s) => s.role === 'cht');
     let count = 0;
-    for (const { role, ps, style } of slots) {
+    for (const { role, ps, style, box } of slots) {
       if (used.has(role)) continue;
+      const hasCht = used.has('cht') || slots.some((s) => s.role === 'cht' && s.box === box);   // chỉ xét trong cùng bảng ký
       const x = signerOf(proj, role, hasCht);
       if (x) { writeName(ps, style, x.ho_ten); count++; }
     }
@@ -232,12 +233,13 @@
     all(body, 't').forEach((t) => { t.textContent = t.textContent.normalize('NFC'); });
 
     // 1) mã {{khóa}} (tùy chọn)
+    const hasChtField = all(body, 'p').some((p) => /\{\{\s*ky_cht\s*\}\}/.test(textOf(p)));
     for (const p of all(body, 'p')) {
       const found = [...textOf(p).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].reverse();
       for (const m of found) {
         const k = m[1], sign = /^ky_(cdt|tvgs|cht|kt|tvtk|tvqlda|tn)$/.exec(k);
         if (sign) used.add(sign[1]);
-        const raw = sign ? (signerOf(proj, sign[1], true) || {}).ho_ten : f[k] != null && f[k] !== '' ? f[k] : (data.m || {})[k] || proj[k];   // data.m: cột của dòng đang trộn
+        const raw = sign ? (signerOf(proj, sign[1], hasChtField) || {}).ho_ten : f[k] != null && f[k] !== '' ? f[k] : (data.m || {})[k] || proj[k];   // data.m: cột của dòng đang trộn
         const v = k === 'so' ? number : /^\d{4}-\d\d-\d\d$/.test(raw) ? R.fmtDate(raw) : /^\d{4}-\d\d-\d\dT/.test(raw) ? R.fmtDT(raw) : raw;
         splice(p, m.index, m.index + m[0].length, typeof v === 'string' || typeof v === 'number' ? mark(String(v)) : '');
         count++; done.add(p);
