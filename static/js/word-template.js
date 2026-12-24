@@ -159,12 +159,14 @@
   // ---------- tên người ký (đã tick "Ký" ở sheet Thông tin) dưới tiêu đề ô ký ----------
   const SIGN_RE = [['tvgs', /TƯ VẤN GIÁM SÁT|TVGS|GIÁM SÁT TRƯỞNG/], ['kt', /KỸ THUẬT.*(THI CÔNG|TRỰC TIẾP)/], ['cht', /CHỈ HUY TRƯỞNG|(NHÀ THẦU|ĐƠN VỊ)( THI CÔNG)?$/],
     ['tvqlda', /QUẢN LÝ DỰ ÁN/], ['tvtk', /THIẾT KẾ$/], ['tn', /THÍ NGHIỆM$/], ['cdt', /CHỦ ĐẦU TƯ$/]];
-  function signerOf(proj, role) {
+  function signerOf(proj, role, hasCht) {
     const party = role === 'kt' || role === 'cht' ? 'nttc' : role;
     const list = (proj.nhan_su || []).filter((x) => x.party === party && x.ky && x.ho_ten);
     if (party !== 'nttc') return list[0];
     const cht = (x) => /chỉ huy|CHT/i.test(x.chuc_vu || ''), kt = (x) => /kỹ thuật/i.test(x.chuc_vu || '');
-    return role === 'cht' ? list.find(cht) || list.find((x) => !kt(x)) : list.find(kt) || list.filter((x) => !cht(x)).pop();
+    if (role === 'cht') return list.find(cht) || list.find((x) => !kt(x));
+    // biểu mẫu không có ô Chỉ huy trưởng: ô kỹ thuật là ô ký duy nhất của nhà thầu nên không được bỏ trống
+    return list.find(kt) || list.filter((x) => !cht(x)).pop() || (hasCht ? undefined : list[0]);
   }
   function headingRole(ps) {
     const s = ps.map((p) => textOf(p).trim()).filter((x) => x && !/^\(.*\)$/.test(x)).join(' ').replace(/\s+/g, ' ').normalize('NFC');
@@ -188,8 +190,8 @@
     if (rPr) kids(last, 'r').pop().prepend(rPr.cloneNode(true));
   }
   function fillSigners(body, proj) {
-    let count = 0;
-    const put = (role, ps, style) => { const x = role && signerOf(proj, role); if (x) { writeName(ps, style, x.ho_ten); count++; } };
+    const slots = [];   // gom đủ các ô ký rồi mới ghi tên (cần biết biểu mẫu có ô Chỉ huy trưởng hay không)
+    const put = (role, ps, style) => { if (role) slots.push({ role, ps, style }); };
     for (const tbl of all(body, 'tbl')) {
       if (/CỘNG\s*H(ÒA|OÀ)/i.test(all(tbl, 'p').map(textOf).join(' ').normalize('NFC'))) continue;   // bảng tiêu đề, không phải bảng ký
       const rows = kids(tbl, 'tr');
@@ -211,6 +213,12 @@
       while (list[i + 1] && !textOf(list[i + 1]).trim()) blanks.push(list[++i]);
       if (list[i + 1] && blanks.length < 2) continue;
       put(headingRole(heads), [...heads, ...blanks], heads[heads.length - 1]);
+    }
+    const hasCht = slots.some((s) => s.role === 'cht');
+    let count = 0;
+    for (const { role, ps, style } of slots) {
+      const x = signerOf(proj, role, hasCht);
+      if (x) { writeName(ps, style, x.ho_ten); count++; }
     }
     return count;
   }
