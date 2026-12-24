@@ -268,6 +268,46 @@
       if (isCode(m[1])) { splice(p, m.index, m.index + m[0].length, `{${m[1]}}`); n++; }
     return n;
   }
+  // dòng "Ông: … Chức vụ: …" -> bảng 4 cột không viền để thẳng hàng dọc
+  const LINE = /^\s*((?:[-–+•*]\s*)?(?:Ông(?:\s*(?:\/\s*Bà|\(\s*Bà\s*\)))?|Bà)\s*:)([\s\S]*?)(Chức\s*vụ\s*:)([\s\S]*)$/iu;
+  function tabulate(body) {
+    const d = body.ownerDocument;
+    const el = (tag, attrs, ...children) => { const x = d.createElementNS(W, 'w:' + tag); for (const k in attrs) x.setAttributeNS(W, 'w:' + k, attrs[k]); x.append(...children); return x; };
+    const match = (p) => p.localName === 'p' && !all(p, 'br').length && !all(p, 'sectPr').length && !all(p, 'drawing').length && LINE.exec(textOf(p).normalize('NFC'));
+    const groups = [];
+    for (const p of kids(body, 'p')) {
+      const m = match(p);
+      if (!m) continue;
+      const last = groups[groups.length - 1];
+      if (last && last[last.length - 1].p.nextElementSibling === p) last.push({ p, m });
+      else groups.push([{ p, m }]);
+    }
+    for (const g of groups) {
+      const coded = g.some((x) => /\{\w+\}/.test(x.m[0]));   // đã có mã thì dòng chỉ toàn dấu chấm là dòng thừa
+      const lines = coded ? g.filter((x) => !(DOTS.test(x.m[2]) && DOTS.test(x.m[4]))) : g;
+      const ind = all(g[0].p, 'ind')[0], num = (n) => Number((ind && (ind.getAttributeNS(W, n) || '')) || 0);
+      const left = Math.max(0, Math.min(2000, (num('left') || num('start')) + num('firstLine') - num('hanging')));
+      const widths = [1134, 3402 - Math.min(left, 1100), 1247, 3288 - Math.max(0, left - 1100)];
+      const tbl = el('tbl', {},
+        el('tblPr', {}, el('tblW', { w: widths.reduce((a, b) => a + b), type: 'dxa' }), el('tblInd', { w: left, type: 'dxa' }),
+          el('tblBorders', {}, ...['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((n) => el(n, { val: 'nil' }))),
+          el('tblLayout', { type: 'fixed' }), el('tblCellMar', {}, el('left', { w: 0, type: 'dxa' }), el('right', { w: 57, type: 'dxa' }))),
+        el('tblGrid', {}, ...widths.map((w) => el('gridCol', { w }))));
+      for (const { p, m } of lines) {
+        const run = all(p, 'r').find((r) => all(r, 't').length), rPr = run && kids(run, 'rPr')[0];
+        tbl.append(el('tr', {}, ...[m[1], m[2], m[3], m[4]].map((text, i) => {
+          const para = el('p', {}), pPr = kids(p, 'pPr')[0];
+          if (pPr) { const c = pPr.cloneNode(true); for (const n of ['ind', 'tabs', 'jc', ...(i ? ['numPr'] : [])]) kids(c, n).forEach((x) => x.remove()); para.append(c); }
+          const t = el('t', {}); setT(t, text.trim() || '……………');
+          para.append(el('r', {}, ...(rPr ? [rPr.cloneNode(true)] : []), t));
+          return el('tc', {}, el('tcPr', {}, el('tcW', { w: widths[i], type: 'dxa' })), para);
+        })));
+      }
+      g[0].p.before(tbl);
+      g.forEach((x) => x.p.remove());
+    }
+    return groups.length;
+  }
   function toCodes(body, fields) {
     if (flagged(body)) return 0;
     const labels = new Map(fields.flatMap(([, list]) => list)), f = {}, proj = {};
@@ -292,6 +332,7 @@
     all(body, 't').forEach((t) => { t.textContent = t.textContent.normalize('NFC'); });
 
     shorten(body);
+    tabulate(body);
     if (!coding) repeatRows(body, data, proj);
     // 1) mã {khóa} (tùy chọn)
     // chỉ coi là "đã có ô Chỉ huy trưởng" khi {ky_cht} nằm cùng bảng ký, không xét cả file (file gộp PYC + BBNT)
@@ -645,6 +686,15 @@
             const row = t.insertRow();
             kids(tr, 'tc').forEach((tc) => { const cell = row.insertCell(), pr = one(tc, 'tcPr'); cell.colSpan = +attr(one(pr, 'gridSpan'), 'val') || 1; blocks(tc, cell); });
           });
+          if (attr(one(one(c, 'tblPr'), 'tblLayout'), 'type') === 'fixed') {   // giữ đúng độ rộng cột như trong Word
+            const pt = (n) => (+n || 0) / 20 + 'pt', widths = [...c.getElementsByTagNameNS(W, 'gridCol')].map((g) => +attr(g, 'w') || 0);
+            const group = make('colgroup');
+            widths.forEach((w) => { const col = make('col'); col.style.width = pt(w); group.append(col); });
+            t.prepend(group);
+            t.style.tableLayout = 'fixed'; t.style.width = pt(widths.reduce((a, b) => a + b, 0)); t.style.maxWidth = '100%';
+            t.style.marginLeft = pt(attr(one(one(c, 'tblPr'), 'tblInd'), 'w'));
+            for (const cell of t.querySelectorAll('td')) cell.style.padding = '0 3pt 0 0';
+          }
           box.append(t);
         }
       }
@@ -652,7 +702,7 @@
     const el = make('div', 'dx-page');
     blocks(all(xml, 'body')[0], el);
     const save = async () => { files.set('word/document.xml', enc.encode(new XMLSerializer().serializeToString(xml))); return zip(files); };
-    const shortened = shorten(all(xml, 'body')[0]);
+    const shortened = shorten(all(xml, 'body')[0]) + tabulate(all(xml, 'body')[0]);
     if (shortened) { el.replaceChildren(); blocks(all(xml, 'body')[0], el); if (canEdit && onChange) setTimeout(onChange, 0); }   // đổi mã cũ và tự lưu
     if (!window.QLWordUI) return { el, save };
     if (!canEdit) return window.QLWordUI.wrap({ xml, page: el, pmap, save, readOnly: true });   // chỉ xem / xem trước: vẫn chia trang
