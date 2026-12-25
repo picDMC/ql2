@@ -95,6 +95,7 @@
     add(val('vi_tri'), 'Vị trí', 'Vị trí sử dụng');
     // nhật ký thi công: công việc và hao phí theo định mức TT38
     add(val('cong_viec'), 'Công việc thực hiện', 'Công việc thi công', 'Công việc triển khai trong ngày', 'Nội dung công việc', 'Nội dung thi công');
+    add(val('nghiem_thu'), 'Công việc nghiệm thu trong ngày', 'Công tác nghiệm thu trong ngày', 'Nghiệm thu trong ngày');
     add(val('vat_lieu'), 'Vật liệu', 'Vật liệu sử dụng', 'Vật tư', 'Vật tư, vật liệu');
     add(val('nhan_cong'), 'Nhân công', 'Nhân lực', 'Nhân lực thi công', 'Tình hình nhân lực');
     add(val('may_thi_cong'), 'Máy thi công', 'Thiết bị', 'Thiết bị thi công', 'Máy móc, thiết bị', 'Máy móc, thiết bị thi công');
@@ -365,6 +366,11 @@
         }
         const tail = textOf(p).slice(m.index + m[0].length).startsWith('/');   // mẫu đã có đuôi /CV, /PYC
         const stem = (x) => (tail ? String(x).split('/')[0] : x);
+        const cell = p.parentNode.localName === 'tc' && ['nhan_cong', 'may_thi_cong', 'vat_lieu'].includes(k) && textOf(p).trim() === m[0] ? String(raw || '').split('; ') : [];
+        if (cell.length > 1) {   // nhật ký: mã đứng riêng trong ô bảng thì mỗi loại một dòng
+          cell.reduce((last, x) => { const q = p.cloneNode(true); setAll(q, mark(x)); last.after(q); done.add(q); return q; }, p);
+          p.remove(); count++; continue;
+        }
         const v = k === 'so' ? stem(number) : k === 'so_pyc' ? stem(raw || number) : /^\d{4}-\d\d-\d\d$/.test(raw) ? R.fmtDate(raw) : /^\d{4}-\d\d-\d\dT/.test(raw) ? R.fmtDT(raw) : raw;
         splice(p, m.index, m.index + m[0].length, typeof v === 'string' || typeof v === 'number' ? mark(String(v)) : '');
         count++; done.add(p);
@@ -472,6 +478,28 @@
         const from = m.index + m[1].length;
         splice(p, from, from + m[2].length, ' ' + mark(stem));
         done.add(p); count++;
+      }
+    }
+
+    // 4c) nhật ký: bảng "Công nhân / Thiết bị máy móc | Số lượng | Tình trạng": mỗi loại nhân công, máy một dòng bảng
+    for (const [re, k, unit] of [[/^(công nhân|nhân công|nhân lực)/i, 'nhan_cong', 'người'], [/^(thiết bị|máy)/i, 'may_thi_cong', 'máy']]) {
+      const value = f[k];
+      if (!value) continue;
+      for (const tr of all(body, 'tr')) {
+        const tcs = kids(tr, 'tc'), ps = tcs.length > 2 ? kids(tcs[0], 'p') : [], title = ps.find((p) => textOf(p).trim());
+        if (!title || done.has(title) || !re.test(textOf(title).trim()) || ps.some((p) => p !== title && !DOTS.test(textOf(p))) || !tcs.slice(1).every((c) => DOTS.test(cellText(c)))) continue;
+        const one = (c, text, base) => { const list = kids(c, 'p'), p = base || list.find((x) => textOf(x).trim()) || list[0]; list.forEach((x) => { if (x !== p) x.remove(); }); if (text != null) setAll(p, text); done.add(p); };
+        if (coding) { one(tcs[1], `{${k}}`); done.add(title); count++; break; }
+        const items = String(value).split('; ').map((x) => { const i = x.lastIndexOf(': '); return i < 0 ? [x, ''] : [x.slice(0, i), x.slice(i + 2)]; });
+        const row = tr.cloneNode(true);
+        const sum = items.reduce((a, x) => a + (parseInt(x[1].replace(/\./g, ''), 10) || 0), 0);
+        one(tcs[0], null, title); one(tcs[1], sum ? mark(`${sum} ${unit}`) : ''); tcs.slice(2).forEach((c) => one(c, ''));
+        items.reduce((last, [name, qty]) => {
+          const next = row.cloneNode(true), cs = kids(next, 'tc'), own = kids(cs[0], 'p');
+          one(cs[0], mark(name), own.find((p) => textOf(p).trim() && DOTS.test(textOf(p))) || own.find((p) => textOf(p).trim())); one(cs[1], mark(qty)); cs.slice(2).forEach((c) => one(c));
+          last.after(next); return next;
+        }, tr);
+        count++; break;
       }
     }
 

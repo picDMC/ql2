@@ -108,6 +108,9 @@ table.xl{table-layout:fixed;border-collapse:separate;border-spacing:0;user-selec
 .xl tr.filt button.on{background:#ffd966}
 .xl .rz{position:absolute;right:0;top:0;bottom:0;width:5px;cursor:col-resize}
 .xl td{height:19px;border-bottom:1px dashed #555;font:14px/18px "Times New Roman",serif;white-space:nowrap;text-overflow:ellipsis;cursor:cell}
+/* Nhập dự toán, số người mỗi tổ */
+.xl-imp{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}.xl-imp input{width:170px}
+.xl-crew{display:block;margin:10px 0}.xl-crew input{width:90px}
 .xl .pad td{height:0;padding:0;border:0}
 .xl td.num,.xl td.sel{text-align:center}
 .xl td.sel input{vertical-align:middle;margin:0}

@@ -332,6 +332,76 @@
     return { name, hname, items, skipped };
   }
 
+  // ---------- File dự toán đầy đủ (GXD, Eta, G8, F1...): đọc thẳng công tác + hao phí vật liệu, nhân công, máy ----------
+  // Sheet hao phí nhận ra bằng dòng tiêu đề (Mã, Tên/Thành phần hao phí, Đơn vị, Định mức), không phụ thuộc tên phần mềm.
+  const plain = s => norm(s).replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+  const EST_SHEET = [/hao ?phi/, /phan tich/, /don gia (chi tiet|xay dung)/, /chiet tinh/], QTY_SHEET = [/^cong trinh$/, /tien luong/, /du thau/, /khoi luong/, /^du toan/];
+  const EST_COLS = { stt: /^stt|^tt$/, code: /^ma\b/, name: /thanh phan hao phi|ten cong tac|danh muc cong tac|noi dung cong viec/, unit: /don vi/, total: /khoi luong hao phi|tong hao phi|hao phi vat tu/, norm: /dinh muc/, factor: /^he so/, qty: /^khoi luong/ };
+  const CODE_MAIN = /^ma hieu cong tac$/;   // tiên lượng có nhiều cột "Mã...": ưu tiên mã công tác
+  function headerOf(sh, need) {
+    for (let r = 0; r < Math.min(sh.nrows, 30); r++) {
+      const cols = {};
+      (sh.rows[r] || []).forEach((c, i) => {
+        const t = c && typeof c.v === 'string' ? plain(c.v) : ''; if (!t) return;
+        for (const k in EST_COLS) if (cols[k] == null && EST_COLS[k].test(t)) { cols[k] = i; return; }
+        if (CODE_MAIN.test(t)) cols.code = i;
+      });
+      if (need.every(k => cols[k] != null)) return { row: r, cols };
+    }
+    return null;
+  }
+  async function pickSheet(wb, names, need) {
+    for (const re of names) for (let i = 0; i < wb.names.length; i++) {
+      if (!re.test(plain(wb.names[i])) || / qt$/.test(plain(wb.names[i]))) continue;   // "... QT": bảng quyết toán
+      const sh = await wb.load(i), head = headerOf(sh, need);
+      if (head) return { sh, ...head };
+    }
+    return null;
+  }
+  const HM_RE = /^h[ạa]ng m[ụu]c\s*[:.\-]?\s*(.*)$/i, GROUP_RE = /^(?:[a-d]|[ivx]+|\d)?[\s.)\-]*(vat lieu|nhan cong|may(?: thi cong)?)\s*:?$/;
+  // Trả { project, parts: [{ name, works: [{ code, name, unit, qty, res: [{ kind, code, name, unit, qty }] }] }] }
+  function readParts(src, detail) {
+    const { sh, row: head, cols: C } = src, parts = [], num = (row, k) => (C[k] == null ? null : numCell(row[C[k]]).v);
+    let project = '', part = null, work = null, kind = '';
+    const open = name => { part = parts.find(p => plain(p.name) === plain(name)); if (!part) parts.push(part = { name, works: [] }); work = null; };
+    for (let r = 0; r < sh.nrows; r++) {
+      const row = sh.rows[r]; if (!row) continue;
+      const code = txt(row[C.code]), name = txt(row[C.name]).normalize('NFC').replace(/\s+/g, ' ').trim(), stt = C.stt == null ? '' : txt(row[C.stt]);
+      const first = (row.find(c => c && typeof c.v === 'string' && c.v.trim()) || {}).v, title = String(first || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+      const hm = HM_RE.exec(title) || (code.toUpperCase() === 'HM' && [name, name.replace(HM_RE, '$1')]);
+      if (hm) { open((hm[1] || title).trim()); continue; }
+      const ct = /^c[ôo]ng tr[ìi]nh\s*:\s*(.+)$/i.exec(title); if (ct) { project = project || ct[1].trim(); continue; }
+      if (r <= head || !name || name === '0' || code === '*' || /^stt$/i.test(stt)) continue;
+      const g = GROUP_RE.exec(plain(name)); if (g && !code) { kind = g[1] === 'vat lieu' ? 'vl' : g[1] === 'nhan cong' ? 'nc' : 'm'; continue; }
+      if (/^\d+$/.test(stt) && stt !== '0' && (code || !detail)) {
+        if (!part) open('');
+        part.works.push(work = { code: code || 'TT', name, unit: txt(row[C.unit]), qty: num(row, 'qty'), res: [] }); kind = ''; continue;
+      }
+      if (!detail || !work || !code || !kind) continue;
+      const unit = txt(row[C.unit]); if (unit === '%' || !unit) continue;   // vật liệu khác, máy khác tính theo %
+      const dm = num(row, 'norm'), k = num(row, 'factor');
+      work.res.push({ kind, code, name, unit, total: num(row, 'total'), per: dm == null ? null : dm * (k == null ? 1 : k) });
+    }
+    return { project, parts: parts.filter(p => p.works.length) };
+  }
+  async function readEstimate(wb) {
+    const src = await pickSheet(wb, EST_SHEET, ['code', 'name', 'unit', 'norm']); if (!src) return null;
+    const est = readParts(src, true); if (!est.parts.some(p => p.works.some(w => w.res.length))) return null;
+    const list = await pickSheet(wb, QTY_SHEET, ['code', 'name', 'unit', 'qty']), key = w => plain(w.code) + '|' + plain(w.name);
+    if (list) {   // bảng tiên lượng: đủ công tác, đúng thứ tự, có khối lượng; ghép hao phí vào theo hạng mục + mã + tên
+      const master = readParts(list, false), pool = new Map(), add = (k, w) => { if (!pool.has(k)) pool.set(k, []); pool.get(k).push(w); };
+      est.parts.forEach(p => p.works.forEach(w => { add(plain(p.name) + '|' + key(w), w); }));
+      const used = new Set(), take = k => { const w = (pool.get(k) || []).find(x => !used.has(x)); if (w) used.add(w); return w; };
+      if (master.parts.length) {
+        master.parts.forEach(p => p.works.forEach(w => { const d = take(plain(p.name) + '|' + key(w)); if (d) { w.res = d.res; if (w.qty == null) w.qty = d.qty; } }));
+        est.parts.forEach(p => { const left = p.works.filter(w => !used.has(w)); if (!left.length) return; const m = master.parts.find(x => plain(x.name) === plain(p.name)); if (m) m.works.push(...left); else master.parts.push({ name: p.name, works: left }); });
+        est.parts = master.parts; est.project = est.project || master.project;
+      }
+    }
+    est.parts.forEach(p => p.works.forEach(w => { w.res = w.res.map(x => ({ kind: x.kind, code: x.code, name: x.name, unit: x.unit, qty: x.total != null ? x.total : x.per != null && w.qty != null ? x.per * w.qty : null })); }));
+    return { ...est, sheet: src.sh.name, qtySheet: list ? list.sh.name : '' };
+  }
+
   // Dòng đo bóc dạng văn bản: "Móng M1: 2 * 2,8 * 0,8 * 0,1 = 0,448" (hoặc dùng x / ×)
   // Trước dấu ":" = diễn giải; sau dấu ":" = các số nhân với nhau (phần sau dấu "=" là kết quả, bỏ qua).
   // 4 số → Số bộ phận · Dài · Rộng · Cao | 5 số → thêm Hệ số | 3 số → Dài · Rộng · Cao | 2 số → Dài · Rộng | 1 số → Dài
@@ -522,5 +592,5 @@
     });
   }
 
-  window.DtioExcel = { cfbStream: readCfbStream, open, guess, findExported, parseExported, mapDialog, parseManual, tcvn3, _parseNum: parseNum, _parseMeasureText: parseMeasureText };
+  window.DtioExcel = { cfbStream: readCfbStream, open, readEstimate, guess, findExported, parseExported, mapDialog, parseManual, tcvn3, _parseNum: parseNum, _parseMeasureText: parseMeasureText };
 })();
