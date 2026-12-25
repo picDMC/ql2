@@ -3,7 +3,7 @@
 Web app lập hồ sơ quản lý chất lượng công trình xây dựng: biên bản nghiệm thu các loại, nhật ký thi công cọc khoan nhồi, danh mục hồ sơ, in hàng loạt.
 
 - Dùng thử không cần tài khoản; có tài khoản thì mỗi người một vai trò trong từng dự án (chủ đầu tư, TV QLDA, TV thiết kế, TV giám sát, nhà thầu, đơn vị thí nghiệm); vai trò Chỉ xem không sửa được.
-- Tự động lưu lên đám mây (Supabase PostgreSQL) sau mỗi lần sửa; kiểm tra xung đột khi hai người cùng sửa.
+- Tự động lưu lên đám mây (Supabase PostgreSQL) sau mỗi lần sửa; hai người cùng sửa khác chỗ thì tự gộp, trùng chỗ thì hỏi giữ bản nào.
 - 23 biểu mẫu lấy từ hai file mẫu (`app/data/bieu-mau-nghiem-thu.json`).
 - Không có luồng gửi đi duyệt: người lập tự điền, tự sửa bất cứ lúc nào, rồi in.
 - Tải Word lên (mẫu riêng, sheet biên bản): nhận `.doc` và `.docx`; `.doc` được đổi sang `.docx` ngay trên trình duyệt (`static/js/doc2docx.js`), không giữ ảnh, đầu/chân trang, đánh số tự động.
@@ -21,7 +21,7 @@ Mở dự án là vào bảng tính, sheet ở thanh dưới: **Thiết lập** 
 
 ## Dùng thử không cần đăng nhập
 
-Mở web là vào thẳng danh sách dự án, được tối đa 2 dự án, lập biên bản, tự lưu, in thử 10 trang có đóng dấu chìm; **chưa xuất được file Word**. Dữ liệu lưu ngay trên trình duyệt (`static/js/local.js`, localStorage), không gọi máy chủ. Hạn chế của chế độ dùng thử: một người dùng duy nhất, mất dữ liệu nếu xóa dữ liệu duyệt web.
+Mở web là vào thẳng danh sách dự án, được tối đa 2 dự án, lập biên bản, tự lưu, in thử 10 biên bản có đóng dấu chìm; **chưa xuất được file Word**. Dữ liệu lưu ngay trên trình duyệt (`static/js/local.js`, localStorage), không gọi máy chủ. Hạn chế của chế độ dùng thử: một người dùng duy nhất, mất dữ liệu nếu xóa dữ liệu duyệt web.
 Đăng nhập (nút trên thanh đầu trang) mới có lưu đám mây, nhiều người cùng làm và phân vai trò từng bên. Sau khi đăng nhập, app mời chuyển dự án dùng thử lên tài khoản (bản gốc còn dự phòng ở khóa `qlcl_local_v1_backup`).
 Khi sửa `app/data/bieu-mau-nghiem-thu.json` phải chép sang `static/data/` (test CI kiểm tra hai file giống nhau).
 
@@ -39,14 +39,14 @@ Trình duyệt đăng nhập trực tiếp với Supabase, rồi gọi API với
 ```
 app/        main.py · db.py (pool psycopg) · core/ (auth.py, config.py CORS+rate limit, security_headers.py) · routers/api.py · data/
 static/     index.html · css/app.css · data/ · js/ (auth.js đăng nhập, local.js chế độ dùng thử, app.js giao diện, render.js dựng biên bản) · config.template.js
-scripts/migrations/   001_init.sql (bảng + hồ sơ người dùng) · 003_devices.sql (các thiết bị của tôi, máy chủ cũng tự tạo) · 002_migrate_from_node.sql (chỉ khi nâng cấp từ bản Node cũ)
+scripts/migrations/   001_init.sql (bảng + hồ sơ người dùng) · 003 → 010 (thiết bị, bình luận, bản quyền, lời mời, chỉ mục, khóa ngoại, mẫu Word) · 002_migrate_from_node.sql (chỉ khi nâng cấp từ bản Node cũ)
 tests/      pytest (cần PostgreSQL: TEST_DATABASE_URL)
 render.yaml · Dockerfile · generate-config.sh · .github/workflows/ci.yml
 ```
 
 ## Cài đặt
 
-1. **Supabase**: tạo project. Mở **SQL Editor**, chạy `scripts/migrations/001_init.sql` một lần. Lấy `Project URL` và khóa `anon` (Project Settings → API); chuỗi kết nối **Session pooler** (Connect) làm `DATABASE_URL` (Render không có IPv6).
+1. **Supabase**: tạo project. Mở **SQL Editor**, chạy lần lượt `scripts/migrations/001_init.sql` rồi `003` → `010` **trước khi deploy** (bỏ qua `002`, chỉ dùng khi nâng cấp từ bản Node cũ; thiếu `005` hoặc `010` thì API báo lỗi; chạy lại vẫn an toàn). Lấy `Project URL` và khóa `anon` (Project Settings → API); chuỗi kết nối **Session pooler** (Connect) làm `DATABASE_URL` (Render không có IPv6).
    **Authentication → URL Configuration**: đặt *Site URL* = địa chỉ `qlcl-frontend` (thư xác nhận và đặt lại mật khẩu quay về đây). Giữ "Confirm email" luôn bật (cần cho lời mời).
 2. **Render**: New → Blueprint (đọc `render.yaml`), hoặc tạo tay 2 dịch vụ như bảng trên. Biến môi trường:
    - `qlcl-frontend`: `API_BASE_URL` (địa chỉ `qlcl-api`), `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
@@ -73,7 +73,7 @@ Chạy thêm `scripts/migrations/005_license.sql` **trước khi deploy**. Nên 
 |---|---|---|---|---|
 | Lưu dữ liệu | Trình duyệt | Đám mây | Đám mây | Đám mây |
 | Số dự án | 2 (cục bộ) | 2 | ∞ | ∞ |
-| Xuất, in | In thử có đóng dấu chìm, 10 trang | 3 lần/ngày, 10 trang | ∞ | ∞ |
+| Xuất, in | In thử có đóng dấu chìm, 10 biên bản | 3 lần/ngày, 10 biên bản/lần | ∞ | ∞ |
 | Mời thành viên / dự án | ✗ | 2 | 20 | ∞ |
 | Thiết bị cùng lúc | – | 1 | 2 | ∞ |
 

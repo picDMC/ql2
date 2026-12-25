@@ -65,6 +65,9 @@
     document.head.append(s);
   }));
 
+  // Đọc .doc cũ cần thêm bộ đọc file OLE nằm trong excel-import.js
+  const readWord = async (file) => { await Promise.all([lazy('excel-import'), lazy('doc2docx')]); return window.QLDoc.read(file); };
+
   let H = null, menuEl = null;   // H: hàm dựng phần tử của app.js
   const closeMenu = () => { if (menuEl) menuEl.remove(); menuEl = null; };
   function popup(x, y, ...kids) {
@@ -252,6 +255,44 @@
   function derive(r) {
     const a = Date.parse(r.ngay_bd), b = Date.parse(r.ngay_kt);
     if (/^\d{4}-/.test(r.ngay_bd || '') && /^\d{4}-/.test(r.ngay_kt || '') && b >= a) r.so_ngay = String(Math.round((b - a) / 864e5) + 1 - (parseInt(r.ngay_nghi, 10) || 0));
+  }
+
+  // ---------- gộp khi 2 người cùng sửa: base = bản lưu gần nhất, mine = của tôi, theirs = của người kia ----------
+  // Trả null nếu cả hai sửa cùng một chỗ (phải hỏi người dùng)
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const sameKeys = (x, y) => Object.keys({ ...x, ...y }).every((k) => same(x[k], y[k]));
+  function mergeKeys(base, mine, theirs, force) {   // force: trùng chỗ thì lấy của tôi
+    const out = {};
+    let got = false;
+    for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
+      let v = mine[k];
+      if (!same(mine[k], theirs[k]) && !same(theirs[k], base[k])) { if (same(mine[k], base[k])) { v = theirs[k]; got = true; } else if (!force) return null; }
+      if (v !== undefined) out[k] = v;
+    }
+    return { out, got };
+  }
+  // Nội dung thật của dòng: bỏ STT và các ngày tự điền (sẽ tính lại sau khi gộp)
+  function coreOf(r, auto) {
+    if (!r) return '';
+    const skip = auto ? new Set(['stt', '_d', '_k', ...(r.ngay_lm === r._d ? ['ngay_lm'] : []), ...(r.ngay_cv === r._k ? ['ngay_cv'] : [])]) : new Set();
+    const keys = Object.keys(r).filter((k) => !skip.has(k)).sort();
+    return keys.length ? JSON.stringify(keys.map((k) => [k, r[k]])) : '';
+  }
+  // So theo vị trí dòng. Chèn/xóa giữa bảng làm mọi dòng bên dưới "đổi", nên nếu người kia có sửa ở phần đó thì trả null, không gộp nhầm dòng.
+  function mergeRows(base, mine, theirs, auto) {
+    const n = base.length, core = (list) => list.map((r) => coreOf(r, auto)), b = core(base), m = core(mine), t = core(theirs);
+    const appendOnly = (x) => x.length >= n && b.every((v, i) => v === x[i]);
+    if (appendOnly(t)) return { out: [...mine, ...theirs.slice(n)], got: theirs.length > n };   // người kia chỉ thêm dòng ở cuối
+    if (appendOnly(m)) return { out: [...theirs, ...mine.slice(n)], got: true };
+    if (m.length !== n && t.length !== n) return null;   // cả hai cùng chèn/xóa dòng
+    const out = [];
+    let got = false;
+    for (let i = 0; i < Math.max(m.length, t.length); i++) {
+      if (m[i] === t[i] || t[i] === b[i]) { if (i < mine.length) out.push(mine[i]); }
+      else if (m[i] === b[i]) { got = true; if (i < theirs.length) out.push(theirs[i]); }
+      else return null;
+    }
+    return { out, got };
   }
 
   // ---------- dựng biên bản từ một dòng ----------
@@ -456,24 +497,70 @@
       if (info) infoDirty = true; else dirty = true;
       setBadge('saving', 'Chờ lưu…'); clearTimeout(timer); timer = setTimeout(save, 1200);
     }
+    // ----- 2 người cùng sửa: tự gộp nếu sửa khác chỗ, trùng chỗ thì hỏi -----
+    const infoOf = (d) => { const { bang: _b, _iv, ...x } = d; return x; };
+    let base = '', baseInfo = '', askAgain = null;   // bản lưu gần nhất mà máy này biết
+    async function resync(force) {   // force: bảng nào trùng chỗ thì giữ nguyên bảng của tôi, phần còn lại vẫn gộp
+      if (grid) grid.flush();
+      const now = await api('GET', `/projects/${proj.id}`), t = now.data.bang || {}, theirs = { tiendo: t.tiendo || [], vatlieu: t.vatlieu || [], links: t.links || {} };
+      let got = false;
+      renumber(theirs.vatlieu); autoFill(theirs.vatlieu, now.data.tien_do_tc || {});
+      const b = JSON.parse(base), rowsOf = (k, auto) => mergeRows(b[k], bang[k], theirs[k], auto) || (force ? { out: [...bang[k]], got: false } : null);
+      const td = rowsOf('tiendo'), vl = rowsOf('vatlieu', true);
+      const links = mergeKeys(b.links, bang.links, theirs.links, force), info = mergeKeys(JSON.parse(baseInfo), infoOf(proj.data), infoOf(now.data), force);
+      if (!td || !vl || !links || !info) return false;
+      bang.tiendo.splice(0, bang.tiendo.length, ...td.out); bang.vatlieu.splice(0, bang.vatlieu.length, ...vl.out);
+      const put = (to, from) => { Object.keys(to).forEach((k) => { if (!(k in from) && k !== 'bang' && k !== '_iv') delete to[k]; }); Object.assign(to, from); };
+      put(bang.links, links.out); put(proj.data, info.out); proj.name = now.name;
+      renumber(bang.vatlieu); autoFill(bang.vatlieu, proj.data.tien_do_tc || {});
+      got = td.got || vl.got || links.got || info.got;
+      if (links.got) stale('thietlap');
+      if (info.got) { stale(...Object.keys(DOC_SHEETS)); provSel.value = proj.data.tinh_thanh || ''; }
+      bang.v = t.v || 0; proj.data._iv = now.data._iv || 0;
+      base = JSON.stringify(theirs); baseInfo = JSON.stringify(infoOf(now.data));
+      dirty = true; infoDirty = !sameKeys(infoOf(proj.data), infoOf(now.data));
+      if (got && pageEl && pageEl.isConnected) {
+        if (grid) grid.refresh(); else if (['td', 'thongtin', 'thietlap'].includes(current)) draw();
+        toast('Người khác vừa sửa dự án này: đã gộp thay đổi của hai bên.');
+      }
+      return true;
+    }
+    function askConflict() {
+      setBadge('fail', 'Trùng chỗ sửa với người khác: bấm Lưu để chọn');
+      askAgain = askConflict;
+      if (!pageEl || !pageEl.isConnected || document.querySelector('dialog.conflict-dlg')) return;
+      const go = (fn) => async () => { d.close(); try { await fn(); } catch (e) { fail(e); } };
+      const d = h('dialog', { class: 'xl-dialog name-dlg conflict-dlg' }, h('h3', {}, 'Hai người sửa cùng một chỗ'),
+        h('p', {}, 'Người khác vừa lưu dự án này và trùng chỗ bạn đang sửa, nên không tự gộp được. Nếu ghi đè, bảng bị trùng sẽ lấy theo bản của bạn.'),
+        h('div', { class: 'bar' }, h('button', { type: 'button', class: 'btn', on: { click: go(async () => { await resync(true); blocked = false; askAgain = null; await save(); }) } }, 'Giữ bản của tôi và ghi đè'),
+          h('button', { type: 'button', class: 'btn alt', on: { click: go(async () => { dirty = infoDirty = false; location.reload(); }) } }, 'Tải bản mới nhất (bỏ thay đổi của tôi)'),
+          h('button', { type: 'button', class: 'btn alt', on: { click: () => d.close() } }, 'Để sau')));
+      d.addEventListener('close', () => d.remove());
+      document.body.append(d); d.showModal();
+    }
     function save() {
       clearTimeout(timer);
       if (draft) return chain;
-      chain = chain.then(async () => {
+      const push = async (tries) => {
         if (blocked || (!dirty && !infoDirty)) return;
         const doBang = dirty, doInfo = infoDirty;
         dirty = infoDirty = false; setBadge('saving', 'Đang lưu…');
         try {
-          if (doBang) bang.v = (await api('PUT', `/projects/${proj.id}/sheets`, { version: bang.v, bang })).version;
-          if (doInfo) { const { bang: _b, ...info } = proj.data; const r = await api('PUT', `/projects/${proj.id}`, { name: proj.name, data: info, version: proj.data._iv || 0, lite: true }); if (r && r.data) proj.data._iv = r.data._iv; }   // bảng tính lưu riêng, không gửi kèm
+          if (doBang) { const sent = JSON.stringify(bang); bang.v = (await api('PUT', `/projects/${proj.id}/sheets`, { version: bang.v, bang })).version; base = sent; }
+          if (doInfo) { const sent = JSON.stringify(infoOf(proj.data)); const { bang: _b, ...info } = proj.data; const r = await api('PUT', `/projects/${proj.id}`, { name: proj.name, data: info, version: proj.data._iv || 0, lite: true }); if (r && r.data) proj.data._iv = r.data._iv; baseInfo = sent; }   // bảng tính lưu riêng, không gửi kèm
           if (!dirty && !infoDirty) setBadge('saved', 'Đã lưu ' + new Date().toLocaleTimeString('vi-VN'));
         } catch (e) {
           dirty = dirty || doBang; infoDirty = infoDirty || doInfo;
-          if (e.status === 409) { blocked = true; setBadge('fail', 'Người khác vừa sửa: tải lại trang'); }
-          else { setBadge('fail', 'Chưa lưu được'); timer = setTimeout(save, 5000); }
-          fail(e);
+          let err = e;
+          if (e.status === 409) {
+            try { if (tries < 3 && await resync()) return push(tries + 1); blocked = true; return askConflict(); }
+            catch (x) { err = x; }   // không tải được bản mới: thử lại sau như lỗi mạng
+          }
+          setBadge('fail', 'Chưa lưu được'); clearTimeout(timer); timer = setTimeout(save, 5000);
+          fail(err);
         }
-      });
+      };
+      chain = chain.then(() => push(0));
       return chain;
     }
     function askName(title, value) {
@@ -584,7 +671,7 @@
           const file = input.files[0];
           if (!file) return;
           try {
-            await lazy('doc2docx'); const doc = await window.QLDoc.read(file), buf = doc.buf;   // .doc được đổi sang .docx ngay tại đây
+            const doc = await readWord(file), buf = doc.buf;   // .doc được đổi sang .docx ngay tại đây
             await D.editor(buf, false);   // kiểm tra đọc được trước khi lưu
             await flush(); name = doc.name; await put(new Blob([buf])); await show(buf); warnLost(doc);
           } catch (e) { fail(e); }
@@ -947,7 +1034,7 @@
           const file = pick.files[0];
           if (!file) return;
           try {
-            await lazy('doc2docx'); const doc = await window.QLDoc.read(file), buf = doc.buf;
+            const doc = await readWord(file), buf = doc.buf;
             if (buf.byteLength > 2e6) return toast('File mẫu tối đa 2 MB (hãy nén bớt ảnh trong file).', true);
             const n = await window.QLDocx.inspect(buf, R, t);
             if (!n) return toast('Không nhận diện được vị trí điền nào. Mẫu cần có nhãn như "Dự án:", "Địa điểm xây dựng:", "Ông (Bà):".', true);
@@ -1497,7 +1584,7 @@
     const provSel = h('select', { 'aria-label': 'Tỉnh/thành phố', title: owner ? 'Tỉnh/thành (ghi ở nơi lập biên bản)' : 'Chỉ quản trị viên được đổi tỉnh/thành', disabled: !owner, on: { change: (e) => { proj.data.tinh_thanh = e.target.value; changed(true); if (current === 'thongtin') draw(); } } },
       provinceOptions(proj.data.tinh_thanh, 'Tỉnh/thành'));
     const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
-    const saveNow = async () => { if (grid) grid.flush(); if (draft) return saveNew(); await save(); if (!blocked) toast('Đã lưu.'); refocus(); };
+    const saveNow = async () => { if (grid) grid.flush(); if (draft) return saveNew(); if (blocked && askAgain) return askAgain(); await save(); if (!blocked) toast('Đã lưu.'); refocus(); };
     saveBtn = !canEdit ? null : btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', saveNow, 'Lưu', draft && (bang.tiendo.length || bang.vatlieu.length) ? 'need' : '');
     let pageEl = null;
     const onKey = (e) => {
@@ -1579,11 +1666,12 @@
     pageEl = h('div', { class: 'xl-page', on: { click: needSave } }, h('div', { class: 'xl-top' }, row1, fmtbar), stage, tabs);
     root.replaceChildren(pageEl);
     drawAll();
+    if (canEdit && !draft) { renumber(bang.vatlieu); autoFill(bang.vatlieu, proj.data.tien_do_tc || {}); base = JSON.stringify(bang); baseInfo = JSON.stringify(infoOf(proj.data)); }
     // Dựng sẵn sheet Danh mục HS khi máy rảnh để lần bấm đầu tiên cũng nhanh (Tiến độ luôn dựng mới lúc mở nên không dựng trước)
     const warm = setTimeout(() => { if (!panes.has('vl')) build('vl'); }, 600);
 
     return async () => { clearTimeout(warm); panes.forEach((p) => { if (p.grid) p.grid.destroy(); if (p.destroy) p.destroy(); }); keepDraft(); window.removeEventListener('pagehide', keepDraft); document.removeEventListener('visibilitychange', onHide); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); document.removeEventListener('keydown', onKey); await Promise.all([...panes.values()].map((p) => p.flush && p.flush())); await save(); };
   }
 
-  window.QLSheets = { page, parseValue, docFromRow, PROVINCES };
+  window.QLSheets = { page, parseValue, docFromRow, mergeRows, mergeKeys, PROVINCES };
 })();

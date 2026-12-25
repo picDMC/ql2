@@ -119,3 +119,10 @@ def test_luu_bang_tinh_giu_nguyen_phan_khac(client):
     today = client.get(url + '/documents', headers=a).json()[0]['updated_at'][:10]
     assert len(client.get(f'{url}/print?from={today}&to={today}', headers=a).json()) == 3
     assert client.get(f'{url}/print?to=2020-01-01', headers=a).json() == []
+
+
+def test_han_muc_gui_ve_giao_dien(client):
+    _, u = make_user('hanmuc@test.vn')
+    pub = client.get('/api/limits').json()                                             # bảng giá cho khách: không cần đăng nhập
+    assert pub['free_projects'] == 2 and pub['pro_members'] == 20
+    assert client.get('/api/auth/me', headers=u).json()['user']['limits'] == pub

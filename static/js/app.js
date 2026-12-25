@@ -56,6 +56,10 @@
     }
   }
   const isGuest = () => !Auth.session();
+  // Hạn mức gói: máy chủ gửi kèm hồ sơ (/auth/me) theo biến môi trường; đây là giá trị mặc định khi chưa có
+  let limits = { free_projects: 2, free_exports: 3, free_pages: 10, free_members: 2, pro_members: 20, free_devices: 1, pro_devices: 2 };
+  const lim = () => Object.assign(limits, ME && ME.limits);
+  const devs = (n) => (n > 0 ? String(n) : 'Không giới hạn');
   // Quản trị dự án (và admin hệ thống) được sửa; vai trò khác chỉ xem/bình luận. ownsCur đặt khi mở dự án/biên bản.
   let ownsCur = false;
   const canWrite = () => !!ME && (!!ME.guest || ME.role === 'admin' || ownsCur);
@@ -63,13 +67,13 @@
   // Khách (chưa đăng nhập) thấy đủ nút như admin, bấm vào thì nhắc đăng nhập.
   const needLogin = () => loginPage('Bạn cần đăng nhập mới sử dụng được đầy đủ tất cả các chức năng.');
   // Lấy 1 lượt xuất/in rồi cắt theo giới hạn bản quyền. Trả null nếu không được xuất.
-  // Khách: chỉ xem và in thử (10 trang đầu, đóng dấu chìm), không xuất file.
+  // Khách: chỉ xem và in thử (10 biên bản đầu, đóng dấu chìm), không xuất file.
   const WATERMARK = '<div class="wm" aria-hidden="true">BẢN DÙNG THỬ · HSCL.IO.VN</div>';
   async function takeExport(html) {
     try {
       if (ME.guest) { toast('Bản in thử có đóng dấu chìm. Đăng nhập để in bản sạch.'); return QLWord.limit(html, 10).html + WATERMARK; }
       const s = await api('POST', '/export-slot'), r = QLWord.limit(html, s.max_pages);
-      if (s.max_pages) toast(`Bản miễn phí: ${r.cut ? `chỉ xuất ${s.max_pages}/${r.total} trang đầu, ` : ''}còn ${s.left} lượt hôm nay.`);
+      if (s.max_pages) toast(`Bản miễn phí: ${r.cut ? `chỉ xuất ${s.max_pages}/${r.total} biên bản đầu, ` : ''}còn ${s.left} lượt hôm nay.`);
       return r.html;
     } catch (e) { fail(e); return null; }
   }
@@ -272,7 +276,7 @@
       h('header', { class: 'top' },
         h('div', { class: 'hd-tools' }, themeBtn(),
           h('span', { class: 'hd-ic cloud', title: guest ? 'Đang lưu trên trình duyệt này' : 'Lưu trên đám mây', html: IC_CLOUD }), userBox())),
-      guest ? h('div', { class: 'trial' }, 'Đang dùng thử (tối đa 2 dự án, chỉ xem và in thử 10 trang có đóng dấu chìm, chưa xuất được file): dữ liệu lưu ngay trên trình duyệt này (xóa dữ liệu duyệt web là mất). Muốn lưu đám mây, làm việc nhiều người và phân vai trò: ',
+      guest ? h('div', { class: 'trial' }, 'Đang dùng thử (tối đa 2 dự án, chỉ xem và in thử 10 biên bản có đóng dấu chìm, chưa xuất được file): dữ liệu lưu ngay trên trình duyệt này (xóa dữ liệu duyệt web là mất). Muốn lưu đám mây, làm việc nhiều người và phân vai trò: ',
         h('a', { href: '#/login' }, 'đăng nhập / đăng ký'), '. ', h('a', { href: '#/account', on: { click: (e) => { e.preventDefault(); promoModal(); } } }, 'Xem bảng giá'), '.') : null,
       h('main', { class: 'wrap' }, content));
   }
@@ -293,8 +297,8 @@
     const words = String(ME.name || ME.email || '?').trim().split(/\s+/);
     const initials = (words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0].slice(0, 2)).toUpperCase();
     const row = (k, v) => h('div', { class: 'acct-row' }, h('span', {}, k), h('b', {}, v));
-    const plan = pro ? [row('Gói', 'Bản quyền Pro'), row('Hiệu lực đến', !admin && ME.pro_until ? new Date(ME.pro_until).toLocaleDateString('vi-VN') : 'Không thời hạn'), ...(admin ? [row('Giới hạn', 'Không giới hạn')] : [row('Dự án, xuất/in', 'Không giới hạn'), row('Thành viên', 'Tối đa 20/dự án'), row('Thiết bị cùng lúc', '2')])]
-        : [row('Gói', 'Miễn phí'), row('Dự án', 'Tối đa 2'), row('Xuất/in', '3 lần/ngày, 10 trang/lần'), row('Thành viên', 'Tối đa 2/dự án'), row('Thiết bị cùng lúc', '1')];
+    const plan = pro ? [row('Gói', 'Bản quyền Pro'), row('Hiệu lực đến', !admin && ME.pro_until ? new Date(ME.pro_until).toLocaleDateString('vi-VN') : 'Không thời hạn'), ...(admin ? [row('Giới hạn', 'Không giới hạn')] : [row('Dự án, xuất/in', 'Không giới hạn'), row('Thành viên', `Tối đa ${lim().pro_members}/dự án`), row('Thiết bị cùng lúc', devs(lim().pro_devices))])]
+        : [row('Gói', 'Miễn phí'), row('Dự án', `Tối đa ${lim().free_projects}`), row('Xuất/in', `${lim().free_exports} lần/ngày, ${lim().free_pages} biên bản/lần`), row('Thành viên', `Tối đa ${lim().free_members}/dự án`), row('Thiết bị cùng lúc', devs(lim().free_devices))];
     const d = modal('Tài khoản', h('div', { class: 'acct-body' },
       h('div', { class: 'acct-user' }, h('span', { class: 'acct-ava', 'aria-hidden': 'true' }, initials),
         h('div', { class: 'acct-info' }, h('b', {}, ME.name), h('span', { class: 'muted small' }, ME.email), h('span', { class: 'tag' }, admin ? 'Quản trị hệ thống' : 'Người dùng'))),
@@ -317,10 +321,10 @@
     } catch (e) { box.replaceChildren(h('span', { class: 'err' }, 'Không tải được danh sách thiết bị: ' + e.message)); }
   }
   // Thông tin gói Pro (giống web dự toán)
-  const PAY_HTML = `<div class="pay">
-    <div class="pay-head"><b>Nâng cấp Pro</b><span>Không giới hạn dự án · xuất/in không giới hạn · 20 thành viên/dự án · 2 thiết bị</span></div>
+  const payHtml = (L) => `<div class="pay">
+    <div class="pay-head"><b>Nâng cấp Pro</b><span>Không giới hạn dự án · xuất/in không giới hạn · ${L.pro_members} thành viên/dự án${L.pro_devices > 0 ? ` · ${L.pro_devices} thiết bị` : ''}</span></div>
     <table class="pay-plans">
-      <tr><td><b>Free</b><small>2 dự án, 3 lần xuất/ngày, 10 trang, 2 thành viên, 1 thiết bị</small></td><td class="pay-price"><b>0 VNĐ</b></td><td></td></tr>
+      <tr><td><b>Free</b><small>${L.free_projects} dự án, ${L.free_exports} lần xuất/ngày, ${L.free_pages} biên bản/lần, ${L.free_members} thành viên${L.free_devices > 0 ? `, ${L.free_devices} thiết bị` : ''}</small></td><td class="pay-price"><b>0 VNĐ</b></td><td></td></tr>
       <tr><td><b>Pro 3 tháng</b></td><td class="pay-price"><b>499.000 VNĐ</b></td><td><code>3m</code></td></tr>
       <tr class="pay-hot"><td><b>Doanh nghiệp (1 năm)</b><span class="pay-off">-50%</span></td><td class="pay-price"><s>3.980.000 VNĐ</s><b>1.990.000 VNĐ</b></td><td><code>biz</code></td></tr>
     </table>
@@ -328,8 +332,9 @@
     <div class="pay-msg">Tin nhắn thanh toán như sau: <b>Email + mã gói</b><br>(Ví dụ: <b>hscl.io@gmail.com 3m</b>)</div>
     <div class="pay-zalo">Liên hệ Zalo <a href="https://zalo.me/1683540312005804068" target="_blank" rel="noopener noreferrer"><b>TT bồi dưỡng nghiệp vụ KSXD ĐN</b></a> để được dùng bản PRO</div></div>`;
   async function promoModal() {
-    const box = h('div');
-    const dlg = modal('Thông tin khuyến mãi', h('div', { html: PAY_HTML }), h('p', { class: 'small' }, 'Nội dung chuyển khoản: ', h('b', {}, (ME.email || 'email đăng ký') + ' + mã gói'), '. Sau khi được kích hoạt, tải lại trang.'), box);
+    const box = h('div'), pay = h('div', { html: payHtml(lim()) });
+    if (ME.guest && /^https?:/.test(API)) fetch(API + '/api/limits').then((r) => r.json()).then((x) => { limits = { ...limits, ...x }; pay.innerHTML = payHtml(limits); }).catch(() => { /* máy chủ đang ngủ: dùng mặc định */ });
+    const dlg = modal('Thông tin khuyến mãi', pay, h('p', { class: 'small' }, 'Nội dung chuyển khoản: ', h('b', {}, (ME.email || 'email đăng ký') + ' + mã gói'), '. Sau khi được kích hoạt, tải lại trang.'), box);
     dlg.classList.add('promo-dlg');
     let j = {};
     try { const r = await fetch('/data/khuyen-mai.json', { cache: 'no-store' }); if (r.ok) j = await r.json(); } catch (e) { /* dùng mặc định */ }
@@ -461,10 +466,10 @@
   // ---------- chuyển dữ liệu dùng thử lên tài khoản ----------
   async function importLocal() {
     const order = CAT.templates.map((t) => t.code);
-    let np = 0, nd = 0, bad = 0;
+    let np = 0, nd = 0, bad = 0, badTpl = 0;
     if (!ME.pro && ME.role !== 'admin') {
       const have = (await api('GET', '/projects')).filter((p) => p.owned).length;
-      if (have + QLLocal.count() > 2) throw new Error('Bản miễn phí chỉ được 2 dự án, không đủ chỗ để chuyển. Mua bản quyền rồi chuyển.');
+      if (have + QLLocal.count() > lim().free_projects) throw new Error(`Bản miễn phí chỉ được ${lim().free_projects} dự án, không đủ chỗ để chuyển. Mua bản quyền rồi chuyển.`);
     }
     for (const x of QLLocal.dump()) {
       const p = await api('POST', '/projects', { name: x.project.name, data: x.project.data }); np++;
@@ -475,9 +480,12 @@
           nd++;
         } catch (e) { bad++; }
       }
+      for (const [code, m] of Object.entries(x.templates || {})) {   // mẫu Word riêng của dự án
+        try { await api('PUT', `/projects/${p.id}/templates/${code}`, { name: m.name, content: m.content }); } catch (e) { badTpl++; }
+      }
     }
     QLLocal.clear();
-    toast(`Đã chuyển ${np} dự án, ${nd} biên bản lên tài khoản.` + (bad ? ` ${bad} biên bản chưa chuyển được; bản gốc vẫn còn trong trình duyệt (khóa qlcl_local_v1_backup).` : ''), !!bad);
+    toast(`Đã chuyển ${np} dự án, ${nd} biên bản lên tài khoản.` + (bad ? ` ${bad} biên bản chưa chuyển được; bản gốc vẫn còn trong trình duyệt (khóa qlcl_local_v1_backup).` : '') + (badTpl ? ` ${badTpl} mẫu Word chưa chuyển được, hãy tải lên lại.` : ''), !!(bad || badTpl));
   }
 
   // ---------- danh sách dự án ----------
@@ -487,7 +495,7 @@
       const name = input.value.trim(); if (!name) return toast('Nhập tên dự án.', true);
       try {
         const full = await api('GET', '/projects/' + p.id);   // PUT ghi đè data nên phải lấy bản đầy đủ trước
-        await api('PUT', '/projects/' + p.id, { name, data: full.data, version: (p.data && p.data._iv) || 0 });
+        await api('PUT', '/projects/' + p.id, { name, data: full.data, version: (full.data && full.data._iv) || 0 });
         d.close(); toast('Đã đổi tên dự án.'); done();
       } catch (e) { fail(e); }
     };
@@ -662,7 +670,7 @@
         printRoot.innerHTML = ''; prev.hidden = !docs.length;
         if (locked) prev.replaceChildren(h('ul', {}, docs.map((d) => h('li', {}, `${d.template_code} · ${d.number || '(chưa có số)'} ${d.label}`))));
         else prev.innerHTML = pages;
-        info.textContent = docs.length ? `${docs.length} biên bản sẵn sàng, xếp theo nhóm và số biên bản.` + (locked ? ' Bản miễn phí: mỗi lần in hoặc xuất tính 1 lượt, tối đa 10 biên bản.' : '') : 'Không có biên bản nào khớp lựa chọn.';
+        info.textContent = docs.length ? `${docs.length} biên bản sẵn sàng, xếp theo nhóm và số biên bản.` + (locked ? ` Bản miễn phí: mỗi lần in hoặc xuất tính 1 lượt, tối đa ${lim().free_pages} biên bản.` : '') : 'Không có biên bản nào khớp lựa chọn.';
         printBtn.disabled = !docs.length; wordBtn.disabled = !ME.guest && !docs.length;
       } catch (e) { fail(e); }
     };

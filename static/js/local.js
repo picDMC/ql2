@@ -140,7 +140,7 @@
     me: ME, handle,
     count: () => load().projects.filter((x) => !x.deleted).length,
     // Dữ liệu dùng thử để chuyển lên tài khoản: [{project, documents}]
-    dump: () => { const S = load(); return S.projects.filter((x) => !x.deleted).map((x) => exportOf(S, x)); },
+    dump: () => { const S = load(); return S.projects.filter((x) => !x.deleted).map((x) => ({ ...exportOf(S, x), templates: clone(x.mau || {}) })); },
     clear: () => { try { localStorage.setItem(KEY + '_backup', localStorage.getItem(KEY) || ''); localStorage.removeItem(KEY); } catch (e) { /* bỏ qua */ } mem = null; },
     PARTIES,
   };

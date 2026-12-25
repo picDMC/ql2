@@ -319,7 +319,7 @@
       });
       const list = el('div', 'dx-sugs');
       let found = [];
-      const domOf = (p) => [...body.querySelectorAll('.dx-p')].find((x) => pmap.get(x) === p);
+      const domOf = (p) => [...page.querySelectorAll('.dx-p')].find((x) => pmap.get(x) === p);
       const mark = () => {   // tô vàng các chỗ được gợi ý
         if (!window.Highlight || !CSS.highlights) return;
         const hl = new Highlight();

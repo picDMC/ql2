@@ -19,7 +19,7 @@ services:
         value: DENY
       - path: /*
         name: Content-Security-Policy
-        value: object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+        value: script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
       - path: /*
         name: Referrer-Policy
         value: strict-origin-when-cross-origin

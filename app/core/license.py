@@ -39,6 +39,13 @@ def profiles():
     return [_norm(r) for r in db.all_(f'SELECT {_BASE_COLS}, {_PRO_COLS} FROM public.profiles ORDER BY name')]
 
 
+def limits():
+    """Hạn mức các gói để giao diện hiển thị đúng khi đổi biến môi trường (thiết bị: 0 = không giới hạn)."""
+    from . import devices
+    return {'free_projects': FREE_PROJECTS, 'free_exports': FREE_EXPORTS, 'free_pages': FREE_PAGES, 'free_members': MEMBER_LIMITS['free'],
+            'pro_members': MEMBER_LIMITS['pro'], 'free_devices': devices.FREE_DEVICES, 'pro_devices': devices.DEVICE_LIMIT}
+
+
 def is_pro(user):
     return user['role'] == 'admin' or bool(user.get('pro'))
 

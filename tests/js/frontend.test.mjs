@@ -58,3 +58,21 @@ test('mở web (khách): dựng được bảng tính, không lỗi script', asy
   assert.deepEqual(errors, []);
   w.close();
 });
+
+test('hai người cùng sửa: gộp khi khác dòng, trùng dòng hoặc cùng chèn/xóa thì phải hỏi', () => {
+  const { w } = browser(['js/render.js', 'js/sheets.js']);
+  const { mergeRows, mergeKeys } = w.QLSheets, row = (s) => ({ ten: s }), names = (x) => x && x.out.map((r) => r.ten).join('');
+  const go = (a, b, c) => names(mergeRows([...a].map(row), [...b].map(row), [...c].map(row)));
+  assert.equal(go('ABC', 'XBC', 'ABY'), 'XBY');        // mỗi người một dòng
+  assert.equal(go('ABC', 'XBC', 'YBC'), null);         // cùng một dòng
+  assert.equal(go('ABC', 'AXBC', 'ABCY'), 'AXBCY');    // chèn giữa + thêm cuối
+  assert.equal(go('ABC', 'ABCX', 'YABC'), 'YABCX');
+  assert.equal(go('ABC', 'ABCX', 'ABCY'), 'ABCXY');    // cùng thêm cuối: giữ cả hai
+  assert.equal(go('ABC', 'BC', 'ABY'), null);          // xóa dòng trên, người kia sửa dòng dưới: không gộp nhầm
+  assert.equal(go('ABCD', 'ABD', 'XBCD'), 'XBD');
+  assert.equal(go('ABCD', 'ABD', 'XABCD'), null);
+  const auto = mergeRows([{ ten: 'A', stt: '1', ngay_lm: '1', _d: '1' }], [{ ten: 'A', stt: '2', ngay_lm: '2', _d: '2' }], [{ ten: 'B', stt: '1', ngay_lm: '1', _d: '1' }], true);
+  assert.equal(names(auto), 'B');                      // STT, ngày tự điền không tính là sửa
+  assert.equal(JSON.stringify(mergeKeys({ a: 1, b: 1 }, { a: 2, b: 1 }, { a: 1, c: 3 })), JSON.stringify({ out: { a: 2, c: 3 }, got: true }));
+  assert.equal(mergeKeys({ a: 1 }, { a: 2 }, { a: 3 }), null);
+});

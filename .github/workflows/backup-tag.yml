@@ -27,6 +27,11 @@ jobs:
             echo "Tag $TAG đã tồn tại, bỏ qua."
             exit 0
           fi
+          # Code không đổi so với một tag sao lưu đã có thì không tạo thêm tag trùng
+          if git ls-remote --tags origin | grep "refs/tags/backup-${{ matrix.branch }}-" | grep -q "^$(git rev-parse HEAD)"; then
+            echo "Commit này đã có tag sao lưu, bỏ qua."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag -a "$TAG" -m "Auto backup nhánh ${{ matrix.branch }}"

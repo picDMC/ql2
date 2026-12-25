@@ -77,6 +77,12 @@ def ping():
     return {'ok': True}
 
 
+@router.get('/limits')
+def plan_limits():
+    """Hạn mức công khai của các gói (bảng giá cho khách chưa đăng nhập)."""
+    return license.limits()
+
+
 @router.get('/catalog')
 def catalog(_u=Depends(current_user)):
     return Response(_CATALOG_JSON, media_type='application/json')
@@ -84,7 +90,7 @@ def catalog(_u=Depends(current_user)):
 
 @router.get('/auth/me')
 def me(request: Request, u=Depends(current_user)):
-    return {'user': {**user_out(u), 'manage_users': is_system_admin(request)}}
+    return {'user': {**user_out(u), 'manage_users': is_system_admin(request), 'limits': license.limits()}}
 
 
 @router.get('/my-devices')
