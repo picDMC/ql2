@@ -113,6 +113,12 @@
   }
   // ---------- bộ nhớ đệm: bấm là hiện ngay, dữ liệu mới tải ngầm ----------
   const STORE = 'qlcl_cache';   // hồ sơ + danh sách dự án của lần trước, để mở web là thấy ngay
+  const SNAP = 'qlcl_snap';     // bản chụp dự án mở gần nhất: hiện ngay (chỉ đọc) trong lúc máy chủ đang thức dậy
+  function readSnap(id) {
+    try { const s = JSON.parse(localStorage.getItem(SNAP) || 'null'); return s && s.uid === uidNow() && s.id === id ? JSON.parse(s.text) : null; } catch (e) { return null; }
+  }
+  function writeSnap(id, text) { try { localStorage.setItem(SNAP, JSON.stringify({ uid: uidNow(), id, text })); } catch (e) { /* đầy/bị chặn */ } }
+  const dropSnap = () => { try { localStorage.removeItem(SNAP); } catch (e) { /* bị chặn */ } };
   const cache = new Map();      // url -> { t: lúc tải, p: Promise<chuỗi JSON> }
   let cacheUid = '';
   const uidNow = () => { const s = Auth.session(); return (s && s.user && s.user.id) || ''; };
@@ -128,7 +134,7 @@
   function dropCache(all) {
     cache.clear();
     try {
-      if (all) return localStorage.removeItem(STORE);
+      if (all) { dropSnap(); return localStorage.removeItem(STORE); }
       const s = readStore(); if (s && s.projects) { delete s.projects; localStorage.setItem(STORE, JSON.stringify(s)); }
     } catch (e) { /* bị chặn */ }
   }
@@ -137,6 +143,8 @@
     entry.p = send('GET', url, undefined, quiet).then((j) => {
       const text = JSON.stringify(j);
       if (url === '/projects' && cache.get(url) === entry) writeStore({ projects: text });
+      const m = /^\/projects\/([^/?]+)$/.exec(url);
+      if (m && cache.get(url) === entry) writeSnap(m[1], text);
       return text;
     });
     cache.set(url, entry);
@@ -276,7 +284,7 @@
     d.addEventListener('mousedown', (e) => { if (e.target !== d || d.querySelector('input[type=text]')) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
     document.body.append(d); d.showModal(); return d;
   }
-  async function signOutNow() { dropCache(true); clearDraft(); await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
+  async function signOutNow() { await api('DELETE', '/my-devices/current').catch(() => {}); dropCache(true); clearDraft(); await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
   function accountModal() {
     const admin = ME.role === 'admin', pro = admin || !!ME.pro;
     const words = String(ME.name || ME.email || '?').trim().split(/\s+/);
@@ -310,11 +318,11 @@
     <div class="pay-head"><b>Nâng cấp Pro</b><span>Không giới hạn dự án · xuất/in không giới hạn · 20 thành viên/dự án · 2 thiết bị</span></div>
     <table class="pay-plans">
       <tr><td><b>Free</b><small>2 dự án, 3 lần xuất/ngày, 10 trang, 2 thành viên, 1 thiết bị</small></td><td class="pay-price"><b>0 VNĐ</b></td><td></td></tr>
-      <tr><td><b>Pro 3 tháng</b></td><td class="pay-price"><b>499.000 VNĐ</b></td><td><code>3T</code></td></tr>
-      <tr class="pay-hot"><td><b>Doanh nghiệp</b><span class="pay-off">-50%</span></td><td class="pay-price"><s>3.980.000 VNĐ</s><b>1.990.000 VNĐ</b></td><td><code>DN</code></td></tr>
+      <tr><td><b>Pro 3 tháng</b></td><td class="pay-price"><b>499.000 VNĐ</b></td><td><code>3m</code></td></tr>
+      <tr class="pay-hot"><td><b>Doanh nghiệp (1 năm)</b><span class="pay-off">-50%</span></td><td class="pay-price"><s>3.980.000 VNĐ</s><b>1.990.000 VNĐ</b></td><td><code>biz</code></td></tr>
     </table>
     <div class="pay-qr"><img src="/qr-techcombank.png" alt="QR chuyển khoản Techcombank"><div><span>Quét mã QR bằng app ngân hàng, hoặc chuyển khoản thủ công:</span><b>Techcombank</b><span class="pay-stk">2786 2786 2786</span><span>HKD BỒI DƯỠNG NGHIỆP VỤ KỸ SƯ XÂY DỰNG ĐÀ NẴNG</span></div></div>
-    <div class="pay-msg">Tin nhắn thanh toán như sau: <b>Email + mã gói</b><br>(Ví dụ: <b>hscl.io@gmail.com 3T</b>)</div>
+    <div class="pay-msg">Tin nhắn thanh toán như sau: <b>Email + mã gói</b><br>(Ví dụ: <b>hscl.io@gmail.com 3m</b>)</div>
     <div class="pay-zalo">Liên hệ Zalo <a href="https://zalo.me/1683540312005804068" target="_blank" rel="noopener noreferrer"><b>TT bồi dưỡng nghiệp vụ KSXD ĐN</b></a> để được dùng bản PRO</div></div>`;
   async function promoModal() {
     const box = h('div');
@@ -477,7 +485,7 @@
       const name = input.value.trim(); if (!name) return toast('Nhập tên dự án.', true);
       try {
         const full = await api('GET', '/projects/' + p.id);   // PUT ghi đè data nên phải lấy bản đầy đủ trước
-        await api('PUT', '/projects/' + p.id, { name, data: full.data });
+        await api('PUT', '/projects/' + p.id, { name, data: full.data, version: (p.data && p.data._iv) || 0 });
         d.close(); toast('Đã đổi tên dự án.'); done();
       } catch (e) { fail(e); }
     };
@@ -571,6 +579,21 @@
 
   // ---------- trang dự án ----------
   async function projectPage(id, tab, pre) {
+    const url = '/projects/' + id;
+    const snap = tab === 'sheet' && !pre && !ME.guest && !cache.has(url) && readSnap(id);
+    // Máy chủ trả lời trong 1,5 giây thì vẽ bình thường; chậm hơn mới hiện bản đã lưu trên máy (chỉ đọc để không ghi đè)
+    const at = location.hash, fresh = snap ? load(url) : null;
+    const slow = fresh && await Promise.race([fresh.then(() => false, () => false), new Promise((ok) => setTimeout(ok, 1500, true))]);
+    if (location.hash !== at) return;   // người dùng đã chuyển trang trong lúc chờ
+    if (slow) {
+      setTitle(snap.name); ownsCur = false;
+      cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, sampleProject, acctMenu, prefetch, canWrite: false, exportDocs, themeBtn, userBox, needLogin }, snap);
+      toast('Đang tải...');
+      fresh.then(() => { if (location.hash === at) route(); }).catch((e) => {
+        if (e.status === 403 || e.status === 404) { dropSnap(); if (location.hash === at) route(); } else fail(e);
+      });
+      return;
+    }
     // Gọi song song thông tin dự án và dữ liệu của tab để giảm thời gian chờ
     const extra = !['sheet', 'print', 'settings', 'comments'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
     const [proj, data] = await Promise.all([pre || api('GET', '/projects/' + id), extra]);
@@ -748,7 +771,7 @@
       h('div', { class: 'card' }, h('h3', {}, 'Nhân sự ký biên bản'), h('p', { class: 'muted small' }, 'Biên bản mới tự điền sẵn người của từng bên.'), ns,
         owner ? h('button', { class: 'btn alt sm', on: { click: () => { d.nhan_su.push({ party: 'tvgs', ho_ten: '', chuc_vu: '' }); drawNS(); } } }, 'Thêm người') : null),
       owner ? h('div', { class: 'bar' },
-        h('button', { class: 'btn', on: { click: async () => { try { await api('PUT', `/projects/${proj.id}`, { name: name.value, data: d }); setTitle(name.value.trim()); toast('Đã lưu thông tin dự án.'); } catch (e) { fail(e); } } } }, 'Lưu thông tin dự án'),
+        h('button', { class: 'btn', on: { click: async () => { try { const r = await api('PUT', `/projects/${proj.id}`, { name: name.value, data: d, version: proj.data._iv || 0 }); if (r && r.data) d._iv = proj.data._iv = r.data._iv; setTitle(name.value.trim()); toast('Đã lưu thông tin dự án.'); } catch (e) { fail(e); } } } }, 'Lưu thông tin dự án'),
         h('button', { class: 'btn alt', on: { click: () => download(`/projects/${proj.id}/export`).catch(fail) } }, 'Tải bản sao lưu (JSON)'),
         h('button', { class: 'btn bad', on: { click: async () => { if (!confirm('Xóa dự án này? Biên bản bên trong không còn truy cập được.')) return; try { await api('DELETE', '/projects/' + proj.id); location.hash = '#/projects'; } catch (e) { fail(e); } } } }, 'Xóa dự án'))
         : h('button', { class: 'btn alt', on: { click: () => download(`/projects/${proj.id}/export`).catch(fail) } }, 'Tải bản sao lưu (JSON)'));
