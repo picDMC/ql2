@@ -75,7 +75,7 @@ Chạy thêm `scripts/migrations/005_license.sql` **trước khi deploy**. Nên 
 | Số dự án | 2 (cục bộ) | 2 | ∞ | ∞ |
 | Xuất, in | In thử có đóng dấu chìm, 10 biên bản | 3 lần/ngày, 10 biên bản/lần | ∞ | ∞ |
 | Mời thành viên / dự án | ✗ | 2 | 20 | ∞ |
-| Thiết bị cùng lúc | – | 1 | 2 | ∞ |
+| Thiết bị cùng lúc (đăng nhập sau đẩy máy trước ra) | – | 1 | 2 | ∞ |
 
 2. **Vai trò trong dự án**: Quản trị dự án được sửa hồ sơ, quản lý thành viên; CĐT, TVQLDA, TVGS xem và bình luận; vai trò khác chỉ xem. Chỉ người tạo (hoặc admin) được xóa dự án.
 3. **Admin hệ thống** chỉ theo `ADMIN_EMAILS`: menu Người dùng, xem mọi dự án (ghi `audit` hành động `admin_view`).

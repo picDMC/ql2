@@ -106,6 +106,13 @@ def device_logout(request: Request, u=Depends(current_user)):
     return {'ok': True}
 
 
+@router.post('/my-devices/use-here')
+def device_use_here(request: Request, u=Depends(current_user)):
+    from ..core import devices
+    devices.use_here(u['id'], request)
+    return {'ok': True}
+
+
 @router.post('/export-slot')
 def export_slot(u=Depends(current_user)):
     return license.export_slot(u)

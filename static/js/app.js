@@ -206,9 +206,22 @@
     if (asText && r.ok) return r.text();
     let j = null; try { j = await r.json(); } catch { /* không có thân JSON */ }
     if (r.status === 401) { ME = null; dropCache(true); await Auth.signOut(); location.hash = '#/login'; route(); }
+    if (j && j.code === 'device') deviceDialog(j.error);
     if (!r.ok) { const e = new Error((j && (j.error || j.detail)) || 'Có lỗi xảy ra.'); e.status = r.status; e.body = j; throw e; }
     return j;
   }
+  // Máy khác vừa đăng nhập nên máy này bị ngắt: phần đang sửa vẫn còn trên màn hình, bấm "Dùng tiếp" là lưu tiếp được
+  function deviceDialog(text) {
+    if (document.querySelector('dialog.device-dlg')) return;
+    const d = h('dialog', { class: 'xl-dialog name-dlg device-dlg' }, h('h3', {}, 'Đang dùng ở thiết bị khác'),
+      h('p', {}, text), h('p', { class: 'muted small' }, 'Phần chưa lưu vẫn còn trên màn hình. Nếu không phải bạn đăng nhập, hãy đổi mật khẩu.'),
+      h('div', { class: 'bar' }, h('button', { type: 'button', class: 'btn', on: { click: async () => {
+        try { await send('POST', '/my-devices/use-here'); d.close(); if (canWrite() && document.querySelector('.xl-page, .editor-head')) window.dispatchEvent(new Event('ql-resume')); else route(); } catch (e) { fail(e); }
+      } } }, 'Dùng tiếp trên máy này'), h('button', { type: 'button', class: 'btn alt', on: { click: () => d.close() } }, 'Để sau')));
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d); d.showModal();
+  }
+  const kicked = (e) => !!(e.body && e.body.code === 'device');
   // Tải file có kèm token (liên kết <a href> thường không gửi được header Authorization)
   async function download(url) {
     const j = await api(isGuest() ? 'GET' : 'POST', url);
@@ -220,7 +233,7 @@
     const t = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status' }, msg);
     ([...document.querySelectorAll('dialog:modal')].pop() || document.body).append(t); setTimeout(() => t.remove(), bad ? 6000 : 3000);
   }
-  const fail = (e) => toast(e.message, true);
+  const fail = (e) => { if (!kicked(e)) toast(e.message, true); };   // bị ngắt do máy khác: đã có hộp thoại riêng
   const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString('vi-VN') : '');
   const tplByCode = (c) => CAT.templates.find((t) => t.code === c);
   const partyName = (p) => R.PARTY[p] || p;
@@ -597,7 +610,7 @@
       cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, sampleProject, acctMenu, prefetch, canWrite: false, exportDocs, themeBtn, userBox, needLogin }, snap);
       toast('Đang đồng bộ dữ liệu mới, tạm thời chỉ xem…');
       load(url).then(() => { if (location.hash === at) route(); }).catch((e) => {
-        if (e.status === 403 || e.status === 404) { dropSnap(); if (location.hash === at) route(); } else fail(e);
+        if (!kicked(e) && (e.status === 403 || e.status === 404)) { dropSnap(); if (location.hash === at) route(); } else fail(e);
       });
       return;
     }
@@ -848,7 +861,8 @@
           banner.replaceChildren(h('div', { class: 'card' }, h('b', {}, e.message), h('div', { class: 'bar', style: 'margin-top:8px' },
             h('button', { class: 'btn', on: { click: () => { drop(); docPage(id); } } }, 'Tải bản mới nhất (bỏ thay đổi của tôi)'),
             h('button', { class: 'btn alt', on: { click: () => { doc.version = e.body.current.version; blocked = false; banner.replaceChildren(); save(); } } }, 'Giữ bản của tôi và ghi đè'))));
-        } else if (e.status === 403 || e.status === 404) { blocked = true; setBadge('fail', 'Không lưu được'); fail(e); }
+        } else if (kicked(e)) { setBadge('fail', 'Máy này đang tạm ngắt, chưa lưu'); }
+        else if (e.status === 403 || e.status === 404) { blocked = true; setBadge('fail', 'Không lưu được'); fail(e); }
         else { setBadge('fail', 'Mất kết nối, tự thử lại sau 5 giây'); retry = setTimeout(save, 5000); }
       }
       saving = false;
@@ -856,7 +870,8 @@
     }
     const onUnload = (e) => { if (dirty || saving) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', onUnload);
-    cleanup = () => { window.removeEventListener('beforeunload', onUnload); if (dirty) save(); };
+    window.addEventListener('ql-resume', save);
+    cleanup = () => { window.removeEventListener('beforeunload', onUnload); window.removeEventListener('ql-resume', save); if (dirty) save(); };
 
     try {
       const raw = JSON.parse(localStorage.getItem(key) || 'null');
@@ -1099,7 +1114,7 @@
       return await projectsPage();
     } catch (e) {
       if (e.status === 401) return;
-      if (restored === '#/' + parts.join('/') && (e.status === 403 || e.status === 404)) { restored = ''; saveLast(''); location.hash = '#/projects'; return; }
+      if (!kicked(e) && restored === '#/' + parts.join('/') && (e.status === 403 || e.status === 404)) { restored = ''; saveLast(''); location.hash = '#/projects'; return; }
       root.replaceChildren(h('div', { class: 'wrap' }, h('div', { class: 'card' }, h('p', { class: 'err' }, e.message), h('a', { href: '#/projects' }, 'Về danh sách dự án'))));
     }
   }

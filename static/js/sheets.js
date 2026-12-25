@@ -556,6 +556,7 @@
             try { if (tries < 3 && await resync()) return push(tries + 1); blocked = true; return askConflict(); }
             catch (x) { err = x; }   // không tải được bản mới: thử lại sau như lỗi mạng
           }
+          if (err.body && err.body.code === 'device') return setBadge('fail', 'Máy này đang tạm ngắt, chưa lưu');   // đợi người dùng bấm "Dùng tiếp" hoặc sửa tiếp
           setBadge('fail', 'Chưa lưu được'); clearTimeout(timer); timer = setTimeout(save, 5000);
           fail(err);
         }
@@ -592,7 +593,7 @@
     }
     const onUnload = (e) => { if (dirty || infoDirty) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', onUnload);
-    window.addEventListener('pagehide', keepDraft); document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('ql-resume', save); window.addEventListener('pagehide', keepDraft); document.addEventListener('visibilitychange', onHide);
 
     const stage = h('div', { class: 'xl-stage' });
     const tabs = h('nav', { class: 'xl-tabs', role: 'tablist' });
@@ -1585,7 +1586,7 @@
     const provSel = h('select', { 'aria-label': 'Tỉnh/thành phố', title: owner ? 'Tỉnh/thành (ghi ở nơi lập biên bản)' : 'Chỉ quản trị viên được đổi tỉnh/thành', disabled: !owner, on: { change: (e) => { proj.data.tinh_thanh = e.target.value; changed(true); if (current === 'thongtin') draw(); } } },
       provinceOptions(proj.data.tinh_thanh, 'Tỉnh/thành'));
     const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
-    const saveNow = async () => { if (grid) grid.flush(); if (draft) return saveNew(); if (blocked && askAgain) return askAgain(); await save(); if (!blocked) toast('Đã lưu.'); refocus(); };
+    const saveNow = async () => { if (grid) grid.flush(); if (draft) return saveNew(); if (blocked && askAgain) return askAgain(); await save(); if (!blocked && !dirty && !infoDirty) toast('Đã lưu.'); refocus(); };
     saveBtn = !canEdit ? null : btn(IC.save, ME && ME.guest ? 'Lưu ngay (đang dùng thử: lưu trên trình duyệt này)' : 'Lưu lên đám mây', saveNow, 'Lưu', draft && (bang.tiendo.length || bang.vatlieu.length) ? 'need' : '');
     let pageEl = null;
     const onKey = (e) => {
@@ -1671,7 +1672,7 @@
     // Dựng sẵn sheet Danh mục HS khi máy rảnh để lần bấm đầu tiên cũng nhanh (Tiến độ luôn dựng mới lúc mở nên không dựng trước)
     const warm = setTimeout(() => { if (!panes.has('vl')) build('vl'); }, 600);
 
-    return async () => { clearTimeout(warm); panes.forEach((p) => { if (p.grid) p.grid.destroy(); if (p.destroy) p.destroy(); }); keepDraft(); window.removeEventListener('pagehide', keepDraft); document.removeEventListener('visibilitychange', onHide); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); document.removeEventListener('keydown', onKey); await Promise.all([...panes.values()].map((p) => p.flush && p.flush())); await save(); };
+    return async () => { clearTimeout(warm); panes.forEach((p) => { if (p.grid) p.grid.destroy(); if (p.destroy) p.destroy(); }); keepDraft(); window.removeEventListener('ql-resume', save); window.removeEventListener('pagehide', keepDraft); document.removeEventListener('visibilitychange', onHide); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); document.removeEventListener('keydown', onKey); await Promise.all([...panes.values()].map((p) => p.flush && p.flush())); await save(); };
   }
 
   window.QLSheets = { page, parseValue, docFromRow, mergeRows, mergeKeys, PROVINCES };

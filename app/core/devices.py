@@ -27,6 +27,10 @@ _OK_TTL = float(os.getenv('DEVICE_CHECK_TTL', '30'))   # thiết bị vừa đư
 _allowed = {}
 
 
+class DeviceReplaced(HTTPException):
+    code = 'device'   # giao diện nhận ra để hỏi "Dùng tiếp trên máy này"
+
+
 def device_id(request: Request):
     # Ưu tiên session_id trong token (Supabase ký, mỗi lần đăng nhập một mã): sửa/chép X-Device-Id không lách được giới hạn.
     # Token đã được xác thực ở current_user trước khi gọi tới đây.
@@ -64,6 +68,7 @@ def touch(uid, request: Request):
         if len(_seen) > 5000:
             _seen.clear()
         _seen[(uid, did)] = now
+        _recheck(uid)
     except Exception:  # noqa: BLE001
         log.warning('Không ghi nhận được thiết bị', exc_info=True)
 
@@ -77,9 +82,9 @@ def _prune(uid):
 
 
 def enforce(uid, request: Request, limit):
-    """Trong các thiết bị hoạt động DEVICE_IDLE_MIN phút gần đây, chỉ `limit` thiết bị vào sớm nhất được dùng. Lỗi CSDL => không chặn."""
+    """Trong các thiết bị hoạt động DEVICE_IDLE_MIN phút gần đây, `limit` thiết bị đăng nhập SAU CÙNG được dùng, máy cũ hơn bị ngắt. Lỗi CSDL => không chặn."""
     from datetime import datetime, timedelta, timezone
-    if limit <= 0 or request.url.path.endswith(('/auth/me', '/my-devices', '/my-devices/current')):
+    if limit <= 0 or request.url.path.endswith(('/auth/me', '/my-devices', '/my-devices/current', '/my-devices/use-here')):
         return
     did = device_id(request)
     if did:
@@ -87,7 +92,7 @@ def enforce(uid, request: Request, limit):
             return
         try:
             since = (datetime.now(timezone.utc) - timedelta(minutes=DEVICE_IDLE_MIN)).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
-            ids = [r['device_id'] for r in db.all_('select device_id from public.user_devices where user_id = %s and last_seen >= %s order by first_seen', (uid, since))]
+            ids = [r['device_id'] for r in db.all_('select device_id from public.user_devices where user_id = %s and last_seen >= %s order by first_seen desc', (uid, since))]
         except Exception:  # noqa: BLE001
             log.warning('Không kiểm tra được số thiết bị', exc_info=True)
             return
@@ -97,7 +102,22 @@ def enforce(uid, request: Request, limit):
             _allowed[(uid, did)] = time.monotonic() + _OK_TTL
         if did not in ids[limit:]:
             return
-    raise HTTPException(403, f'Tài khoản chỉ dùng cùng lúc trên {limit} thiết bị. Ngừng dùng thiết bị khác {DEVICE_IDLE_MIN} phút rồi thử lại.')
+    raise DeviceReplaced(403, f'Tài khoản vừa đăng nhập ở thiết bị khác (gói này dùng cùng lúc {limit} thiết bị) nên máy này tạm ngắt.')
+
+
+def use_here(uid, request: Request):
+    """Người dùng chọn "Dùng tiếp trên máy này": coi như vừa đăng nhập lại, máy khác bị ngắt."""
+    did, t = device_id(request), now_iso()
+    if did:
+        db.run('insert into public.user_devices (user_id, device_id, label, first_seen, last_seen) values (%s,%s,%s,%s,%s) '
+               'on conflict (user_id, device_id) do update set first_seen = excluded.first_seen, last_seen = excluded.last_seen', (uid, did, label(request), t, t))
+        _recheck(uid)
+
+
+def _recheck(uid):
+    """Bỏ kết quả kiểm tra đã nhớ của người dùng này để máy cũ bị ngắt ngay, không đợi hết hạn nhớ."""
+    for k in [k for k in list(_allowed) if k[0] == uid]:
+        _allowed.pop(k, None)
 
 
 def forget(uid, did):

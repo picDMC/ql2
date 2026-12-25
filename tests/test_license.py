@@ -21,7 +21,12 @@ def test_ban_quyen(client):
     dev = [u] + [{**u, 'X-Device-Id': f'device-000{i}'} for i in range(1, 3)]
     assert c.post('/api/projects', headers=dev[0], json={'name': 'DA 3'}).status_code == 200
     assert c.post('/api/export-slot', headers=dev[1]).json()['max_pages'] is None
-    assert c.get('/api/projects', headers=dev[2]).status_code == 403
+    assert c.get('/api/projects', headers=dev[2]).status_code == 200                                    # máy vào sau được dùng
+    out = c.get('/api/projects', headers=dev[0])
+    assert out.status_code == 403 and out.json()['code'] == 'device'                                    # máy vào sớm nhất bị đẩy ra ngay
+    assert c.get('/api/projects', headers=dev[1]).status_code == 200                                    # Pro: 2 thiết bị
+    assert c.post('/api/my-devices/use-here', headers=dev[0]).status_code == 200                        # dùng tiếp trên máy này
+    assert [c.get('/api/projects', headers=d).status_code for d in dev] == [200, 403, 200]
     rows = c.get('/api/projects', headers=dev[0]).json()
     assert rows and all(r['can_edit'] for r in rows)
 
@@ -44,7 +49,8 @@ def test_han_muc_free(client):
     assert c.post(url, headers=chu, json={'email': 'tv1@test.vn'}).status_code == 200
     assert c.post(url, headers=chu, json={'email': 'tv2@test.vn'}).status_code == 402                   # lời mời chờ cũng chiếm chỗ
     assert c.post(url, headers=chu, json={'email': 'tv0@test.vn', 'party': 'tvgs'}).status_code == 200   # đổi vai trò không tính thêm
-    assert c.get('/api/projects', headers={**chu, 'X-Device-Id': 'may-thu-hai'}).status_code == 403     # Free: 1 thiết bị
+    assert c.get('/api/projects', headers={**chu, 'X-Device-Id': 'may-thu-hai'}).status_code == 200     # Free: 1 thiết bị, máy sau đẩy máy trước
+    assert c.get('/api/projects', headers=chu).status_code == 403
 
 
 def test_loi_moi(client):

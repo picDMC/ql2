@@ -37,7 +37,8 @@ app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 # Giao diện đọc lỗi ở khóa `error` (giữ nguyên như bản trước); `detail` giữ cho tương thích chuẩn FastAPI.
 @app.exception_handler(StarletteHTTPException)
 async def _http_exc(_request, exc):
-    return JSONResponse(status_code=exc.status_code, content={'error': exc.detail, 'detail': exc.detail}, headers=getattr(exc, 'headers', None))
+    return JSONResponse(status_code=exc.status_code, content={'error': exc.detail, 'detail': exc.detail, **({'code': exc.code} if hasattr(exc, 'code') else {})},
+                        headers=getattr(exc, 'headers', None))
 
 
 @app.exception_handler(RequestValidationError)
