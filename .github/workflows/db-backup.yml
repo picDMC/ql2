@@ -1,0 +1,30 @@
+name: Backup database
+
+# Cần 2 secret (Settings → Secrets and variables → Actions):
+#   DATABASE_URL (Session pooler của Supabase), BACKUP_PASSPHRASE (mật khẩu mã hóa, tự đặt và cất kỹ).
+# Giải mã: gpg -d qlcl.sql.gz.gpg | gunzip > qlcl.sql
+on:
+  schedule:
+    - cron: '0 18 * * *'   # 01:00 giờ VN
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Dump, nén, mã hóa
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" && test -n "$PASS"
+          docker run --rm -e DATABASE_URL postgres:17 sh -c 'pg_dump "$DATABASE_URL" --schema=public --no-owner' \
+            | gzip | gpg --batch --symmetric --cipher-algo AES256 --passphrase "$PASS" -o qlcl.sql.gz.gpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ github.run_id }}
+          path: qlcl.sql.gz.gpg
+          retention-days: 30

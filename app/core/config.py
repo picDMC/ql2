@@ -16,7 +16,7 @@ ALLOWED_ORIGINS += [o for o in ('https://hscl.io.vn', 'https://www.hscl.io.vn', 
 if os.getenv('ALLOW_LOCAL_ORIGINS', '').strip() == '1':   # chạy thử trên máy
     ALLOWED_ORIGINS += ['http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:3000']
 
-# XFF_TRUSTED_HOPS: số lớp proxy tin cậy (Render đứng một mình = 1). 0 = lấy phần tử đầu của X-Forwarded-For.
+# XFF_TRUSTED_HOPS: số lớp proxy tin cậy (tối thiểu 1).
 try:
     _XFF_HOPS = max(0, int(os.getenv('XFF_TRUSTED_HOPS', '0') or 0))
 except ValueError:
@@ -32,11 +32,15 @@ def _valid_ip(s):
 
 
 def client_ip(request: Request) -> str:
+    # Cloudflare (đứng trước Render) tự ghi đè CF-Connecting-IP. Không có thì lấy phần tử do proxy thêm vào CUỐI
+    # X-Forwarded-For; phần tử đầu là do client tự gửi nên giả mạo được.
+    cf = request.headers.get('cf-connecting-ip', '').strip()
+    if _valid_ip(cf):
+        return cf
     parts = [x.strip() for x in request.headers.get('x-forwarded-for', '').split(',') if x.strip()]
-    if parts:
-        cand = parts[-_XFF_HOPS] if 0 < _XFF_HOPS <= len(parts) else parts[0]
-        if _valid_ip(cand):
-            return cand
+    hops = max(1, _XFF_HOPS)
+    if len(parts) >= hops and _valid_ip(parts[-hops]):
+        return parts[-hops]
     return get_remote_address(request)
 
 

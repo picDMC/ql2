@@ -458,7 +458,7 @@
         dirty = infoDirty = false; setBadge('saving', 'Đang lưu…');
         try {
           if (doBang) bang.v = (await api('PUT', `/projects/${proj.id}/sheets`, { version: bang.v, bang })).version;
-          if (doInfo) { const { bang: _b, ...info } = proj.data; await api('PUT', `/projects/${proj.id}`, { name: proj.name, data: info }); }   // bảng tính lưu riêng, không gửi kèm
+          if (doInfo) { const { bang: _b, ...info } = proj.data; const r = await api('PUT', `/projects/${proj.id}`, { name: proj.name, data: info, version: proj.data._iv || 0 }); if (r && r.data) proj.data._iv = r.data._iv; }   // bảng tính lưu riêng, không gửi kèm
           if (!dirty && !infoDirty) setBadge('saved', 'Đã lưu ' + new Date().toLocaleTimeString('vi-VN'));
         } catch (e) {
           dirty = dirty || doBang; infoDirty = infoDirty || doInfo;

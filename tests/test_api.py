@@ -49,7 +49,7 @@ def test_toan_bo_luong(client):
     bang = {'tiendo': [{'ten': 'Đào móng'}]}
     assert c.put(url, headers=admin, json={'version': 0, 'bang': bang}).json()['version'] == 1
     assert c.put(url, headers=admin, json={'version': 0, 'bang': bang}).status_code == 409             # xung đột phiên bản
-    kept = c.put(f'/api/projects/{p["id"]}', headers=admin, json={'name': 'Dự án thử', 'data': {'du_an': 'Y'}}).json()
+    kept = c.put(f'/api/projects/{p["id"]}', headers=admin, json={'name': 'Dự án thử', 'data': {'du_an': 'Y'}, 'version': 0}).json()
     assert kept['data']['bang']['tiendo'] == bang['tiendo']                                        # sửa thông tin không mất bảng
     ex = c.post(f'/api/projects/{p["id"]}/export', headers=tc)
     assert ex.status_code == 200 and ex.json()['documents']

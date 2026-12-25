@@ -98,7 +98,9 @@ def test_vai_tro_va_quan_tri(client, monkeypatch):
     _, admin = make_user('sep@test.vn')
     pid = c.post('/api/projects', headers=chu, json={'name': 'P'}).json()['id']
     join(c, pid, chu, qt, 'qt@test.vn', 'quan_tri')
-    assert c.put(f'/api/projects/{pid}', headers=qt, json={'name': 'Q'}).status_code == 200
+    assert c.put(f'/api/projects/{pid}', headers=qt, json={'name': 'Q', 'version': 0}).status_code == 200
+    assert c.put(f'/api/projects/{pid}', headers=qt, json={'name': 'R', 'version': 0}).status_code == 409   # bản cũ không ghi đè được
+    assert c.post('/api/projects', headers=qt, content=b'x' * (6 * 1024 * 1024)).status_code == 413
     assert c.delete(f'/api/projects/{pid}', headers=qt).status_code == 403
     assert c.delete(f'/api/projects/{pid}/members/{chu_id}', headers=qt).status_code == 400
     db.run("update public.profiles set role='admin' where id=%s", (chu_id,))

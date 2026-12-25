@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -74,8 +75,39 @@ class CatchErrorsMiddleware:
             await (await _any_exc(None, exc))(scope, receive, send)
 
 
+# Chặn thân request quá lớn (mẫu Word 2 MB ≈ 2,7 MB base64 vẫn lọt).
+MAX_BODY = int(os.getenv('MAX_BODY_BYTES', str(5 * 1024 * 1024)))
+
+
+class BodyLimitMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http' or scope['method'] not in ('POST', 'PUT', 'PATCH'):
+            return await self.app(scope, receive, send)
+        chunks, size, more = [], 0, True
+        while more:
+            msg = await receive()
+            if msg['type'] == 'http.disconnect':
+                return
+            chunks.append(msg.get('body', b''))
+            size += len(chunks[-1])
+            more = msg.get('more_body', False)
+            if size > MAX_BODY:
+                text = 'Dữ liệu gửi lên quá lớn (tối đa 5 MB).'
+                return await JSONResponse({'error': text, 'detail': text}, status_code=413)(scope, receive, send)
+        body = [{'type': 'http.request', 'body': b''.join(chunks), 'more_body': False}]
+
+        async def replay():
+            return body.pop() if body else await receive()
+
+        await self.app(scope, replay, send)
+
+
 # CORS: chỉ các web trong FRONTEND_URL (core/config.py). Xác thực bằng header Bearer nên không cần cookie.
 app.add_middleware(CatchErrorsMiddleware)
+app.add_middleware(BodyLimitMiddleware)
 app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(
     CORSMiddleware,

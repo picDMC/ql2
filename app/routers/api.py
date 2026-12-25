@@ -3,6 +3,7 @@ import base64
 import binascii
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -64,7 +65,9 @@ def health():
     try:
         return {'ok': True, 'database': 'supabase-postgresql', 'name': db.db_ping()}
     except Exception as e:  # noqa: BLE001
-        return {'ok': True, 'database': 'unavailable', 'error': str(e)[:200]}
+        # vẫn trả 200 để Render không khởi động lại liên tục khi CSDL chập chờn; chi tiết lỗi chỉ ghi ở log
+        logging.getLogger(__name__).warning('health: %r', e)
+        return {'ok': False, 'database': 'unavailable'}
 
 
 @router.get('/ping')
@@ -87,6 +90,13 @@ def me(request: Request, u=Depends(current_user)):
 def my_devices(request: Request, u=Depends(current_user)):
     from ..core import devices
     return JSONResponse(devices.listing(u['id'], devices.device_id(request)), headers={'Cache-Control': 'no-store'})
+
+
+@router.delete('/my-devices/current')
+def device_logout(request: Request, u=Depends(current_user)):
+    from ..core import devices
+    devices.forget(u['id'], devices.device_id(request))
+    return {'ok': True}
 
 
 @router.post('/export-slot')
@@ -207,11 +217,13 @@ def projects_create(body: dict = Body(...), u=Depends(current_user)):
     name = str(body.get('name') or '').strip()
     if not name:
         return err(400, 'Nhập tên dự án.')
-    license.check_new_project(u)
     pid, t = new_id(), now_iso()
     raw = json.dumps(body.get('data') or {}, ensure_ascii=False)
-    db.run('INSERT INTO public.projects (id,name,data,created_by,created_at,updated_at) VALUES (%s,%s,%s,%s,%s,%s)', (pid, name, raw, u['id'], t, t))
-    db.run('INSERT INTO public.project_members (project_id,user_id,party) VALUES (%s,%s,%s)', (pid, u['id'], 'quan_tri'))
+    with db.tx() as c:   # khóa theo người dùng: 2 request đồng thời không vượt được hạn mức
+        c.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (u['id'],))
+        license.check_new_project(u)
+        c.execute('INSERT INTO public.projects (id,name,data,created_by,created_at,updated_at) VALUES (%s,%s,%s,%s,%s,%s)', (pid, name, raw, u['id'], t, t))
+        c.execute('INSERT INTO public.project_members (project_id,user_id,party) VALUES (%s,%s,%s)', (pid, u['id'], 'quan_tri'))
     audit(u['id'], 'project_create', pid)
     return {**project_out({'id': pid, 'name': name, 'data': raw, 'updated_at': t}, 'quan_tri'), 'can_edit': True, 'can_delete': True}
 
@@ -229,13 +241,23 @@ def projects_update(pid: str, body: dict = Body(...), u=Depends(current_user)):
     name = str(body.get('name') or '').strip()
     if not name:
         return err(400, 'Nhập tên dự án.')
-    data = dict(body.get('data') or {})
+    data = body.get('data') or {}
+    if not isinstance(data, dict):
+        return err(400, 'Dữ liệu dự án không hợp lệ.')
+    data = dict(data)
     old = parse(cur['data'])
+    ver = old.get('_iv', 0)         # phiên bản thông tin dự án (bảng tính có phiên bản riêng)
+    conflict = 'Thông tin dự án vừa được người khác sửa. Tải lại trang để xem bản mới nhất.'
+    if body.get('version') != ver:
+        return err(409, conflict)
+    data['_iv'] = ver + 1
     data.pop('bang', None)          # bảng tính chỉ lưu qua /sheets, không để bản cũ ở trình duyệt ghi đè
     if 'bang' in old:
         data['bang'] = old['bang']
-    row = db.one('UPDATE public.projects SET name=%s, data=%s, updated_at=%s WHERE id=%s RETURNING id, name, data, updated_at',
-                 (name, json.dumps(data, ensure_ascii=False), now_iso(), pid))
+    row = db.one('UPDATE public.projects SET name=%s, data=%s, updated_at=%s WHERE id=%s AND md5(data)=%s RETURNING id, name, data, updated_at',
+                 (name, json.dumps(data, ensure_ascii=False), now_iso(), pid, hashlib.md5(cur['data'].encode('utf-8'), usedforsecurity=False).hexdigest()))
+    if not row:
+        return err(409, conflict)
     audit(u['id'], 'project_update', pid)
     return JSONResponse({**project_out(row, party), 'can_edit': True})
 
@@ -363,13 +385,15 @@ def my_invites(request: Request, u=Depends(current_user)):
 @router.post('/invites/{iid}/accept')
 def invite_accept(iid: str, request: Request, u=Depends(current_user)):
     _ensure_invites()
-    # xóa và lấy trong 1 lệnh: lời mời chỉ dùng được một lần, đúng email được mời
-    i = db.one('DELETE FROM public.project_invites i USING public.projects p WHERE i.id = %s AND i.email = %s AND i.expires_at > %s '
-               'AND p.id = i.project_id AND p.deleted = 0 RETURNING i.project_id, i.party', (iid, token_email(request), now_iso()))
+    # xóa lời mời và thêm thành viên trong 1 giao dịch: lỗi giữa chừng thì lời mời vẫn còn
+    with db.tx() as c:
+        i = c.execute('DELETE FROM public.project_invites i USING public.projects p WHERE i.id = %s AND i.email = %s AND i.expires_at > %s '
+                      'AND p.id = i.project_id AND p.deleted = 0 RETURNING i.project_id, i.party', (iid, token_email(request), now_iso())).fetchone()
+        if i:
+            c.execute('INSERT INTO public.project_members (project_id,user_id,party) VALUES (%s,%s,%s) ON CONFLICT (project_id,user_id) DO NOTHING',
+                      (i['project_id'], u['id'], i['party']))
     if not i:
         return err(404, 'Lời mời không tồn tại hoặc đã hết hạn.')
-    db.run('INSERT INTO public.project_members (project_id,user_id,party) VALUES (%s,%s,%s) ON CONFLICT (project_id,user_id) DO NOTHING',
-           (i['project_id'], u['id'], i['party']))
     audit(u['id'], 'invite_accept', i['project_id'])
     return {'ok': True, 'project_id': i['project_id']}
 

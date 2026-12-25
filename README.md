@@ -21,7 +21,7 @@ Mở dự án là vào bảng tính, sheet ở thanh dưới: **Thiết lập** 
 
 ## Dùng thử không cần đăng nhập
 
-Mở web là vào thẳng danh sách dự án, dùng **đủ chức năng** (tạo dự án, lập biên bản, tự lưu, xuất Word, in hàng loạt, sao lưu JSON). Dữ liệu lưu ngay trên trình duyệt (`static/js/local.js`, localStorage), không gọi máy chủ. Hạn chế của chế độ dùng thử: một người dùng duy nhất, mất dữ liệu nếu xóa dữ liệu duyệt web.
+Mở web là vào thẳng danh sách dự án, được tối đa 2 dự án, lập biên bản, tự lưu, in thử 10 trang có đóng dấu chìm; **chưa xuất được file Word**. Dữ liệu lưu ngay trên trình duyệt (`static/js/local.js`, localStorage), không gọi máy chủ. Hạn chế của chế độ dùng thử: một người dùng duy nhất, mất dữ liệu nếu xóa dữ liệu duyệt web.
 Đăng nhập (nút trên thanh đầu trang) mới có lưu đám mây, nhiều người cùng làm và phân vai trò từng bên. Sau khi đăng nhập, app mời chuyển dự án dùng thử lên tài khoản (bản gốc còn dự phòng ở khóa `qlcl_local_v1_backup`).
 Khi sửa `app/data/bieu-mau-nghiem-thu.json` phải chép sang `static/data/` (test CI kiểm tra hai file giống nhau).
 

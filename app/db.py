@@ -64,6 +64,13 @@ def get_conn():
             pass
 
 
+@contextmanager
+def tx():
+    """Nhiều lệnh trong 1 giao dịch: lỗi thì hoàn tác tất cả."""
+    with get_conn() as c, c.transaction():
+        yield c
+
+
 def all_(sql, params=()):
     with get_conn() as c:
         return c.execute(sql, params).fetchall()

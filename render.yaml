@@ -42,7 +42,7 @@ services:
       - path: /favicon.*
         name: Cache-Control
         value: public, max-age=604800
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass
     envVars:
       - key: API_BASE_URL
         value: https://qlcl-api.onrender.com
@@ -58,7 +58,7 @@ services:
     plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass
     healthCheckPath: /api/health
     envVars:
       - key: DATABASE_URL

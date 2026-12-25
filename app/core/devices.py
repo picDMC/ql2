@@ -3,6 +3,8 @@
 Trình duyệt gửi header X-Device-Id (mã ngẫu nhiên tự sinh, lưu trong localStorage). Không lưu IP, chỉ lưu nhãn rút gọn từ User-Agent.
 Bảng public.user_devices tự tạo ở lần dùng đầu (hoặc chạy scripts/migrations/003_devices.sql). Mọi lỗi ở đây đều bị bỏ qua để không chặn API chính.
 """
+import base64
+import json
 import logging
 import os
 import re
@@ -27,6 +29,15 @@ _allowed = {}
 
 
 def device_id(request: Request):
+    # Ưu tiên session_id trong token (Supabase ký, mỗi lần đăng nhập một mã): sửa/chép X-Device-Id không lách được giới hạn.
+    # Token đã được xác thực ở current_user trước khi gọi tới đây.
+    try:
+        part = request.headers.get('authorization', '').split('.')[1]
+        sid = str(json.loads(base64.urlsafe_b64decode(part + '=' * (-len(part) % 4))).get('session_id') or '')
+        if _ID.match(sid):
+            return sid
+    except (IndexError, ValueError, AttributeError):
+        pass
     d = request.headers.get('x-device-id', '').strip()
     return d if _ID.match(d) else ''
 
@@ -83,7 +94,7 @@ def _prune(uid):
 def enforce(uid, request: Request, limit):
     """Trong các thiết bị hoạt động DEVICE_IDLE_MIN phút gần đây, chỉ `limit` thiết bị vào sớm nhất được dùng. Lỗi CSDL => không chặn."""
     from datetime import datetime, timedelta, timezone
-    if limit <= 0 or request.url.path.endswith(('/auth/me', '/my-devices')):
+    if limit <= 0 or request.url.path.endswith(('/auth/me', '/my-devices', '/my-devices/current')):
         return
     did = device_id(request)
     if did:
@@ -103,6 +114,15 @@ def enforce(uid, request: Request, limit):
         if did not in ids[limit:]:
             return
     raise HTTPException(403, f'Tài khoản chỉ dùng cùng lúc trên {limit} thiết bị. Ngừng dùng thiết bị khác {DEVICE_IDLE_MIN} phút rồi thử lại.')
+
+
+def forget(uid, did):
+    if not did:
+        return
+    _ensure()
+    db.run('delete from public.user_devices where user_id = %s and device_id = %s', (uid, did))
+    _seen.pop((uid, did), None)
+    _allowed.pop((uid, did), None)
 
 
 def listing(uid, current):
