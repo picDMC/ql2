@@ -15,7 +15,7 @@ create schema if not exists auth;
 create table if not exists auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}'::jsonb);
 create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
 """
-RESET = "drop table if exists public.comments, public.project_templates, public.project_invites; truncate public.audit, public.documents, public.project_members, public.projects"
+RESET = "truncate public.comments, public.project_templates, public.project_invites, public.user_devices, public.audit, public.documents, public.project_members, public.projects"
 
 
 @pytest.fixture(scope='session')
@@ -23,14 +23,14 @@ def dbready():
     if not DB_URL:
         pytest.skip('Không có TEST_DATABASE_URL')
     import psycopg
-    sql = (pathlib.Path(__file__).resolve().parent.parent / 'scripts' / 'migrations' / '001_init.sql').read_text(encoding='utf-8')
+    migrations = sorted((pathlib.Path(__file__).resolve().parent.parent / 'scripts' / 'migrations').glob('*.sql'))
     with psycopg.connect(DB_URL, autocommit=True) as c:
         c.execute('drop schema if exists public cascade; create schema public;')   # CSDL thử, không phải Supabase thật
         c.execute(STUB_AUTH)
         c.execute('truncate auth.users')
-        c.execute(sql)
         c.execute('do $$ begin create role anon; exception when duplicate_object then null; end $$; do $$ begin create role authenticated; exception when duplicate_object then null; end $$')
-        c.execute((pathlib.Path(__file__).resolve().parent.parent / 'scripts' / 'migrations' / '005_license.sql').read_text(encoding='utf-8'))
+        for f in migrations:   # đúng thứ tự như chạy trên Supabase
+            c.execute(f.read_text(encoding='utf-8'))
     return True
 
 
@@ -49,14 +49,9 @@ def client(dbready, monkeypatch):
             raise HTTPException(401, 'token sai')
         return uid, email, email.split('@')[0]
     monkeypatch.setattr(auth, '_verify', fake_verify)
-    db.run(RESET.split(';')[0])
-    db.run(RESET.split(';')[1])
-    monkeypatch.setattr('app.routers.api._comments_ready', False)
-    monkeypatch.setattr('app.routers.api._invites_ready', False)
+    db.run(RESET)
     from app.core.config import limiter
     limiter.reset()
-    from app.routers.api import _ensure_invites
-    _ensure_invites()
     return TestClient(app)
 
 

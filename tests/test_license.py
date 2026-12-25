@@ -26,12 +26,6 @@ def test_ban_quyen(client):
     assert rows and all(r['can_edit'] for r in rows)
 
 
-def test_xuat_khi_thieu_cot_dem(client):
-    _, u = make_user('thieucot@test.vn')
-    db.run('alter table public.profiles drop column export_on, drop column export_count')
-    assert client.post('/api/export-slot', headers=u).json() == {'max_pages': 10, 'left': 2}
-
-
 def test_kich_hoat_lai_khong_cong_don(client):
     make_user('lai@test.vn')
     for _ in range(3):

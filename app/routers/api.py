@@ -313,17 +313,6 @@ def _set_member(pid, user_id, party):
 
 
 INVITE_DAYS = 7
-_invites_ready = False
-
-
-def _ensure_invites():
-    global _invites_ready
-    if _invites_ready:
-        return
-    db.run('create table if not exists public.project_invites (id text primary key, project_id text not null, email text not null, '
-           'party text not null, invited_by text not null, created_at text not null, expires_at text not null, unique (project_id, email))')
-    db.run('alter table public.project_invites enable row level security')
-    _invites_ready = True
 
 
 def _later(days):
@@ -351,7 +340,6 @@ def members_add(request: Request, pid: str, body: dict = Body(...), u=Depends(cu
             return err(400, 'Người tạo dự án luôn là quản trị dự án.')
         _set_member(pid, m['user_id'], party)
         return {'ok': True, 'message': 'Đã đổi vai trò.'}
-    _ensure_invites()
     now = now_iso()
     license.check_new_member(u, pid, email, now)
     db.run('INSERT INTO public.project_invites (id,project_id,email,party,invited_by,created_at,expires_at) VALUES (%s,%s,%s,%s,%s,%s,%s) '
@@ -369,14 +357,12 @@ def members_add(request: Request, pid: str, body: dict = Body(...), u=Depends(cu
 @router.get('/projects/{pid}/invites')
 def project_invites(pid: str, u=Depends(current_user)):
     guard(u, pid, 'edit')
-    _ensure_invites()
     return db.all_('SELECT id, email, party, expires_at FROM public.project_invites WHERE project_id = %s AND expires_at > %s ORDER BY created_at',
                    (pid, now_iso()))
 
 
 @router.get('/invites')
 def my_invites(request: Request, u=Depends(current_user)):
-    _ensure_invites()
     return db.all_('SELECT i.id, i.party, i.expires_at, p.name AS project_name, f.name AS invited_by_name FROM public.project_invites i '
                    'JOIN public.projects p ON p.id = i.project_id AND p.deleted = 0 LEFT JOIN public.profiles f ON f.id::text = i.invited_by '
                    'WHERE i.email = %s AND i.expires_at > %s ORDER BY i.created_at', (token_email(request), now_iso()))
@@ -384,7 +370,6 @@ def my_invites(request: Request, u=Depends(current_user)):
 
 @router.post('/invites/{iid}/accept')
 def invite_accept(iid: str, request: Request, u=Depends(current_user)):
-    _ensure_invites()
     # xóa lời mời và thêm thành viên trong 1 giao dịch: lỗi giữa chừng thì lời mời vẫn còn
     with db.tx() as c:
         i = c.execute('DELETE FROM public.project_invites i USING public.projects p WHERE i.id = %s AND i.email = %s AND i.expires_at > %s '
@@ -401,7 +386,6 @@ def invite_accept(iid: str, request: Request, u=Depends(current_user)):
 @router.delete('/invites/{iid}')
 def invite_delete(iid: str, request: Request, u=Depends(current_user)):
     """Người được mời từ chối, hoặc quản trị dự án thu hồi."""
-    _ensure_invites()
     i = db.one('SELECT project_id, email FROM public.project_invites WHERE id = %s', (iid,))
     if not i:
         return err(404, 'Không tìm thấy lời mời.')
@@ -577,36 +561,22 @@ def docs_delete(did: str, u=Depends(current_user)):
 
 # ---------- Bình luận ----------
 COMMENT_PARTIES = ('quan_tri', 'cdt', 'tvqlda', 'tvgs')   # quan_tri ở đây: admin hệ thống / quản trị dự án
-_comments_ready = False
 
 
 # ---------- Mẫu Word riêng của dự án ----------
 MAX_TEMPLATE = 2_000_000
 EXTRA_TEMPLATES = {'MAU-BBHT', 'MAU-BBXLHT', 'MAU-NKTC'}   # sheet biên bản chưa có biểu mẫu sẵn
-_templates_ready = False
-
-
-def _ensure_templates():
-    global _templates_ready
-    if _templates_ready:
-        return
-    db.run('create table if not exists public.project_templates (project_id text not null, code text not null, name text not null, '
-           'content text not null, updated_at text not null, primary key (project_id, code))')
-    db.run('alter table public.project_templates enable row level security')
-    _templates_ready = True
 
 
 @router.get('/projects/{pid}/templates')
 def templates_list(pid: str, u=Depends(current_user)):
     guard(u, pid)
-    _ensure_templates()
     return db.all_('SELECT code, name FROM public.project_templates WHERE project_id = %s ORDER BY code', (pid,))
 
 
 @router.get('/projects/{pid}/templates/{code}')
 def templates_get(pid: str, code: str, u=Depends(current_user)):
     guard(u, pid)
-    _ensure_templates()
     row = db.one('SELECT code, name, content FROM public.project_templates WHERE project_id = %s AND code = %s', (pid, code))
     return row or err(404, 'Chưa có mẫu.')
 
@@ -625,7 +595,6 @@ def templates_put(pid: str, code: str, body: dict = Body(...), u=Depends(current
         raw = b''
     if not raw.startswith(b'PK'):
         return err(400, 'File không phải .docx hợp lệ.')
-    _ensure_templates()
     db.run('INSERT INTO public.project_templates (project_id,code,name,content,updated_at) VALUES (%s,%s,%s,%s,%s) '
            'ON CONFLICT (project_id,code) DO UPDATE SET name = excluded.name, content = excluded.content, updated_at = excluded.updated_at',
            (pid, code, str(body.get('name') or 'mau.docx')[:200], content, now_iso()))
@@ -636,21 +605,9 @@ def templates_put(pid: str, code: str, body: dict = Body(...), u=Depends(current
 @router.delete('/projects/{pid}/templates/{code}')
 def templates_delete(pid: str, code: str, u=Depends(current_user)):
     guard(u, pid, 'edit')
-    _ensure_templates()
     db.run('DELETE FROM public.project_templates WHERE project_id = %s AND code = %s', (pid, code))
     audit(u['id'], 'template_delete', pid)
     return {'ok': True}
-
-
-def _ensure_comments():
-    global _comments_ready
-    if _comments_ready:
-        return
-    db.run("create table if not exists public.comments (id text primary key, project_id text not null, document_id text not null default '', "
-           'user_id text not null, party text not null, body text not null, created_at text not null)')
-    db.run('create index if not exists idx_comments_project on public.comments (project_id, document_id)')
-    db.run('alter table public.comments enable row level security')
-    _comments_ready = True
 
 
 def _doc_in_project(pid, did):
@@ -660,7 +617,6 @@ def _doc_in_project(pid, did):
 @router.get('/projects/{pid}/comments')
 def comments_list(pid: str, document_id: str = '', u=Depends(current_user)):
     party = guard(u, pid)
-    _ensure_comments()
     sql = ('SELECT c.id, c.document_id, c.party, c.body, c.created_at, u.name, d.template_code, d.number FROM public.comments c '
            'LEFT JOIN public.profiles u ON u.id::text = c.user_id LEFT JOIN public.documents d ON d.id = c.document_id '
            "WHERE c.project_id = %s AND (c.document_id = '' OR d.deleted = 0)")
@@ -682,7 +638,6 @@ def comments_add(pid: str, body: dict = Body(...), u=Depends(current_user)):
     did = str(body.get('document_id') or '')
     if not _doc_in_project(pid, did):
         return err(404, 'Không tìm thấy biên bản.')
-    _ensure_comments()
     db.run('INSERT INTO public.comments (id,project_id,document_id,user_id,party,body,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s)',
            (new_id(), pid, did, u['id'], party, text, now_iso()))
     return {'ok': True}

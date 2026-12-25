@@ -1,14 +1,13 @@
 """Các thiết bị đã đăng nhập của từng người dùng (menu Tài khoản → Các thiết bị của tôi).
 
 Trình duyệt gửi header X-Device-Id (mã ngẫu nhiên tự sinh, lưu trong localStorage). Không lưu IP, chỉ lưu nhãn rút gọn từ User-Agent.
-Bảng public.user_devices tự tạo ở lần dùng đầu (hoặc chạy scripts/migrations/003_devices.sql). Mọi lỗi ở đây đều bị bỏ qua để không chặn API chính.
+Bảng public.user_devices tạo bằng scripts/migrations. Mọi lỗi ở đây đều bị bỏ qua để không chặn API chính.
 """
 import base64
 import json
 import logging
 import os
 import re
-import threading
 import time
 
 from fastapi import HTTPException, Request
@@ -23,7 +22,7 @@ FREE_DEVICES = int(os.getenv('FREE_DEVICES', '1'))   # Free (0 = tắt)
 DEVICE_IDLE_MIN = int(os.getenv('DEVICE_IDLE_MIN', '15'))
 KEEP = 20                # mỗi người giữ tối đa số thiết bị gần nhất
 _ID = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
-_ready, _lock, _seen = False, threading.Lock(), {}
+_seen = {}
 _OK_TTL = float(os.getenv('DEVICE_CHECK_TTL', '30'))   # thiết bị vừa được phép thì khỏi truy vấn lại trong ngần này giây
 _allowed = {}
 
@@ -49,19 +48,6 @@ def label(request: Request):
     return f'{br} · {os_}'
 
 
-def _ensure():
-    global _ready
-    if _ready:
-        return
-    with _lock:
-        if _ready:
-            return
-        db.run('create table if not exists public.user_devices (user_id text not null, device_id text not null, label text not null default \'\', '
-               'first_seen text not null, last_seen text not null, primary key (user_id, device_id))')
-        db.run('alter table public.user_devices enable row level security')
-        _ready = True
-
-
 def touch(uid, request: Request):
     """Ghi nhận thiết bị đang dùng (tối đa 1 lần/5 phút cho mỗi thiết bị)."""
     did = device_id(request)
@@ -71,7 +57,6 @@ def touch(uid, request: Request):
     if now - _seen.get((uid, did), 0) < 300:
         return
     try:
-        _ensure()
         t = now_iso()
         db.run('insert into public.user_devices (user_id, device_id, label, first_seen, last_seen) values (%s,%s,%s,%s,%s) '
                'on conflict (user_id, device_id) do update set last_seen = excluded.last_seen, label = excluded.label', (uid, did, label(request), t, t))
@@ -101,7 +86,6 @@ def enforce(uid, request: Request, limit):
         if _allowed.get((uid, did), 0) > time.monotonic():
             return
         try:
-            _ensure()
             since = (datetime.now(timezone.utc) - timedelta(minutes=DEVICE_IDLE_MIN)).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
             ids = [r['device_id'] for r in db.all_('select device_id from public.user_devices where user_id = %s and last_seen >= %s order by first_seen', (uid, since))]
         except Exception:  # noqa: BLE001
@@ -119,7 +103,6 @@ def enforce(uid, request: Request, limit):
 def forget(uid, did):
     if not did:
         return
-    _ensure()
     db.run('delete from public.user_devices where user_id = %s and device_id = %s', (uid, did))
     _seen.pop((uid, did), None)
     _allowed.pop((uid, did), None)
@@ -128,7 +111,6 @@ def forget(uid, did):
 def listing(uid, current):
     from datetime import datetime, timezone
     try:
-        _ensure()
         rows = db.all_('select device_id, label, last_seen from public.user_devices where user_id = %s order by last_seen desc', (uid,))
     except Exception:  # noqa: BLE001
         log.warning('Không đọc được danh sách thiết bị', exc_info=True)

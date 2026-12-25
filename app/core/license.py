@@ -8,7 +8,6 @@ Ba lớp quyền:
 import os
 
 from fastapi import HTTPException
-from psycopg.errors import UndefinedColumn
 
 from .. import db
 
@@ -25,10 +24,7 @@ _PRO_COLS = "(plan='pro' AND (pro_until IS NULL OR pro_until>now())) AS pro, pro
 
 def profile(uid):
     """Hồ sơ + bản quyền trong 1 truy vấn (None nếu chưa có hồ sơ)."""
-    try:
-        r = db.one(f'SELECT {_BASE_COLS}, {_PRO_COLS} FROM public.profiles WHERE id=%s', (uid,))
-    except UndefinedColumn:   # chưa chạy migration 005: mọi người là bản miễn phí
-        r = db.one(f'SELECT {_BASE_COLS} FROM public.profiles WHERE id=%s', (uid,))
+    r = db.one(f'SELECT {_BASE_COLS}, {_PRO_COLS} FROM public.profiles WHERE id=%s', (uid,))
     return _norm(r) if r else r
 
 
@@ -40,11 +36,7 @@ def _norm(r):
 
 def profiles():
     """Mọi hồ sơ theo tên, trong 1 truy vấn (menu Người dùng)."""
-    try:
-        rows = db.all_(f'SELECT {_BASE_COLS}, {_PRO_COLS} FROM public.profiles ORDER BY name')
-    except UndefinedColumn:   # chưa chạy migration 005
-        rows = db.all_(f'SELECT {_BASE_COLS} FROM public.profiles ORDER BY name')
-    return [_norm(r) for r in rows]
+    return [_norm(r) for r in db.all_(f'SELECT {_BASE_COLS}, {_PRO_COLS} FROM public.profiles ORDER BY name')]
 
 
 def is_pro(user):
@@ -81,11 +73,7 @@ def export_slot(user):
     """Giữ 1 lượt xuất/in trong ngày (nguyên tử). max_pages = None là không giới hạn."""
     if is_pro(user):
         return {'max_pages': None, 'left': None}
-    try:
-        row = _count_export(user['id'])
-    except UndefinedColumn:   # thiếu cột đếm lượt (chưa chạy migration 005): tự thêm rồi đếm lại
-        db.run('ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS export_on date, ADD COLUMN IF NOT EXISTS export_count integer NOT NULL DEFAULT 0')
-        row = _count_export(user['id'])
+    row = _count_export(user['id'])
     if not row:
         raise HTTPException(402, f'Bản miễn phí chỉ được xuất/in {FREE_EXPORTS} lần mỗi ngày (đã hết lượt hôm nay).')
     return {'max_pages': FREE_PAGES, 'left': FREE_EXPORTS - row['export_count']}
