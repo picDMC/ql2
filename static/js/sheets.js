@@ -1273,6 +1273,7 @@
       document.addEventListener('mousedown', closeMenu);
       table.addEventListener('dblclick', (e) => { if (e.target.closest('td[data-c]')) edit(); });
       px.addEventListener('keydown', (e) => {
+        if (!e.key) return;   // sự kiện do trình duyệt tự điền form phát ra
         const style = (e.ctrlKey || e.metaKey) && !e.altKey && ['b', 'i', 'u'].includes(e.key.toLowerCase()) ? e.key.toLowerCase() : '';
         if (style) { e.preventDefault(); if (!editing) { const on = !fmtOf()[style]; applyFmt((f) => { if (on) f[style] = true; else delete f[style]; }); } return; }
         if (editing) {
@@ -1589,7 +1590,7 @@
     let pageEl = null;
     const onKey = (e) => {
       // Trang đã bị thay (2 lượt tải chồng nhau nên chưa kịp gỡ sự kiện): bỏ qua, tránh bật hộp "Lưu dự án" trên dự án đã lưu
-      if (!pageEl.isConnected || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return;
+      if (!e.key || !pageEl.isConnected || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return;
       e.preventDefault();
       if (canEdit && !document.querySelector('dialog[open], .xi-overlay')) saveNow();
     };

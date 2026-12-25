@@ -503,7 +503,7 @@
     }, { signal: life.signal });
 
     document.addEventListener('keydown', (e) => {
-      const k = e.key.toLowerCase();
+      const k = String(e.key || '').toLowerCase();   // trình duyệt tự điền form phát keydown không có e.key
       if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== 'z' && k !== 'y') || !page.isConnected || !page.offsetParent || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       e.preventDefault();
       travel(k === 'y' || e.shiftKey ? 'redo' : 'undo');
