@@ -8,7 +8,8 @@ const SHELL = ['/', '/config.js', '/css/app.css', '/data/bieu-mau-nghiem-thu.jso
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
-  if (ON) e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));
+  // no-cache: hỏi lại máy chủ, file chưa đổi thì dùng luôn bản trình duyệt vừa tải (304) thay vì tải lần hai
+  if (ON) e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'no-cache' })))));
 });
 
 self.addEventListener('activate', (e) => e.waitUntil(

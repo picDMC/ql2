@@ -401,6 +401,7 @@
       new ResizeObserver(() => paginate()).observe(view);
       return { el: root, save };
     }
+    const life = new AbortController();
     // ----- quét nhiều hàng / nhiều ô bằng chuột; kéo mép phải của ô để chỉnh độ rộng cột -----
     const boxOf = (p) => [...page.querySelectorAll('.dx-p')].find((x) => pmap.get(x) === p);
     function paintSel() {
@@ -495,24 +496,25 @@
       if (!multi || !page.isConnected || !page.offsetParent || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); run(() => sel.forEach(({ p, a, b }) => { if (b > a) splice(p, a, b, ''); })); sel = sel.map((s) => ({ ...s, b: 0 })); }
       else if (e.key === 'Escape') dropMulti();
-    });
+    }, { signal: life.signal });
     document.addEventListener('copy', (e) => {
       if (!multi || !page.isConnected || !page.offsetParent) return;
       e.preventDefault(); e.clipboardData.setData('text/plain', sel.map(({ p }) => textOf(p)).join('\n'));
-    });
+    }, { signal: life.signal });
 
     document.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
       if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== 'z' && k !== 'y') || !page.isConnected || !page.offsetParent || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       e.preventDefault();
       travel(k === 'y' || e.shiftKey ? 'redo' : 'undo');
-    });
+    }, { signal: life.signal });
     root.className = 'dx-edit';
-    document.addEventListener('selectionchange', remember);
-    page.addEventListener('input', paginate);
+    document.addEventListener('selectionchange', remember, { signal: life.signal });
+    let wait = 0;
+    page.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(paginate, 150); });   // gõ xong mới chia lại trang: file dài gõ không khựng
     page.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === 'Backspace') paginate(); });
-    new ResizeObserver(() => paginate()).observe(view);
-    return { el: root, save };
+    const sizer = new ResizeObserver(() => paginate()); sizer.observe(view);
+    return { el: root, save, destroy: () => { life.abort(); sizer.disconnect(); } };   // đóng trình soạn: gỡ các sự kiện gắn ở document
   }
   window.QLWordUI = { wrap, decorate };
 })();

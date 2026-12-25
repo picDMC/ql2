@@ -114,10 +114,11 @@
   // ---------- bộ nhớ đệm: bấm là hiện ngay, dữ liệu mới tải ngầm ----------
   const STORE = 'qlcl_cache';   // hồ sơ + danh sách dự án của lần trước, để mở web là thấy ngay
   const SNAP = 'qlcl_snap';     // bản chụp dự án mở gần nhất: hiện ngay (chỉ đọc) trong lúc máy chủ đang thức dậy
+  const snapHead = (id) => `${uidNow()} ${id}\n`;   // dòng đầu: người dùng + dự án; phần sau: nguyên văn JSON (khỏi mã hóa 2 lần)
   function readSnap(id) {
-    try { const s = JSON.parse(localStorage.getItem(SNAP) || 'null'); return s && s.uid === uidNow() && s.id === id ? JSON.parse(s.text) : null; } catch (e) { return null; }
+    try { const s = localStorage.getItem(SNAP) || '', head = snapHead(id); return s.startsWith(head) ? JSON.parse(s.slice(head.length)) : null; } catch (e) { return null; }
   }
-  function writeSnap(id, text) { try { localStorage.setItem(SNAP, JSON.stringify({ uid: uidNow(), id, text })); } catch (e) { /* đầy/bị chặn */ } }
+  function writeSnap(id, text) { if (!uidNow()) return; try { localStorage.setItem(SNAP, snapHead(id) + text); } catch (e) { /* đầy/bị chặn */ } }
   const dropSnap = () => { try { localStorage.removeItem(SNAP); } catch (e) { /* bị chặn */ } };
   const cache = new Map();      // url -> { t: lúc tải, p: Promise<chuỗi JSON> }
   let cacheUid = '';
@@ -140,11 +141,10 @@
   }
   function load(url, quiet) {
     const entry = { t: Date.now() };
-    entry.p = send('GET', url, undefined, quiet).then((j) => {
-      const text = JSON.stringify(j);
+    entry.p = send('GET', url, undefined, quiet, true).then((text) => {
       if (url === '/projects' && cache.get(url) === entry) writeStore({ projects: text });
       const m = /^\/projects\/([^/?]+)$/.exec(url);
-      if (m && cache.get(url) === entry) writeSnap(m[1], text);
+      if (m && cache.get(url) === entry) setTimeout(() => { if (cache.get(url) === entry) writeSnap(m[1], text); }, 500);   // ghi sau khi trang đã hiện
       return text;
     });
     cache.set(url, entry);
@@ -163,7 +163,7 @@
     if (hit.busy) return;
     hit.busy = true;
     try {
-      const old = await hit.p, text = JSON.stringify(await send('GET', url, undefined, true));
+      const old = await hit.p, text = await send('GET', url, undefined, true, true);
       if (cache.get(url) !== hit) return;   // đã có lệnh ghi trong lúc chờ: bỏ kết quả cũ
       cache.set(url, { t: Date.now(), p: Promise.resolve(text) });
       if (url === '/projects') writeStore({ projects: text });
@@ -175,8 +175,10 @@
     if (cacheUid !== uidNow()) { cache.clear(); cacheUid = uidNow(); }
     if (method !== 'GET') {
       if (url === '/export-slot') return send(method, url, body);   // không đổi dữ liệu dự án
-      dropCache();
-      try { return await send(method, url, body); } finally { dropCache(); }
+      const bang = /^(\/projects\/[^/]+)\/sheets$/.exec(url);   // tự lưu bảng tính: chỉ dự án đó cũ đi, thành viên/biên bản vẫn dùng lại được
+      const drop = bang ? () => { cache.delete(bang[1]); cache.delete('/projects'); } : dropCache;
+      drop();
+      try { return await send(method, url, body); } finally { drop(); }
     }
     const max = ttl(url);
     if (!max) return send(method, url, body);
@@ -190,13 +192,14 @@
   // Thanh chạy trên đỉnh trang: bấm là thấy phản hồi ngay khi còn phải chờ máy chủ
   let pending = 0;
   const busy = (d) => { pending += d; document.documentElement.classList.toggle('busy', pending > 0); };
-  async function send(method, url, body, quiet) {
+  async function send(method, url, body, quiet, asText) {
     if (!quiet) busy(1);
-    try { return await request(method, url, body); } finally { if (!quiet) busy(-1); }
+    try { return await request(method, url, body, asText); } finally { if (!quiet) busy(-1); }
   }
-  async function request(method, url, body) {
+  async function request(method, url, body, asText) {   // asText: trả nguyên chuỗi JSON để cất bộ nhớ đệm, khỏi phân tích rồi đóng gói lại
     let r = await call(method, url, body, await Auth.token());
     if (r.status === 401) { const t = await Auth.refresh(); if (t) r = await call(method, url, body, t); }   // token hết hạn: làm mới rồi thử lại 1 lần
+    if (asText && r.ok) return r.text();
     let j = null; try { j = await r.json(); } catch { /* không có thân JSON */ }
     if (r.status === 401) { ME = null; dropCache(true); await Auth.signOut(); location.hash = '#/login'; route(); }
     if (!r.ok) { const e = new Error((j && (j.error || j.detail)) || 'Có lỗi xảy ra.'); e.status = r.status; e.body = j; throw e; }
@@ -468,8 +471,7 @@
       const docs = x.documents.slice().sort((a, b) => order.indexOf(a.template_code) - order.indexOf(b.template_code));
       for (const d of docs) {
         try {
-          const c = await api('POST', `/projects/${p.id}/documents`, { template_code: d.template_code, number: d.number, data: d.data });
-          await api('PUT', `/documents/${c.id}`, { version: c.version, number: d.number, data: d.data });
+          await api('POST', `/projects/${p.id}/documents`, { template_code: d.template_code, number: d.number, data: d.data });
           nd++;
         } catch (e) { bad++; }
       }
@@ -595,7 +597,6 @@
     const extra = !['sheet', 'print', 'settings', 'comments'].includes(tab) ? api('GET', `/projects/${id}/documents`) : null;
     const [proj, data] = await Promise.all([pre || api('GET', '/projects/' + id), extra]);
     setTitle(proj.name); ownsCur = !!proj.can_edit;
-    prefetch(`/projects/${id}/documents`); prefetch(`/projects/${id}/members`);   // bấm sang tab là có sẵn
     if (tab === 'sheet') { cleanup = await window.QLSheets.page({ h, api, toast, fail, CAT, root, slug, ME, sampleProject, acctMenu, prefetch, canWrite: canWrite(), exportDocs, themeBtn, userBox, needLogin, onDeleted: () => { saveLast(''); toast('Đã xóa dự án.'); location.hash = '#/projects'; } }, proj); return; }
     const tabs = [['sheet', 'Bảng tính'], ['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['settings', 'Thông tin dự án'], ['comments', 'Bình luận']];
     const body = h('div');

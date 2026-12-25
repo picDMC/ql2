@@ -443,9 +443,16 @@
     const badgeTxt = h('small', {}, draft ? 'Chưa lưu' : canEdit ? 'Đã lưu' : 'Chỉ đọc');
     const badge = h('span', { class: 'xl-cloud ' + (draft ? 'saving' : 'saved'), role: 'status', title: badgeTxt.textContent }, ico(IC.cloud), badgeTxt);
     const setBadge = (cls, txt) => { badge.className = 'xl-cloud ' + cls; badgeTxt.textContent = txt; badge.title = txt; };
+    let draftDirty = false;
+    const keepDraft = () => { clearTimeout(timer); if (draftDirty) { draftDirty = false; ctx.saveDraft(proj); } };
+    const onHide = () => { if (document.hidden) { if (draft) keepDraft(); else if (canEdit) save(); } };   // chuyển ứng dụng / khóa màn hình: lưu ngay
     function changed(info) {
       if (info) stale(...Object.keys(DOC_SHEETS));   // thông tin đổi: biên bản dựng từ mẫu phải dựng lại
-      if (draft) { proj.data.bang = bang; ctx.saveDraft(proj); if (saveBtn) saveBtn.classList.add('need'); return; }
+      if (draft) {   // gom các lần gõ liên tiếp: ghi cả dự án vào trình duyệt sau mỗi phím làm khựng máy yếu
+        proj.data.bang = bang; draftDirty = true; clearTimeout(timer); timer = setTimeout(keepDraft, 400);
+        if (saveBtn) saveBtn.classList.add('need');
+        return;
+      }
       if (info) infoDirty = true; else dirty = true;
       setBadge('saving', 'Chờ lưu…'); clearTimeout(timer); timer = setTimeout(save, 1200);
     }
@@ -458,7 +465,7 @@
         dirty = infoDirty = false; setBadge('saving', 'Đang lưu…');
         try {
           if (doBang) bang.v = (await api('PUT', `/projects/${proj.id}/sheets`, { version: bang.v, bang })).version;
-          if (doInfo) { const { bang: _b, ...info } = proj.data; const r = await api('PUT', `/projects/${proj.id}`, { name: proj.name, data: info, version: proj.data._iv || 0 }); if (r && r.data) proj.data._iv = r.data._iv; }   // bảng tính lưu riêng, không gửi kèm
+          if (doInfo) { const { bang: _b, ...info } = proj.data; const r = await api('PUT', `/projects/${proj.id}`, { name: proj.name, data: info, version: proj.data._iv || 0, lite: true }); if (r && r.data) proj.data._iv = r.data._iv; }   // bảng tính lưu riêng, không gửi kèm
           if (!dirty && !infoDirty) setBadge('saved', 'Đã lưu ' + new Date().toLocaleTimeString('vi-VN'));
         } catch (e) {
           dirty = dirty || doBang; infoDirty = infoDirty || doInfo;
@@ -490,7 +497,7 @@
       try {
         const data = { ...proj.data, du_an: proj.data.du_an || name, bang: { ...bang, v: 0 } };
         const p = await api('POST', '/projects', { name, data });
-        ctx.clearDraft();
+        clearTimeout(timer); draftDirty = false; ctx.clearDraft();
         try { localStorage.setItem('sheet:' + p.id, current); } catch (e) { /* bỏ qua */ }
         location.hash = `#/p/${p.id}/sheet`; toast('Đã lưu dự án.');
       } catch (e) { fail(e); }
@@ -498,6 +505,7 @@
     }
     const onUnload = (e) => { if (dirty || infoDirty) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', keepDraft); document.addEventListener('visibilitychange', onHide);
 
     const stage = h('div', { class: 'xl-stage' });
     const tabs = h('nav', { class: 'xl-tabs', role: 'tablist' });
@@ -514,7 +522,7 @@
       const [key, code] = id.split(':');
       let p = panes.get(id);
       if (p && !p.stale) return p;
-      if (p) { if (p.grid) p.grid.destroy(); p.el.remove(); }
+      if (p) { if (p.grid) p.grid.destroy(); if (p.destroy) p.destroy(); p.el.remove(); }
       p = { el: h('div', { class: 'xl-pane off' }), stale: key === 'thongtin' || key === 'td' };   // Thông tin nhẹ: luôn dựng mới
       if (key === 'td') p.el.append(ganttSheet());
       else if (COLS[key]) { p.grid = makeGrid(key); p.sig = p.grid.sig(); p.el.append(p.grid.el); }
@@ -636,6 +644,7 @@
           saved && canEdit ? button('Xóa file', async () => { if (!confirm('Xóa file mẫu của sheet này?')) return; try { pending = false; await docSaving; await api('DELETE', url); tplChanged('thietlap'); state.textContent = ''; await show(null); } catch (e) { fail(e); } }) : null].filter(Boolean));
       }
       async function show(buf) {
+        closeEd();
         saved = !!buf; ed = null; preview = false; seq++;
         let data = buf;
         if (!data && D.BUILTIN[code]) { name = `${code}.docx`; data = await D.builtin(code); }   // mẫu có sẵn; sửa thì lưu thành mẫu riêng
@@ -651,7 +660,8 @@
         else body.replaceChildren(h('p', { class: 'xl-note' }, 'Tải file Word (.doc, .docx) lên để xem và chỉnh sửa tại đây.'));
         if (!canEdit && (ed || tpl)) setPreview(true);   // không phải quản trị dự án: mặc định xem kết quả trộn
       }
-      pane.flush = flush;
+      const closeEd = () => { if (ed && ed.destroy) ed.destroy(); };
+      pane.flush = flush; pane.destroy = closeEd;
       if (draft) body.replaceChildren(h('p', { class: 'xl-note' }, 'Bấm nút Lưu để đặt tên dự án trước khi dùng sheet này.'));
       else docSaving.then(listTemplates).then(async (list) => {
         const found = list.find((m) => m.code === code);
@@ -679,9 +689,9 @@
         if (bad.length) toast('Vượt giới hạn tiến độ ở sheet Thông tin. ' + badText(bad[0]), true);
       }
       // nhân công, máy, vật liệu của công tác (ghi cạnh thanh)
-      function resources(rows, g, days) {
+      function resources(rows, g, days, start) {
         let nc = 0; const may = [];
-        for (let i = rows.indexOf(g.w) + 1; i < rows.length; i++) {
+        for (let i = start + 1; i < rows.length; i++) {
           const r = rows[i]; if (!r) continue;
           const k = kindOf(r); if (k === 'hm' || k === 'ct') break;
           const q = toNum(r.kl || '');
@@ -694,7 +704,7 @@
       function draw() {
         const x0 = el.scrollLeft, y0 = el.scrollTop, rows = bang.vatlieu;
         renumber(rows); autoFill(rows, proj.data.tien_do_tc || {});
-        const groups = new Map(workGroups(rows).map((g) => [g.w, g])), list = [];
+        const groups = new Map(workGroups(rows).map((g) => [g.w, g])), list = [], index = new Map(rows.map((r, i) => [r, i]));
         let hm = null;
         rows.forEach((r) => {
           if (!r) return;
@@ -745,7 +755,7 @@
           }
           const dur = diff(w.ngay_lm, w.ngay_cv) + 1;
           const bar = h('span', { class: 'gt-bar' + (canEdit ? ' drag' : ''), title: `${w.ten}\n${show('d', w.ngay_lm)} – ${show('d', w.ngay_cv)} (${dur} ngày)` }, h('i', { class: 'l' }), h('i', { class: 'r' }));
-          const a = h('span', { class: 'gt-tx' }), b = h('span', { class: 'gt-tx' }), res = resources(rows, g, dur);
+          const a = h('span', { class: 'gt-tx' }), b = h('span', { class: 'gt-tx' }), res = resources(rows, g, dur, index.get(w));
           const place = (bd, kt) => {
             bar.style.left = at(bd) + 'px'; bar.style.width = (diff(bd, kt) + 1) * W + 'px';
             a.style.right = n * W - at(bd) + 6 + 'px'; a.textContent = show('d', bd);
@@ -776,7 +786,7 @@
         const note = h('div', { class: 'gt-note' + (bad.length ? ' over' : ''), role: 'status' },
           total.bd || total.kt ? `Tiến độ công trình (sheet Thông tin): ${show('d', total.bd) || '…'} – ${show('d', total.kt) || '…'}` : 'Chưa đặt ngày bắt đầu, kết thúc công trình ở sheet Thông tin.',
           bad.length ? h('b', { title: bad.slice(0, 20).map(badText).join('\n') }, ` ⚠ ${bad.length} ngày vượt giới hạn. ${badText(bad[0])}.`) : null);
-        el.replaceChildren(note, head, ...body);
+        el.style.setProperty('--gt-w', width); el.replaceChildren(note, head, ...body);
         el.scrollLeft = x0; el.scrollTop = y0;
       }
       draw();
@@ -972,15 +982,19 @@
       let onlyVL = false;   // menu chuột phải "Chỉ hiện vật liệu": ẩn nhân công, máy
       const tbody = h('tbody'), rowCache = new Map();   // giữ lại các dòng không đổi, chỉ dựng lại dòng vừa sửa
       let painted = [], lims = new Map(), bad = [];
-      let headSig = '', allBox = null, fillTimer = null, drawn = false;
-      const FIRST = 150, CHUNK = 800;   // mở sheet lớn: vẽ ngay phần đang thấy, các dòng còn lại vẽ nối sau
+      let headSig = '', allBox = null, headH = 0;
+      // Sheet dài hơn WHOLE dòng: chỉ dựng các dòng quanh khung nhìn (dòng nào cũng cao bằng nhau), phần còn lại là 2 khoảng đệm
+      const WHOLE = 200, BUFFER = 50;
+      let pos = new Map(), rowH = 19, winA = 0, winB = 0;   // pos: số dòng -> vị trí trong view; [winA, winB): đoạn đang dựng
+      const pad = () => { const cell = h('td', { colspan: cols.length + 1 }); return { cell, body: h('tbody', { class: 'pad', hidden: true }, h('tr', {}, cell)) }; };
+      const padTop = pad(), padEnd = pad();
       const planNow = () => proj.data.tien_do_tc || {};
       const warnBar = h('div', { class: 'xl-over', role: 'status', hidden: true });
       const snapshot = () => { undo.push(JSON.stringify(rows)); redoSt.length = 0; if (undo.length > 50) undo.shift(); };
       const restore = (s) => { rows.splice(0, rows.length, ...JSON.parse(s)); };
       const doUndo = () => { if (!canEdit || !undo.length) return; redoSt.push(JSON.stringify(rows)); restore(undo.pop()); checked.clear(); commit(); };
       const doRedo = () => { if (!canEdit || !redoSt.length) return; undo.push(JSON.stringify(rows)); restore(redoSt.pop()); checked.clear(); commit(); };
-      const td = (r, c) => { const x = rowCache.get(r); return x && x.tr.parentNode === tbody ? x.tr.children[c + 1] : null; };
+      const td = (r, c) => { const x = rowCache.get(r); return x && x.tr.parentNode === tbody ? x.tr.children[c + 1] : null; };   // null: dòng chưa được dựng
       const passes = (row) => Object.entries(filters).every(([k, set]) => !set.has(show((cols.find((c) => c[0] === k) || [])[4], row && row[k])));
 
       function render() {
@@ -1007,30 +1021,50 @@
           const frow = h('tr', { class: 'filt' }, h('th', {}), cols.map((c) => h('th', {}, h('button', { type: 'button', class: filters[c[0]] ? 'on' : '', 'aria-label': 'Lọc ' + c[1], on: { click: (e) => filterMenu(e, c) } }, '▼'))));
           const colgroup = h('colgroup', {}, colEls), thead = h('thead', {}, head, sub, frow);
           table.style.width = width + 'px';
-          if (tbody.parentNode !== table) table.replaceChildren(colgroup, thead, tbody);
+          if (tbody.parentNode !== table) table.replaceChildren(colgroup, thead, padTop.body, tbody, padEnd.body);
           else { table.replaceChild(colgroup, table.children[0]); table.replaceChild(thead, table.children[1]); }
         }
         allBox.checked = view.some((i) => !blank(rows[i])) && view.every((i) => blank(rows[i]) || checked.has(rows[i]));
-        clearTimeout(fillTimer);
-        const end = drawn ? view.length : Math.min(view.length, FIRST);
-        for (let k = 0; k < end; k++) { const tr = rowOf(view[k]), at = tbody.children[k]; if (at !== tr) tbody.insertBefore(tr, at || null); }
-        while (tbody.children.length > end) tbody.lastChild.remove();
-        drawn = true;
-        if (end < view.length) fillTimer = setTimeout(fillRest);
+        pos = new Map(view.map((r, k) => [r, k]));
+        headH = 0;
+        drawRows(top);
         if (warnBar.parentNode !== scroll) table.after(warnBar);
         warnBar.hidden = !bad.length;
         if (bad.length) warnBar.replaceChildren(h('b', {}, `⚠ ${bad.length} ô vượt giới hạn tiến độ (sheet Thông tin). `), badText(bad[0]) + '. ',
-          h('button', { type: 'button', class: 'btn alt sm', on: { click: () => { if (view.includes(bad[0].r)) go(bad[0].r, bad[0].c); px.focus({ preventScroll: true }); } } }, 'Đến ô'));
+          h('button', { type: 'button', class: 'btn alt sm', on: { click: () => { if (pos.has(bad[0].r)) go(bad[0].r, bad[0].c); px.focus({ preventScroll: true }); } } }, 'Đến ô'));
         scroll.scrollTop = top; scroll.scrollLeft = left;
         hint.hidden = !canEdit || rows.length > 0;
         paint();
       }
-      function fillRest() {   // vẽ tiếp từng đợt để trang vẫn bấm, cuộn được trong lúc dựng bảng
-        const k = tbody.children.length, part = view.slice(k, k + CHUNK);
-        tbody.append(...part.map(rowOf));
-        if (part.includes(focus.r) || part.includes(anchor.r)) paint();   // vùng chọn nằm trong đợt vừa vẽ thì tô lại
-        if (k + part.length < view.length) fillTimer = setTimeout(fillRest);
+      function drawRows(top) {   // dựng (hoặc dùng lại) các dòng quanh vị trí cuộn `top`
+        const all = view.length <= WHOLE, seen = Math.ceil((scroll.clientHeight || innerHeight) / rowH), at = Math.floor(top / rowH);
+        winA = all ? 0 : Math.max(0, Math.min(at, view.length - seen) - BUFFER);
+        winB = all ? view.length : Math.min(view.length, winA + seen + 2 * BUFFER);
+        const trs = view.slice(winA, winB).map(rowOf), keep = new Set(trs);
+        [...tbody.children].forEach((x) => { if (!keep.has(x)) x.remove(); });
+        trs.forEach((tr, k) => { const old = tbody.children[k]; if (old !== tr) tbody.insertBefore(tr, old || null); });
+        const real = tbody.firstChild && tbody.firstChild.getBoundingClientRect().height;
+        if (real) rowH = real;
+        [[padTop, winA], [padEnd, view.length - winB]].forEach(([p, n]) => { p.body.hidden = !n; p.cell.style.height = n * rowH + 'px'; });
+        if (rowCache.size > 1000) rowCache.forEach((x, r) => { if (x.tr.parentNode !== tbody) rowCache.delete(r); });
       }
+      function onScroll() {   // sắp cuộn hết phần đã dựng thì dựng tiếp
+        if (view.length <= WHOLE) return;
+        const a = Math.floor(scroll.scrollTop / rowH), b = a + Math.ceil(scroll.clientHeight / rowH), near = BUFFER / 2;
+        if ((winA > 0 && a < winA + near) || (winB < view.length && b > winB - near)) { drawRows(scroll.scrollTop); mark(); }
+      }
+      scroll.addEventListener('scroll', onScroll, { passive: true });
+      const sizer = window.ResizeObserver ? new ResizeObserver(onScroll) : null;   // xoay máy, bật bàn phím, đổi cỡ cửa sổ
+      if (sizer) sizer.observe(scroll);
+      // Cuộn để thấy dòng r (không bị tiêu đề và dải cảnh báo che), dựng dòng nếu chưa có
+      function reveal(r) {
+        const i = pos.get(r); if (i == null) return;
+        headH = headH || table.tHead.offsetHeight;
+        const y = i * rowH, room = scroll.clientHeight - headH - (warnBar.hidden ? 0 : warnBar.offsetHeight) - rowH, top = scroll.scrollTop;
+        if (y < top || room <= 0) scroll.scrollTop = y; else if (y > top + room) scroll.scrollTop = y - room;
+        if (i < winA || i >= winB) { drawRows(scroll.scrollTop); mark(); }
+      }
+      const cellAt = (r, c) => { if (!td(r, c)) reveal(r); return td(r, c); };
       function rowOf(i) {
         const row = rows[i], lim = row && lims.get(row), sig = row ? JSON.stringify([row, lim]) : '';
         const hit = rowCache.get(i);
@@ -1053,16 +1087,23 @@
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
       }
       function box() {
-        const a = view.indexOf(anchor.r), b = view.indexOf(focus.r);
+        const a = pos.has(anchor.r) ? pos.get(anchor.r) : -1, b = pos.has(focus.r) ? pos.get(focus.r) : -1;
         return { rs: view.slice(Math.min(a, b), Math.max(a, b) + 1), c1: Math.max(0, Math.min(anchor.c, focus.c)), c2: Math.max(anchor.c, focus.c) };
       }
-      function paint() {
+      function mark() {   // tô vùng chọn trên các dòng đang dựng
         painted.forEach((x) => x.classList.remove('in', 'cur')); painted = [];
-        if (!view.includes(anchor.r)) anchor = { r: view[0] || 0, c: anchor.c };
-        if (!view.includes(focus.r)) focus = { ...anchor };
-        const b = box();
-        b.rs.forEach((r) => { for (let c = b.c1; c <= b.c2; c++) { const x = td(r, c); if (x) { x.classList.add('in'); painted.push(x); } } });
-        const x = td(focus.r, focus.c); if (x) { x.classList.add('cur'); painted.push(x); place(x); }
+        const c1 = Math.max(0, Math.min(anchor.c, focus.c)), c2 = Math.max(anchor.c, focus.c), i = pos.get(anchor.r), j = pos.get(focus.r);
+        for (let k = Math.max(winA, Math.min(i, j)), end = Math.min(winB - 1, Math.max(i, j)); k <= end; k++) {
+          const tr = tbody.children[k - winA];
+          for (let c = c1; c <= c2; c++) { const x = tr && tr.children[c + 1]; if (x) { x.classList.add('in'); painted.push(x); } }
+        }
+        const x = td(focus.r, focus.c); if (x) { x.classList.add('cur'); painted.push(x); if (!editing) place(x); }
+        else if (!editing) px.style.top = (j || 0) * rowH + 'px';   // ô đang chọn chưa dựng: ô nhập vẫn nằm trong phạm vi bảng
+      }
+      function paint() {
+        if (!pos.has(anchor.r)) anchor = { r: view[0] || 0, c: anchor.c };
+        if (!pos.has(focus.r)) focus = { ...anchor };
+        mark();
         syncFmt();
       }
       function place(x) {
@@ -1072,10 +1113,11 @@
       function go(r, c, extend) {
         focus = { r, c }; if (!extend) anchor = { r, c };
         paint();
+        reveal(r);
         const x = td(r, c); if (x) x.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
       function step(dr, dc, extend) {
-        const i = Math.min(view.length - 1, Math.max(0, view.indexOf(focus.r) + dr));
+        const i = Math.min(view.length - 1, Math.max(0, (pos.has(focus.r) ? pos.get(focus.r) : -1) + dr));
         go(view[i], Math.min(cols.length - 1, Math.max(-1, focus.c + dc)), extend);
       }
       function write(r, c, raw) {
@@ -1088,7 +1130,7 @@
       }
       function toggleChecked() {   // phím cách: chọn/bỏ chọn các dòng đang bôi
         const list = box().rs.filter((r) => !blank(rows[r])), on = !list.every((r) => checked.has(rows[r]));
-        list.forEach((r) => { on ? checked.add(rows[r]) : checked.delete(rows[r]); td(r, -1).firstChild.checked = on; });
+        list.forEach((r) => { on ? checked.add(rows[r]) : checked.delete(rows[r]); const x = td(r, -1); if (x) x.firstChild.checked = on; });
       }
       function commit() { // gọi sau mỗi đợt sửa
         while (rows.length && blank(rows[rows.length - 1]) && !rows[rows.length - 1]._f) rows.pop();
@@ -1098,7 +1140,7 @@
       }
       function edit(initial) {
         if (!canEdit || editing || focus.c < 0) return;
-        const { r, c } = focus, cell = td(r, c); if (!cell) return;
+        const { r, c } = focus, cell = cellAt(r, c); if (!cell) return;
         const old = show(cols[c][4], rows[r] && rows[r][cols[c][0]]);
         editing = true; px.dataset.old = old; px.dataset.r = r; px.dataset.c = c;
         px.value = initial != null ? initial : old; px.classList.add('on'); place(cell); px.focus();
@@ -1120,7 +1162,7 @@
       function copyText() { const b = box(); return b.rs.map((r) => { const out = []; for (let c = b.c1; c <= b.c2; c++) out.push(show(cols[c][4], rows[r] && rows[r][cols[c][0]]).replace(/[\t\n]/g, ' ')); return out.join('\t'); }).join('\n'); }
       function paste(text) {
         if (!canEdit || focus.c < 0) return;
-        const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n'), b = box(), start = view.indexOf(b.rs[0]);
+        const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n'), b = box(), start = pos.get(b.rs[0]);
         snapshot();
         lines.forEach((line, i) => {
           const r = view[start + i] != null ? view[start + i] : view[view.length - 1] + (start + i - view.length + 1);
@@ -1163,7 +1205,7 @@
         else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); clearSel(); }
         else if (e.key === 'Insert') { e.preventDefault(); insertRows(); }
         else if ((e.key.length === 1 || e.key === 'Process' || e.key === 'Dead') && !e.altKey && canEdit && focus.c >= 0) {
-          const cell = td(focus.r, focus.c); if (!cell) return;
+          const cell = cellAt(focus.r, focus.c); if (!cell) return;
           editing = true; px.dataset.old = show(cols[focus.c][4], rows[focus.r] && rows[focus.r][cols[focus.c][0]]); px.dataset.r = focus.r; px.dataset.c = focus.c;
           px.value = ''; px.classList.add('on'); place(cell);       // ký tự đang gõ rơi thẳng vào ô này (không đổi focus, nên gõ Telex không mất chữ)
         }
@@ -1171,7 +1213,7 @@
       px.addEventListener('input', () => {   // chữ vào mà không qua keydown (bàn phím điện thoại, bộ gõ): vẫn mở ô để sửa
         if (focus.c < 0) { if (px.value === ' ') toggleChecked(); px.value = ''; return; }
         if (editing || !canEdit || !px.value) return;
-        const cell = td(focus.r, focus.c); if (!cell) { px.value = ''; return; }
+        const cell = cellAt(focus.r, focus.c); if (!cell) { px.value = ''; return; }
         editing = true; px.dataset.old = show(cols[focus.c][4], rows[focus.r] && rows[focus.r][cols[focus.c][0]]); px.dataset.r = focus.r; px.dataset.c = focus.c;
         px.classList.add('on'); place(cell); px.setSelectionRange(px.value.length, px.value.length);
       });
@@ -1265,7 +1307,7 @@
           if (replace) rows.splice(0, rows.length);
           rows.push(...list); checked.clear(); commit();
         },
-        destroy() { clearTimeout(fillTimer); endEdit(true); closeMenu(); document.removeEventListener('mouseup', stopDrag); document.removeEventListener('mousedown', closeMenu); },
+        destroy() { if (sizer) sizer.disconnect(); endEdit(true); closeMenu(); document.removeEventListener('mouseup', stopDrag); document.removeEventListener('mousedown', closeMenu); },
       };
     }
 
@@ -1537,10 +1579,10 @@
     pageEl = h('div', { class: 'xl-page', on: { click: needSave } }, h('div', { class: 'xl-top' }, row1, fmtbar), stage, tabs);
     root.replaceChildren(pageEl);
     drawAll();
-    // Dựng sẵn 2 sheet bảng khi máy rảnh để lần bấm đầu tiên cũng nhanh
-    const warm = setTimeout(() => Object.keys(COLS).forEach((k) => { if (!panes.has(k)) build(k); }), 600);
+    // Dựng sẵn sheet Danh mục HS khi máy rảnh để lần bấm đầu tiên cũng nhanh (Tiến độ luôn dựng mới lúc mở nên không dựng trước)
+    const warm = setTimeout(() => { if (!panes.has('vl')) build('vl'); }, 600);
 
-    return async () => { clearTimeout(warm); panes.forEach((p) => { if (p.grid) p.grid.destroy(); }); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); document.removeEventListener('keydown', onKey); await Promise.all([...panes.values()].map((p) => p.flush && p.flush())); await save(); };
+    return async () => { clearTimeout(warm); panes.forEach((p) => { if (p.grid) p.grid.destroy(); if (p.destroy) p.destroy(); }); keepDraft(); window.removeEventListener('pagehide', keepDraft); document.removeEventListener('visibilitychange', onHide); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); document.removeEventListener('keydown', onKey); await Promise.all([...panes.values()].map((p) => p.flush && p.flush())); await save(); };
   }
 
   window.QLSheets = { page, parseValue, docFromRow, PROVINCES };

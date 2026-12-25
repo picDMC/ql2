@@ -24,7 +24,8 @@
 <div id="printRoot" class="print-root"></div>
 <script>
 // Lưu giao diện trên máy: từ lần mở thứ 2 không phải tải lại qua mạng (xem sw.js)
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
+// Đợi trang tải xong mới cài, để không giành đường truyền với giao diện ở lần mở đầu
+if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
 </script>
 <script src="/config.js" defer></script>
 <script src="/js/wake.js" defer></script>

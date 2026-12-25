@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
+from psycopg.errors import DataError
 
 from .. import db
 from ..core import license, mail
@@ -201,6 +202,12 @@ def project_out(p, party):
     return {'id': p['id'], 'name': p['name'], 'data': parse(p['data']), 'updated_at': p['updated_at'], 'party': party}
 
 
+def _raw_json(out, key, raw):
+    """Ghép chuỗi JSON lấy thẳng từ CSDL vào phản hồi: bảng tính lớn khỏi phải phân tích rồi mã hóa lại."""
+    head = json.dumps(out, ensure_ascii=False, separators=(',', ':'))
+    return Response(f'{head[:-1]},{json.dumps(key)}:{raw or "{}"}}}'.encode('utf-8'), media_type='application/json')
+
+
 @router.get('/projects')
 def projects_list(u=Depends(current_user)):
     if u['role'] == 'admin':
@@ -231,8 +238,8 @@ def projects_create(body: dict = Body(...), u=Depends(current_user)):
 @router.get('/projects/{pid}')
 def projects_get(pid: str, u=Depends(current_user)):
     party, p = access(u, pid, cols=PROJECT_COLS)
-    # trả JSONResponse thẳng: dự án có bảng tính lớn, khỏi để FastAPI duyệt lại từng ô trước khi gửi
-    return JSONResponse({**project_out(p, party), 'can_edit': party == 'quan_tri', 'can_delete': u['role'] == 'admin' or p['created_by'] == u['id']})
+    return _raw_json({'id': p['id'], 'name': p['name'], 'updated_at': p['updated_at'], 'party': party, 'can_edit': party == 'quan_tri',
+                      'can_delete': u['role'] == 'admin' or p['created_by'] == u['id']}, 'data', p['data'])
 
 
 @router.put('/projects/{pid}')
@@ -254,31 +261,42 @@ def projects_update(pid: str, body: dict = Body(...), u=Depends(current_user)):
     data.pop('bang', None)          # bảng tính chỉ lưu qua /sheets, không để bản cũ ở trình duyệt ghi đè
     if 'bang' in old:
         data['bang'] = old['bang']
-    row = db.one('UPDATE public.projects SET name=%s, data=%s, updated_at=%s WHERE id=%s AND md5(data)=%s RETURNING id, name, data, updated_at',
+    lite = body.get('lite') is True   # tự lưu ở sheet Thông tin: chỉ cần số phiên bản, không trả lại cả bảng tính
+    row = db.one('UPDATE public.projects SET name=%s, data=%s, updated_at=%s WHERE id=%s AND md5(data)=%s RETURNING id, name, updated_at' + ('' if lite else ', data'),
                  (name, json.dumps(data, ensure_ascii=False), now_iso(), pid, hashlib.md5(cur['data'].encode('utf-8'), usedforsecurity=False).hexdigest()))
     if not row:
         return err(409, conflict)
     audit(u['id'], 'project_update', pid)
+    if lite:
+        return {'id': pid, 'updated_at': row['updated_at'], 'data': {'_iv': data['_iv']}}
     return JSONResponse({**project_out(row, party), 'can_edit': True})
+
+
+# Lưu bảng tính: chỉ lấy phần ngoài bảng + số phiên bản, không tải cả bảng cũ về máy chủ mỗi lần tự lưu
+_SHEET_COLS = (", (SELECT json_object_agg(x.key, x.value) FROM json_each(p.data::json) x WHERE x.key <> 'bang')::text AS rest, "
+               "(p.data::json #> '{bang,v}')::text AS ver, md5(p.data) AS hash")
 
 
 @router.put('/projects/{pid}/sheets')
 def sheets_save(pid: str, body: dict = Body(...), u=Depends(current_user)):
     """Lưu bảng tính (Tiến độ, Vật liệu, Thiết lập): chỉ quản trị dự án được sửa; kiểm tra phiên bản."""
-    _party, cur = access(u, pid, 'edit', ', p.data')
+    try:
+        cur = access(u, pid, 'edit', _SHEET_COLS)[1]
+        data, ver, digest = parse(cur['rest']), parse(cur['ver']) or 0, cur['hash']
+    except DataError:   # dữ liệu có ký tự mà hàm JSON của PostgreSQL không nhận (vd. \u0000 dán từ file cũ): đọc cả khối như trước
+        raw = access(u, pid, 'edit', ', p.data')[1]['data']
+        data, digest = parse(raw), hashlib.md5(raw.encode('utf-8'), usedforsecurity=False).hexdigest()
+        ver = (data.get('bang') or {}).get('v', 0)
     bang = body.get('bang')
     if not isinstance(bang, dict):
         return err(400, 'Thiếu dữ liệu bảng tính.')
-    raw = cur['data']
-    data = parse(raw)
-    ver = (data.get('bang') or {}).get('v', 0)
     conflict = 'Bảng tính vừa được người khác sửa. Tải lại trang để xem bản mới nhất.'
     if body.get('version') != ver:
         return err(409, conflict)
     data['bang'] = {**bang, 'v': ver + 1}
-    # so bằng md5 để không phải gửi ngược toàn bộ dữ liệu cũ sang CSDL
+    # so bằng md5 (CSDL tính): không phải chuyển dữ liệu cũ qua lại
     if not db.run('UPDATE public.projects SET data=%s, updated_at=%s WHERE id=%s AND md5(data)=%s',
-                  (json.dumps(data, ensure_ascii=False), now_iso(), pid, hashlib.md5(raw.encode('utf-8'), usedforsecurity=False).hexdigest())):
+                  (json.dumps(data, ensure_ascii=False), now_iso(), pid, digest)):
         return err(409, conflict)
     return {'version': ver + 1}
 
@@ -431,14 +449,23 @@ def doc_out(d, full=False):
     return o
 
 
-DOC_SELECT = 'SELECT d.*, u.name AS updated_by_name FROM public.documents d LEFT JOIN public.profiles u ON u.id::text = d.updated_by'
+_DOC_FROM = ' FROM public.documents d LEFT JOIN public.profiles u ON u.id::text = d.updated_by'
+DOC_SELECT = 'SELECT d.*, u.name AS updated_by_name' + _DOC_FROM
+# Danh sách chỉ cần nhóm "f" để đặt nhãn: không tải bảng, thành phần... của từng biên bản
+DOC_LIST = ('SELECT d.id, d.project_id, d.template_code, d.number, d.version, d.updated_at, d.created_at, u.name AS updated_by_name, '
+            "json_build_object('f', d.data::json -> 'f')::text AS data" + _DOC_FROM)
 
 
 @router.get('/projects/{pid}/documents')
 def docs_list(pid: str, u=Depends(current_user)):
     guard(u, pid)
+    where = ' WHERE d.project_id = %s AND d.deleted = 0 ORDER BY d.created_at'
+    try:
+        rows = db.all_(DOC_LIST + where, (pid,))
+    except DataError:   # xem sheets_save
+        rows = db.all_(DOC_SELECT + where, (pid,))
     # trả JSONResponse thẳng: dữ liệu đã là kiểu JSON, khỏi để FastAPI duyệt lại từng phần tử
-    return JSONResponse([doc_out(d) for d in db.all_(DOC_SELECT + ' WHERE d.project_id = %s AND d.deleted = 0 ORDER BY d.created_at', (pid,))])
+    return JSONResponse([doc_out(d) for d in rows])
 
 
 def _nat(s):
@@ -450,11 +477,11 @@ def _print_rows(pid, q):
     sql, args = DOC_SELECT + ' WHERE d.project_id = %s AND d.deleted = 0', [pid]
     if codes:
         sql, args = sql + ' AND d.template_code = ANY(%s)', args + [codes]
-    rows = db.all_(sql, args)
     if q.get('from'):
-        rows = [d for d in rows if d['updated_at'] >= q['from']]
+        sql, args = sql + ' AND d.updated_at COLLATE "C" >= %s', args + [q['from']]
     if q.get('to'):
-        rows = [d for d in rows if d['updated_at'] <= q['to'] + 'T23:59:59.999Z']
+        sql, args = sql + ' AND d.updated_at COLLATE "C" <= %s', args + [q['to'] + 'T23:59:59.999Z']
+    rows = db.all_(sql, args)
     rows.sort(key=lambda d: (ORDER.get(d['template_code'], -1), _nat(d['number']), _nat(d['created_at'])))
     return rows
 

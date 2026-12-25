@@ -95,3 +95,27 @@ def test_mat_khau_tam(client, monkeypatch):
     assert r.status_code == 200 and calls == [(uid, r.json()['password'])] and len(calls[0][1]) == 12
     me = client.get('/api/auth/me', headers=admin).json()['user']
     assert client.post(f'/api/users/{me["id"]}/temp-password', headers=admin).status_code == 400
+
+
+def test_luu_bang_tinh_giu_nguyen_phan_khac(client):
+    """Lưu bảng tính không đọc lại cả khối dữ liệu: phần ngoài bảng phải còn nguyên, kể cả khi dữ liệu có ký tự lạ."""
+    _, a = make_user('bang@test.vn')
+    info = {'du_an': 'Cầu "Đỏ"', 'nhan_su': [{'ho_ten': 'A', 'ky': True}], 'so': 1.5}
+    p = client.post('/api/projects', headers=a, json={'name': 'P', 'data': info}).json()
+    url = f'/api/projects/{p["id"]}'
+    for ver, text in enumerate(['thường', 'có \x00 lạ', 'thường lại']):
+        assert client.put(url + '/sheets', headers=a, json={'version': ver, 'bang': {'vatlieu': [{'ten': text}]}}).json() == {'version': ver + 1}
+        got = client.get(url, headers=a).json()
+        assert got['data'] == {**info, 'bang': {'vatlieu': [{'ten': text}], 'v': ver + 1}}
+        assert got['can_edit'] is True and got['can_delete'] is True and got['name'] == 'P'
+    assert client.put(url + '/sheets', headers=a, json={'version': 1, 'bang': {}}).status_code == 409
+    lite = client.put(url, headers=a, json={'name': 'P', 'data': {**info, 'so': 2}, 'version': 0, 'lite': True}).json()
+    assert lite['data'] == {'_iv': 1}
+    assert client.get(url, headers=a).json()['data'] == {**info, 'so': 2, '_iv': 1, 'bang': {'vatlieu': [{'ten': 'thường lại'}], 'v': 3}}
+    for body in ({'f': {'so_hieu_coc': 'C1'}, 't': {}}, {'f': {'so_hieu_coc': 'C2', 'x': '\x00'}}, {}):
+        assert client.post(url + '/documents', headers=a, json={'template_code': 'NT-CKN-01', 'data': body}).status_code == 200
+        assert client.get(url + '/documents', headers=a).status_code == 200
+    assert [d['label'] for d in client.get(url + '/documents', headers=a).json()] == ['Cọc C1', 'Cọc C2', '']
+    today = client.get(url + '/documents', headers=a).json()[0]['updated_at'][:10]
+    assert len(client.get(f'{url}/print?from={today}&to={today}', headers=a).json()) == 3
+    assert client.get(f'{url}/print?to=2020-01-01', headers=a).json() == []

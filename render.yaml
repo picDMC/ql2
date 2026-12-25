@@ -36,6 +36,9 @@ services:
       - path: /js/vendor/*
         name: Cache-Control
         value: public, max-age=86400, stale-while-revalidate=604800
+      - path: /data/dinh-muc-tt38.json   # định mức ~5 MB, hiếm khi đổi
+        name: Cache-Control
+        value: public, max-age=86400
       - path: /*.png
         name: Cache-Control
         value: public, max-age=604800

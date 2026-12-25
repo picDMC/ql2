@@ -108,6 +108,7 @@ table.xl{table-layout:fixed;border-collapse:separate;border-spacing:0;user-selec
 .xl tr.filt button.on{background:#ffd966}
 .xl .rz{position:absolute;right:0;top:0;bottom:0;width:5px;cursor:col-resize}
 .xl td{height:19px;border-bottom:1px dashed #555;font:14px/18px "Times New Roman",serif;white-space:nowrap;text-overflow:ellipsis;cursor:cell}
+.xl .pad td{height:0;padding:0;border:0}
 .xl td.num,.xl td.sel{text-align:center}
 .xl td.sel input{vertical-align:middle;margin:0}
 .xl tr.hm td,.xl tr.ct td{font-weight:700}
@@ -447,7 +448,9 @@ dialog.proj-dlg::backdrop{background:#0007}
 [data-theme="dark"] dialog.proj-dlg{background:#171d25}
 
 /* Tiến độ (Gantt) */
-.gt{font-family:"Times New Roman",serif;font-size:13px}
+/* dòng ngoài khung nhìn không phải dàn trang (biểu đồ hàng nghìn công tác vẫn cuộn mượt) */
+.gt-row:not(.gt-head){width:calc(var(--gt-l) + var(--gt-w));content-visibility:auto;contain-intrinsic-height:auto 32px}
+.gt{--gt-l:300px;font-family:"Times New Roman",serif;font-size:13px}
 .gt-row{display:flex;width:max-content;min-height:32px;border-bottom:1px solid #e3e8ee}
 .gt-left{position:sticky;left:0;z-index:2;display:flex;flex:none;width:300px;background:var(--ground,#fff);border-right:2px solid #9bb3cc}
 .gt-left b{flex:none;width:52px;padding:3px 4px;font-weight:400}
@@ -465,7 +468,7 @@ dialog.proj-dlg::backdrop{background:#0007}
 .gt-bar.drag i{position:absolute;top:-3px;bottom:-3px;width:7px;cursor:ew-resize}
 .gt-bar i.l{left:-2px}.gt-bar i.r{right:-2px}
 .gt-sum{position:absolute;top:50%;height:8px;margin-top:-4px;border:solid #e0115f;border-width:2px 2px 0}
-@media (max-width:600px){.gt-left{width:170px}.gt-left b{width:34px}}
+@media (max-width:600px){.gt{--gt-l:170px}.gt-left{width:170px}.gt-left b{width:34px}}
 /* Cảnh báo vượt giới hạn tiến độ (mốc ở sheet Thông tin) */
 .xl td.over{background-color:#fde2e0!important;color:var(--warn)!important;font-weight:700}
 .xl-over{position:sticky;bottom:0;left:0;z-index:4;padding:6px 12px;background:#fde2e0;color:#8c2019;border-top:1px solid var(--warn);font-size:13px}
