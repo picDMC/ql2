@@ -109,7 +109,7 @@ table.xl{table-layout:fixed;border-collapse:separate;border-spacing:0;user-selec
 .xl .rz{position:absolute;right:0;top:0;bottom:0;width:5px;cursor:col-resize}
 .xl td{height:19px;border-bottom:1px dashed #555;font:14px/18px "Times New Roman",serif;white-space:nowrap;text-overflow:ellipsis;cursor:cell}
 /* Nhập dự toán, số người mỗi tổ */
-.xl-imp{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}.xl-imp input{width:170px}
+.xl-imp{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}.xl-imp input{width:170px}.xl-imp select{width:min(60%,360px)}
 .xl-crew{display:block;margin:10px 0}.xl-crew input{width:90px}
 .xl .pad td{height:0;padding:0;border:0}
 .xl td.num,.xl td.sel{text-align:center}
@@ -120,8 +120,13 @@ table.xl{table-layout:fixed;border-collapse:separate;border-spacing:0;user-selec
 .xl-px{position:absolute;z-index:3;opacity:0;border:0;padding:0 3px;margin:0;outline:0;font:14px/18px "Times New Roman",serif;background:#fff;box-sizing:border-box;border-radius:0}
 .xl-px.on{opacity:1;box-shadow:0 0 0 2px #217346;user-select:text}
 .xl-tabs{display:flex;gap:0;background:#d7e0e8;border-top:1px solid #9eabb8;padding:0 4px env(safe-area-inset-bottom);overflow-x:auto;flex:none}
-.xl-tabs button{height:30px;border:1px solid #b5c0cb;border-top:0;background:#dce5ed;padding:0 16px;cursor:pointer;color:#111;white-space:nowrap}
+.xl-tabs button{height:30px;border:1px solid #b5c0cb;border-top:0;background:#dce5ed;padding:0 11px;cursor:pointer;color:#111;white-space:nowrap}
 .xl-tabs button.on{background:#fff;font-weight:700;border-bottom:3px solid #17324d}
+.xl-tabs{counter-reset:tab}.xl-tabs button::before{counter-increment:tab;content:counter(tab) ". ";opacity:.6}
+.xl-tabs button.doc{background:#e9e4d6}.xl-tabs button:not(.doc)+.doc{margin-left:10px}.xl-tabs button.doc.on{background:#fff;border-bottom-color:#a86a12}
+.est-checks{margin:8px 0;padding:0;list-style:none;font-size:13px}.est-checks li{padding:2px 0 2px 20px;position:relative}.est-checks li::before{position:absolute;left:2px}.est-checks .ok::before{content:"✓";color:#1c7c3c}.est-checks .warn::before{content:"!";font-weight:700;color:#b3261e}
+.audit{margin:10px 0 4px;padding:8px 10px;border:1px solid #e0b25c;border-radius:6px;font-size:13px}.audit ul{margin:4px 0 0;padding-left:18px;max-height:190px;overflow:auto}.audit li button{background:none;border:0;padding:3px 0;color:#1d5fa8;text-align:left;cursor:pointer;font:inherit}.audit li button:hover{text-decoration:underline}
+.fmt-view select{width:auto;height:28px;padding:0 6px;font-size:13px}.fmt-view{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap}
 table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100% - 24px))}
 .xl-form th{background:#f7ffd0;border:1px solid #000;padding:6px 8px;font-size:13px}
 .xl-form td{border:1px solid #000;padding:2px 8px}
@@ -253,7 +258,7 @@ table.xl-form{border-collapse:collapse;margin:12px;min-width:min(760px,calc(100%
 [data-theme="dark"] :is(input,select,textarea,.btn.alt,table.list,.gridedit,.save,.xl-dialog){background:#171d25;color:var(--ink)}
 [data-theme="dark"] :is(table.list th,.gridedit th,.gridedit td.crit,.tabs a.on,.tag,table.list tr.row:hover,.btn.alt:hover){background:#222b36;color:var(--ink)}
 [data-theme="dark"] :is(.fmtbar,.xl-tabs,.xl-tabs button){background:#171d25;border-color:#2e3947;color:var(--ink)}
-[data-theme="dark"] .xl-tabs button.on{background:#2a3644}
+[data-theme="dark"] .xl-tabs button.on{background:#2a3644}[data-theme="dark"] .xl-tabs button.doc:not(.on){background:#262015}[data-theme="dark"] .audit li button{color:#8fbdf2}
 [data-theme="dark"] .fmt-btn{color:var(--ink)}
 [data-theme="dark"] .fmt-btn:hover:not(:disabled),[data-theme="dark"] .fmt-btn[aria-pressed="true"]{background:#2a3644}
 [data-theme="dark"] :is(.trial,.pay){background:#2b2514;border-color:#6b5a22;color:#f1e3b0}
@@ -370,12 +375,12 @@ dialog.auth-dlg::backdrop{background:#0007}
 .xl-hint[hidden]{display:none}
 .xl-scroll:has(.xl-px.on) .xl-hint{display:none}
 .xl-note.lead{margin:10px 12px 0}
-dialog.name-dlg{width:min(420px,94vw)}
+dialog.name-dlg{width:min(420px,94vw)}dialog.imp-dlg{width:min(620px,94vw);overflow:auto}
 .name-dlg h3{margin-top:0}.name-dlg .bar{margin-top:14px;gap:8px}
 /* điện thoại: nhường chỗ cho các nút, bảng Thiết lập cuộn ngang thay vì bóp cột */
 @media (max-width:600px){.xl-tools .hd-btn b,.xl-tools .hd-user small,.xl-sep{display:none}.xl-row1{gap:4px;padding:6px}.xl-tools{gap:4px}table.xl-form.links{min-width:780px}}
 /* tiêu đề 2 tầng ở Danh mục HS */
-.xl tr.head th.grp{height:44px;font-weight:700}.xl tr.sub th{top:44px;height:28px;font-size:12px}
+.xl tr.head th.grp{height:32px;padding:0 4px;font-weight:700}.xl tr.sub th{top:32px;height:40px;padding:0 3px;font-size:12px;line-height:1.15}
 .xl thead th.gy{background:#ffff99}.xl thead th.gg{background:#ccffcc}
 /* thành phần ký hồ sơ */
 table.xl-sign{border-collapse:collapse;margin:0 12px 20px;width:min(900px,calc(100% - 24px));font-family:"Times New Roman",serif;font-size:15px;border:2px solid #00c}
@@ -489,3 +494,4 @@ dialog.proj-dlg::backdrop{background:#0007}
 .fmtbar[hidden]{display:none}
 .xl-title.has-act{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .btn.danger{background:#c4271d;border-color:#c4271d;color:#fff}
+.xl-check[hidden],.xl-imp[hidden],.fmt-view[hidden]{display:none}

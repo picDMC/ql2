@@ -11,13 +11,25 @@ Web app lập hồ sơ quản lý chất lượng công trình xây dựng: biê
 
 ## Bảng tính kiểu Excel
 
-Mở dự án là vào bảng tính, sheet ở thanh dưới: **Thiết lập** (chọn biểu mẫu được link và cột lấy ngày lập) · **Thông tin** · **Danh mục HS** · **VL hiện trường** · **VL đầu vào** · **VL không nghiệm thu** · **Tiến độ** · các sheet biên bản Word.
+Mở dự án là vào bảng tính. Sheet ở thanh dưới xếp theo trình tự lập hồ sơ:
+
+| # | Sheet | Việc cần làm |
+|---|---|---|
+| 1 | Thông tin | Tên dự án, các bên, người ký, mốc tiến độ, số người mỗi tổ |
+| 2 | Danh mục công tác | Khối lượng, định mức, ngày thi công, ngày gửi phiếu, ngày nghiệm thu. Ô **Xem** chọn chỉ hiện công tác |
+| 3 | Tiến độ | Kéo thanh để sửa ngày |
+| 4 | VL đầu vào | Nguồn gốc, chứng chỉ, tiêu chuẩn, số tổ mẫu, ngày lấy mẫu, ngày nghiệm thu |
+| 5 | VL hiện trường | Mẫu bê tông, vữa, độ chặt |
+| 6 | VL không nghiệm thu | Vật liệu phụ, luân chuyển |
+| 7–10 | BB VL đầu vào · BB VL hiện trường · BB nghiệm thu · Nhật ký TC | Mẫu Word, xem trước, xuất |
+
 - **Nhập excel**: đọc file dự toán bất kỳ (.xlsx, .xls, .csv), tự đoán cột, cho chỉnh trước khi nhập (`static/js/excel-import.js`, chép từ Dự toán IO).
-- **Nhập file dự toán có hao phí** (sheet `HaoPhiVatTu`, `Đơn giá chi tiết` hoặc `Chiết tính`): tự nhận ra, hỏi ngày khởi công, hoàn thành, số người mỗi tổ rồi điền Danh mục HS (công tác, vật liệu, nhân công, máy).
+- **Tự nhận diện file dự toán** (`static/js/excel-detect.js`): đọc mọi sheet (cả sheet ẩn), chấm điểm theo tiêu đề và nội dung, không dựa vào tên phần mềm. Hiểu bảng có 1–2 cột mã, định mức chia 3 cột VL/NC/máy, từng khối phân tích đơn giá, mỗi hạng mục một sheet, không có tiêu đề, chữ TCVN3/VNI. Tự kiểm tra bằng phép nhân khối lượng × định mức và đối chiếu bảng tổng hợp vật tư. Chọn lại được sheet nguồn. File chỉ có khối lượng thì tra định mức TT38/2026 theo mã. Sau đó hỏi ngày khởi công, hoàn thành, số người mỗi tổ rồi điền Danh mục công tác (công tác, vật liệu, nhân công, máy).
   - *Vật liệu* tự chia 3 sheet: hiện trường (bê tông, vữa, độ chặt: lấy mẫu tại chỗ), đầu vào (cộng dồn cả công trình, mỗi loại một biên bản), không nghiệm thu (vật liệu phụ). Chuột phải vào dòng để chuyển nhóm.
+  - *Khối lượng hao phí* = định mức × khối lượng công tác: sửa khối lượng công tác thì vật liệu, công, ca máy, số ngày tính lại.
   - *Nhân công*: số ngày thi công = tổng công ÷ số người, ra Tiến độ và Nhật ký. Sửa số người, số ngày hoặc kéo thanh ở Tiến độ thì phần còn lại tính lại. Bỏ trống "Số người mỗi tổ" (sheet Thông tin) thì chia ngày như bản cũ.
   - *Máy*: số máy mỗi ngày = tổng ca ÷ số ngày thi công, ra Tiến độ và Nhật ký.
-- **Xuất**: tải một file `.zip` gồm 5 file Word: list hồ sơ, nghiệm thu xây dựng, vật liệu hiện trường, vật liệu đầu vào, nhật ký thi công (theo dòng đã tick, không tick thì tất cả). Biểu mẫu nào có mẫu Word riêng của dự án thì xuất `.docx` theo mẫu đó, thành file riêng.
+- **Xuất**: tải một file `.zip` gồm 5 file Word: list hồ sơ, nghiệm thu xây dựng, vật liệu hiện trường, vật liệu đầu vào, nhật ký thi công (theo dòng đã tick, không tick thì tất cả). Biểu mẫu nào có mẫu Word riêng của dự án thì xuất `.docx` theo mẫu đó, thành file riêng. Hộp thoại Xuất liệt kê chỗ thiếu hoặc ngày vô lý, bấm vào là tới đúng dòng.
 - Phím tắt: mũi tên, Enter, Tab, F2, Delete, Insert (chèn hàng), Ctrl+C/X/V (dán từ Excel được), Ctrl+Z; chuột phải để chèn/xóa hàng.
 - **Hàng menu 1**: mở dự án cũ, dự án mới, lưu, hoàn tác/làm lại, Thông tin, Nhập Excel, Xuất Word, chọn tỉnh/thành (ghi vào nơi lập biên bản; chỉ quản trị dự án đổi được).
 - **Hàng menu 2 (định dạng ô)**: phông, cỡ chữ, đậm/nghiêng/gạch chân, căn ngang/dọc, màu nền, màu chữ, đường viền, tăng/giảm/bỏ số thập phân. Áp dụng cho vùng đang chọn, lưu cùng dữ liệu (`_f` trong từng dòng).

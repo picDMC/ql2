@@ -120,3 +120,59 @@ test('dự án cũ (không đặt số người mỗi tổ): giữ cách chia ng
   assert.equal(rows[0].so_ngay_tc, undefined);
   assert.equal(rows[1].ngay_lm, '2026-01-01');
 });
+
+// ---------- tự nhận diện file dự toán nhiều khuôn mẫu ----------
+const WORKS = [['MÓNG', [['AF.31214', 'Đổ bê tông móng, đá 1x2, mác 350', 'm3', 150, [['vl', 'V1', 'Xi măng PCB40', 'kg', 380], ['nc', 'N2', 'Nhân công nhóm 2', 'công', 0.4], ['m', 'M112.1', 'Máy bơm bê tông', 'ca', 0.033]]],
+  ['AF.61120', 'Công tác cốt thép móng', 'tấn', 12, [['vl', 'V2', 'Thép tròn D<=18mm', 'kg', 1020], ['nc', 'N2', 'Nhân công nhóm 2', 'công', 8.5], ['m', 'M112.2', 'Máy cắt uốn', 'ca', 0.32]]]]],
+['THÂN', [['AE.22220', 'Xây tường gạch, vữa XM mác 75', 'm3', 40, [['vl', 'V3', 'Gạch rỗng', 'viên', 550], ['nc', 'N3', 'Nhân công nhóm 3', 'công', 1.9]]], ['AK.21120', 'Trát tường ngoài', 'm2', 900, [['nc', 'N3', 'Nhân công nhóm 3', 'công', 0.26], ['m', 'M112.3', 'Máy trộn vữa', 'ca', 0.003]]]]]];
+const G = { vl: 'Vật liệu', nc: 'Nhân công', m: 'Máy thi công' }, r6 = (x) => Math.round(x * 1e6) / 1e6;
+function estimator() {
+  const { w } = browser(['js/excel-import.js', 'js/excel-detect.js'], (x) => Object.assign(x, { DOMParser: x.DOMParser }));
+  const book = (sheets) => { const list = Object.entries(sheets).map(([name, rows]) => ({ name, rows: rows.map((r) => r.map((v) => (v == null ? undefined : { v, f: null }))), nrows: rows.length, ncols: Math.max(...rows.map((r) => r.length)) })); return { names: list.map((x) => x.name), load: async (i) => list[i] }; };
+  return async (sheets) => { const e = await w.DtioExcel.readEstimate(book(sheets)); if (!e) return null; const ws = e.parts.flatMap((p) => p.works), sum = (k) => r6(ws.flatMap((x) => x.res).filter((x) => x.kind === k).reduce((a, x) => a + x.qty, 0)); return { e, hm: e.parts.map((p) => p.name).join('|'), ct: ws.map((x) => x.code).join(), out: [sum('vl'), sum('nc'), sum('m')].join(' ') }; };
+}
+const TRUE = (() => { const s = { vl: 0, nc: 0, m: 0 }; WORKS.forEach(([, ws]) => ws.forEach(([, , , q, rs]) => rs.forEach(([k, , , , d]) => { s[k] += q * d; }))); return [s.vl, s.nc, s.m].map(r6).join(' '); })();
+const each = (head, work, res, group = (k) => [null, null, G[k]]) => { const out = [['BẢNG PHÂN TÍCH VẬT TƯ'], ['CÔNG TRÌNH: Nhà A'], [], ...head]; let n = 0; WORKS.forEach(([hm, ws]) => { out.push(['HẠNG MỤC: ' + hm]); ws.forEach((x) => { out.push(work(++n, x)); let last = ''; x[4].forEach((r) => { if (group && r[0] !== last) out.push(group(r[0])); last = r[0]; out.push(res(r, x[3])); }); }); }); return out; };
+
+test('nhận diện dự toán: nhiều khuôn bảng khác nhau cho cùng một kết quả', async () => {
+  const read = estimator(), CT = WORKS.flatMap(([, ws]) => ws.map((x) => x[0])).join();
+  const cases = {
+    'hai cột mã, có tổng hao phí': { PTVT: each([['STT', 'Mã hiệu ĐG', 'Mã VT', 'Tên công tác / vật tư', 'ĐVT', 'Khối lượng', 'Định mức', 'KL hao phí']], (n, x) => [n, x[0], null, x[1], x[2], x[3]], (r, q) => [null, null, r[1], r[2], r[3], null, r[4], r[4] * q], (k) => [null, null, null, G[k]]) },
+    'định mức chia 3 cột VL, NC, máy': { 'Hao phí': each([['STT', 'Mã hiệu', 'Tên công tác', 'Đơn vị', 'Khối lượng', 'Mức hao phí', null, null, 'Khối lượng hao phí'], [null, null, null, null, null, 'Vật liệu', 'Nhân công', 'Máy', 'Vật liệu', 'Nhân công', 'Máy']], (n, x) => [n, ...x.slice(0, 4)], (r, q) => { const a = [null, null, r[2], r[3], null, null, null, null, null, null, null], i = ['vl', 'nc', 'm'].indexOf(r[0]); a[5 + i] = r[4]; a[8 + i] = r[4] * q; return a; }, null) },
+    'đơn giá chi tiết + tiên lượng': {
+      'Đơn giá XD': each([['TT', 'Mã số', 'Thành phần hao phí', 'Đơn vị', 'Định mức', 'Đơn giá', 'Hệ số', 'Thành tiền']], (n, x) => [n, x[0], x[1], x[2], 1], (r) => [null, r[1], r[2], r[3], r[4] * 2, 1000, 0.5, 1]),
+      'Dự toán XD': [['STT', 'Mã hiệu', 'Nội dung công việc', 'Đơn vị tính', 'Khối lượng', 'Đơn giá'], ...WORKS.flatMap(([hm, ws]) => [['HẠNG MỤC: ' + hm], ...ws.map((x, i) => [i + 1, ...x.slice(0, 4), 5000])])] },
+    'không có dòng tiêu đề': { Sheet1: each([], (n, x) => [n, ...x.slice(0, 4)], (r, q) => [null, r[1], r[2], r[3], null, r[4], r[4] * q]) },
+    'cột số không ghi tên, hao phí có đánh số': { Data: each([['Mã', 'STT', 'Tên', 'Đơn vị', 'Khối lượng', 'Cột A', 'Cột B']], (n, x) => [x[0], null, x[1], x[2], x[3]], (r, q) => [r[1], 1, r[2], r[3], null, r[4], r[4] * q], (k) => [null, null, G[k]]) },
+    'từng khối phân tích đơn giá + bảng khối lượng': {
+      'Phân tích': WORKS.flatMap(([, ws]) => ws.flatMap((x) => [[`Công tác: ${x[0]} - ${x[1]}`], ['Đơn vị tính: ' + x[2]], ['STT', 'Thành phần hao phí', 'Đơn vị', 'Khối lượng', 'Đơn giá', 'Thành tiền'], ...x[4].flatMap((r, i) => [['I', G[r[0]]], [i + 1, r[2], r[3], r[4], 10, 10 * r[4]]]), [null, 'Chi phí chung', 'đ', null, null, 99], []])),
+      'Khối lượng': [['STT', 'Mã hiệu', 'Tên công việc', 'Đơn vị', 'Khối lượng'], ...WORKS.flatMap(([hm, ws]) => [['HẠNG MỤC: ' + hm], ...ws.map((x, i) => [i + 1, ...x.slice(0, 4)])])] },
+  };
+  for (const [name, sheets] of Object.entries(cases)) { const x = await read(sheets); assert.ok(x, name); assert.deepEqual([name, x.hm, x.ct, x.out], [name, 'MÓNG|THÂN', CT, TRUE]); }
+});
+
+test('nhận diện dự toán: chữ VNI, TCVN3; đối chiếu bảng tổng hợp vật tư; file lạ thì trả về trống', async () => {
+  const read = estimator();
+  const vni = { PTVT: [['STT', 'Maõ hieäu', 'Teân coâng taùc', 'Ñôn vò', 'Khoái löôïng', 'Ñònh möùc', 'Khoái löôïng hao phí'], ['HAÏNG MUÏC: MOÙNG'], [1, 'AF.11110', 'Ñoå beâ toâng loùt', 'm3', 10], [null, null, 'Nhaân coâng'], [null, 'N2', 'Nhaân coâng nhoùm 2', 'coâng', null, 1.5, 15], [null, null, 'Maùy thi coâng'], [null, 'M1', 'Maùy troän', 'ca', null, 0.1, 1], [null, null, 'Vaät lieäu'], [null, 'V1', 'Xi maêng', 'kg', null, 200, 2000]] };
+  const a = await read(vni);
+  assert.equal(a.hm + ' / ' + a.e.parts[0].works[0].name, 'MÓNG / Đổ bê tông lót'); assert.equal(a.out, '2000 15 1');
+  const tong = { ...vni, THVT: [['STT', 'Mã số', 'Tên vật tư', 'Đơn vị', 'Khối lượng'], ['I', null, 'VẬT LIỆU'], [1, 'V1', 'Xi măng', 'kg', 2000], ['II', null, 'NHÂN CÔNG'], [1, 'N2', 'Nhân công nhóm 2', 'công', 15], ['III', null, 'MÁY'], [1, 'M1', 'Máy trộn', 'ca', 9]] };
+  const b = await read(tong);
+  assert.deepEqual([b.e.sum.ok, b.e.sum.all, b.e.sum.bad[0].name], [2, 3, 'Máy trộn']);
+  assert.equal(await read({ A: [['Họ tên', 'Điện thoại'], ['An', '090'], ['Bình', '091'], ['Chi', '092'], ['Dũng', '093']] }), null);
+});
+
+test('khối lượng công tác đổi thì hao phí, số ngày đổi theo; kiểm tra trước khi xuất chỉ ra chỗ thiếu', () => {
+  const { w } = browser(['js/render.js', 'js/sheets.js']), Q = w.QLSheets, plan = { '': { bd: '2026-03-01', kt: '2026-06-30', nguoi: '10' } };
+  const est = { parts: [{ name: 'M', works: [{ code: 'AF.1', name: 'Đổ bê tông móng mác 250', unit: 'm3', qty: 100, res: [{ kind: 'nc', code: 'N2', name: 'Nhân công', unit: 'công', per: 0.5, qty: 50 }, { kind: 'vl', code: 'V', name: 'Xi măng PCB40', unit: 'kg', per: 300, qty: 30000 }] }] }] };
+  const rows = Q.estimateRows(est), mats = [], run = () => { Q.renumber(rows); Q.autoFill(rows, plan); Q.syncMaterials(rows, mats, plan); };
+  run(); const work = rows[1], labor = rows.find((r) => r.loai === 'nc');
+  assert.deepEqual([labor.dm, labor.kl, work.so_ngay_tc], ['0,5', '50', '5']);
+  work.kl = '300'; run();
+  assert.deepEqual([labor.kl, work.so_ngay_tc, mats[0].kl, mats[0].tieu_chuan, mats[0].so_mau], ['150', '15', '90000', 'TCVN 6260:2020', '2']);
+  labor.kl = '40'; run(); assert.equal(labor.kl, '40');      // gõ tay thì giữ
+  const text = Q.audit({ du_an: 'Dự án mới', tien_do_tc: plan }, rows, mats, { du_an: 'Dự án mới' }).map((x) => x.text).join('\n');
+  assert.match(text, /chữ mẫu: tên dự án/); assert.match(text, /1 vật liệu đầu vào chưa ghi nguồn gốc/);
+  work.ngay_cv = '2026-03-02'; run();
+  assert.match(Q.audit({}, rows, mats).map((x) => x.text).join('\n'), /1 công tác nghiệm thu trước khi thi công xong/);
+});
