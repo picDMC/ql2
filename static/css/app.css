@@ -495,3 +495,4 @@ dialog.proj-dlg::backdrop{background:#0007}
 .xl-title.has-act{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .btn.danger{background:#c4271d;border-color:#c4271d;color:#fff}
 .xl-check[hidden],.xl-imp[hidden],.fmt-view[hidden]{display:none}
+.gt-note .btn{margin-left:12px}.gt-idle{color:#b3261e;font-weight:600}[data-theme="dark"] .gt-idle{color:#ff9d94}

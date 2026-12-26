@@ -148,7 +148,7 @@
       if (hm && hm[1] && hm[1].length < 200) { if (r > H.row || r < 12) open(hm[1], true); continue; }
       if (r < Math.max(H.row, 14) || !unit) {   // thông tin chung ở đầu bảng
         const m = /^(?:t[êe]n )?(c[ôo]ng tr[ìi]nh|d[ựu] [áa]n|g[óo]i th[ầa]u|[đd][ịi]a [đd]i[ểe]m(?: x[âa]y d[ựu]ng| xd)?|ch[ủu] [đd][ầa]u t[ưu]|[đd][ơo]n v[ịi] thi c[ôo]ng|nh[àa] th[ầa]u(?: thi c[ôo]ng)?)\s*:\s*(.*)$/i.exec(first);
-        if (m) { const k = plain(m[1]), key = /^cong trinh|^du an/.test(k) ? 'du_an' : /^goi/.test(k) ? 'goi_thau' : /^dia/.test(k) ? 'dia_diem' : /^chu/.test(k) ? 'chu_dau_tu' : 'nttc', v = m[2] || S(r, fc + 1) || S(r, fc + 2); if (v && !info[key]) info[key] = CLEAN(v); continue; }
+        if (m) { const k = plain(m[1]), key = /^cong trinh|^du an/.test(k) ? 'du_an' : /^goi/.test(k) ? 'goi_thau' : /^dia/.test(k) ? 'dia_diem' : /^chu/.test(k) ? 'chu_dau_tu' : 'nttc', v = m[2] || S(r, fc + 1) || S(r, fc + 2); if (v && !info[key] && !/^[\s.…_\-]*$/.test(v) && !/^(ten )?(cong trinh|du an|goi thau|chu dau tu|dia diem|dia diem xay dung)$/.test(plain(v))) info[key] = CLEAN(v); continue; }
       }
       // phân tích đơn giá kiểu từng khối: "Công tác: AF.11110 - Đổ bê tông… / Đơn vị tính: m3"
       const block = !unit && BLOCK.exec(first);

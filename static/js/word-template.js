@@ -158,11 +158,11 @@
   }
 
   // ---------- tên người ký (đã tick "Ký" ở sheet Thông tin) dưới tiêu đề ô ký ----------
-  const SIGN_RE = [['tvgs', /TƯ VẤN GIÁM SÁT|TVGS|GIÁM SÁT TRƯỞNG/], ['kt', /KỸ THUẬT.*(THI CÔNG|TRỰC TIẾP)/], ['cht', /CHỈ HUY TRƯỞNG|(NHÀ THẦU|ĐƠN VỊ)( THI CÔNG)?$/],
+  const SIGN_RE = [['tvgs', /GIÁM SÁT|TVGS/], ['kt', /KỸ THUẬT.*(THI CÔNG|TRỰC TIẾP)|(CÁN BỘ|PHỤ TRÁCH) KỸ THUẬT$|^NGƯỜI (LẬP|GHI)( NHẬT KÝ)?$/], ['cht', /CHỈ HUY TRƯỞNG|(NHÀ THẦU|ĐƠN VỊ)( THI CÔNG)?$/],
     ['tvqlda', /QUẢN LÝ DỰ ÁN/], ['tvtk', /THIẾT KẾ$/], ['tn', /THÍ NGHIỆM$/], ['cdt', /CHỦ ĐẦU TƯ$/]];
   function signerOf(proj, role, hasCht) {
     const party = role === 'kt' || role === 'cht' ? 'nttc' : role;
-    const list = (proj.nhan_su || []).filter((x) => x.party === party && x.ky && x.ho_ten);
+    const named = (proj.nhan_su || []).filter((x) => x.party === party && x.ho_ten), list = named.some((x) => x.ky) ? named.filter((x) => x.ky) : named;   // chưa tick "Ký" cho ai thì lấy theo tên đã khai
     if (party !== 'nttc') return list[0];
     const title = (x) => String(x.chuc_vu || '').normalize('NFC');   // chức vụ gõ tổ hợp dấu vẫn nhận ra
     const cht = (x) => /chỉ huy|CHT/i.test(title(x)), kt = (x) => /kỹ thuật/i.test(title(x));
@@ -170,8 +170,9 @@
     // cạnh đó không có ô Chỉ huy trưởng: ô kỹ thuật là ô ký duy nhất của nhà thầu nên không được bỏ trống
     return list.find(kt) || list.filter((x) => !cht(x)).pop() || (hasCht ? undefined : list[0]);
   }
-  function headingRole(ps) {
-    const s = ps.map((p) => textOf(p).trim()).filter((x) => x && !/^\(.*\)$/.test(x)).join(' ').replace(/\s+/g, ' ').normalize('NFC');
+  function headingRole(ps, anyCase) {   // anyCase: ô có dòng "(Ký, ghi rõ họ tên)" thì chắc là ô ký, không cần chữ hoa
+    let s = ps.map((p) => textOf(p).trim()).filter((x) => x && !/^\(.*\)$/.test(x)).join(' ').replace(/\s+/g, ' ').normalize('NFC');
+    if (anyCase) s = s.toLocaleUpperCase('vi');
     if (!s || s.length > 90 || /[:\d]/.test(s) || s !== s.toLocaleUpperCase('vi')) return '';
     const hit = SIGN_RE.find(([, re]) => re.test(s));
     return hit ? hit[0] : '';
@@ -190,6 +191,32 @@
     const run = all(style, 'r').find((r) => all(r, 't').length), rPr = run && kids(run, 'rPr')[0];
     addRun(last, mark(name), null);
     if (rPr) kids(last, 'r').pop().prepend(rPr.cloneNode(true));
+  }
+  // Dòng nhắc cách điền trong mẫu tải lên: "(Ký, ghi rõ họ tên)", "(Ký tên, đóng dấu)", "(Ghi rõ họ tên)", "(ghi tên công trình)"…
+  const NOTE = /\(\s*(?:ký(?!\s*hiệu)|đóng dấu|họ (?:và )?tên|ghi (?:rõ(?!\s*\))|họ|tên|cụ thể|đầy đủ|chức)|nêu (?:rõ|tên|cụ thể)|điền )[^(){}]{0,160}\)|^\s*ký(?: tên)?,?\s*(?:và )?(?:ghi rõ|đóng dấu)[^{}:]{0,60}$/iu, SIGN_NOTE = /ký(?!\s*hiệu)|họ (và )?tên|đóng dấu/iu;
+  // Xóa các dòng nhắc; ở ô ký thì đặt sẵn mã {ky_…} để tên người ký tự vào đúng chỗ
+  function dropNotes(body) {
+    let n = 0;
+    for (const p of all(body, 'p')) {
+      const cell = p.parentNode && p.parentNode.localName === 'tc' ? p.parentNode : null, next = p.nextElementSibling;
+      let s = textOf(p).normalize('NFC');
+      if (/^\s*\(\s*(ký(?!\s*hiệu)|ghi rõ)[^)]*$/iu.test(s) && next && next.localName === 'p' && /^[^(]{0,60}\)\s*$/.test(textOf(next))) { setAll(next, ''); setAll(p, (s = '(Ký)')); }   // dòng nhắc gõ thành 2 đoạn
+      else if (s !== textOf(p)) all(p, 't').forEach((t) => { t.textContent = t.textContent.normalize('NFC'); });
+      const m = NOTE.exec(textOf(p)); if (!m) continue;
+      splice(p, m.index, m.index + m[0].length, ''); n++;
+      if (!SIGN_NOTE.test(m[0])) continue;
+      // tiêu đề ô ký: chữ phía trên trong cùng ô, hoặc ô ngay trên, hoặc đoạn liền trước (ngoài bảng)
+      let ps = cell ? kids(cell, 'p') : [], at = ps.indexOf(p), heads = ps.slice(0, at + 1).filter((x) => textOf(x).trim()), after = ps.slice(at + 1), tr = cell && cell.parentNode;
+      const col = tr ? kids(tr, 'tc').indexOf(cell) : -1, up = tr && tr.previousElementSibling, down = tr && tr.nextElementSibling, cellOf = (row) => row && row.localName === 'tr' && kids(row, 'tc')[col];
+      if (cell && !heads.length && cellOf(up)) heads = kids(cellOf(up), 'p').filter((x) => textOf(x).trim());
+      if (!cell) { let q = p; heads = textOf(p).trim() ? [p] : []; while (!heads.length && (q = q.previousElementSibling) && q.localName === 'p') if (textOf(q).trim()) heads = [q]; ps = [p]; for (q = p.nextElementSibling; q && q.localName === 'p' && !textOf(q).trim() && ps.length < 9; q = q.nextElementSibling) ps.push(q); after = ps.slice(1); at = 0; }
+      const role = heads.length && headingRole(heads, true), below = cellOf(down);
+      if (!role || after.some((x) => textOf(x).trim()) || (below && all(below, 'p').some((x) => textOf(x).trim()))) continue;   // mẫu đã có sẵn tên hoặc mã ở dưới
+      if (!cell && all(p, 'tab').length) continue;   // nhiều người ký trên một dòng, cách nhau bằng Tab
+      writeName(ps, heads[heads.length - 1], `{ky_${role}}`);
+    }
+    all(body, 't').forEach((t) => { if (MARKS.test(t.textContent)) t.textContent = t.textContent.replace(MARKS, ''); });
+    return n;
   }
   function fillSigners(body, proj, used, chtBoxes) {   // used: ô ký đã đặt bằng trường {ky_…} thì không tự ghi tên nữa
     const slots = [];   // gom đủ các ô ký rồi mới ghi tên (cần biết biểu mẫu có ô Chỉ huy trưởng hay không)
@@ -336,6 +363,25 @@
     return count;
   }
 
+  // Nhật ký: mỗi loại nhân công, máy một dòng bảng, tên ở cột đầu, số lượng ở cột hai: "Máy đào một gầu, bánh xích | 1 máy"
+  const RESOURCE = [[/^(công nhân|nhân công|nhân lực)/i, 'nhan_cong'], [/^(thiết bị|máy)/i, 'may_thi_cong']];
+  function splitResource(tr, value, done) {
+    const only = (c, text, base) => { const list = kids(c, 'p'), p = base || list.find((x) => textOf(x).trim()) || list[0]; list.forEach((x) => { if (x !== p) x.remove(); }); if (text != null) setAll(p, text); done.add(p); return p; };
+    const code = (p) => /\{\s*(nhan_cong|may_thi_cong)\s*\}/.test(textOf(p)), tcs = kids(tr, 'tc'), row = tr.cloneNode(true);
+    const items = String(value).split('; ').map((x) => { const i = x.lastIndexOf(': '); return i < 0 ? [x, ''] : [x.slice(0, i), x.slice(i + 2)]; });
+    const fill = (next, name, qty) => {
+      const cs = kids(next, 'tc'), own = kids(cs[0], 'p'), text = own.filter((p) => textOf(p).trim());
+      only(cs[0], mark(name), own.find(code) || text.find((p) => DOTS.test(textOf(p))) || text[0]);
+      const q = only(cs[1], mark(qty)), pr = kids(q, 'pPr')[0]; if (pr) kids(pr, 'ind').forEach((x) => x.remove());   // mã đặt trong đoạn thụt dòng: số lượng vẫn nằm giữa ô
+      cs.slice(2).forEach((c) => only(c));
+      return next;
+    };
+    const title = kids(tcs[0], 'p').find((p) => textOf(p).trim() && !DOTS.test(textOf(p)) && !code(p));
+    if (title) { only(tcs[0], null, title); tcs.slice(1).forEach((c) => only(c, '')); }
+    let last = tr;
+    items.forEach(([name, qty]) => { const next = fill(row.cloneNode(true), name, qty); last.after(next); last = next; });
+    if (!title) tr.remove();
+  }
   function fillBody(body, R, data, proj, number, coding) {
     let count = 0;
     const manual = !coding && flagged(body);
@@ -343,9 +389,16 @@
     const done = new Set(), used = new Set();
     all(body, 't').forEach((t) => { t.textContent = t.textContent.normalize('NFC'); });
 
-    shorten(body);
+    shorten(body); dropNotes(body);
     tabulate(body);
     if (!coding) repeatRows(body, data, proj);
+    // bảng nhân lực, máy đã chèn mã {nhan_cong}, {may_thi_cong}: tách tên và số lượng ra hai cột
+    if (!coding) for (const [, k] of RESOURCE) for (const tr of f[k] ? all(body, 'tr') : []) {
+      const tcs = kids(tr, 'tc'); if (tcs.length < 2 || all(tr, 'tbl').length) continue;
+      const own = [...kids(tcs[0], 'p'), ...kids(tcs[1], 'p')].find((p) => textOf(p).replace(/^[\s\-–+•*]+/, '').trim() === `{${k}}`);
+      const head = kids(tr.parentNode, 'tr')[0]; if (!own || (tcs.length === 2 && !/số lượng/i.test(all(head, 'p').map(textOf).join(' ')))) continue;
+      splitResource(tr, f[k], done); count++;
+    }
     // 1) mã {khóa} (tùy chọn)
     // chỉ coi là "đã có ô Chỉ huy trưởng" khi {ky_cht} nằm cùng bảng ký, không xét cả file (file gộp PYC + BBNT)
     const tableOf = (p) => { for (let e = p.parentNode; e && e !== body; e = e.parentNode) if (e.localName === 'tbl') return e; return null; };
@@ -429,10 +482,14 @@
       const rows = kids(tbl, 'tr');
       for (const [id, values] of Object.entries(data.t || {})) {
         const cols = (data.cols || {})[id], filled = (values || []).filter((r) => r.some((c, i) => c && !(cols && R.stt(cols[i]))));
-        if (!cols || !filled.length || rows.length < 2) continue;
+        if (!cols || !filled.length || !rows.length) continue;
         const head = kids(rows[0], 'tc').map((c) => key(cellText(c)));
         const at = cols.map((c) => head.indexOf(key(c)));
         if (at.filter((i) => i >= 0).length < 2) continue;
+        if (rows.length < 2) {   // mẫu chỉ có dòng tiêu đề: thêm một dòng dữ liệu, chữ thường
+          const tr = rows[0].cloneNode(true); all(tr, 'p').forEach((p) => setAll(p, '')); ['b', 'bCs', 'tblHeader'].forEach((x) => all(tr, x).forEach((y) => y.remove()));
+          rows[0].after(tr); rows.push(tr);
+        }
         let last = rows[1];
         filled.forEach((r, n) => {
           let tr = kids(tbl, 'tr')[n + 1];
@@ -481,24 +538,14 @@
       }
     }
 
-    // 4c) nhật ký: bảng "Công nhân / Thiết bị máy móc | Số lượng | Tình trạng": mỗi loại nhân công, máy một dòng bảng
-    for (const [re, k, unit] of [[/^(công nhân|nhân công|nhân lực)/i, 'nhan_cong', 'người'], [/^(thiết bị|máy)/i, 'may_thi_cong', 'máy']]) {
-      const value = f[k];
-      if (!value) continue;
+    // 4c) nhật ký: bảng "Công nhân / Thiết bị máy móc | Số lượng | Tình trạng"
+    for (const [re, k] of RESOURCE) {
+      if (!f[k]) continue;
       for (const tr of all(body, 'tr')) {
         const tcs = kids(tr, 'tc'), ps = tcs.length > 2 ? kids(tcs[0], 'p') : [], title = ps.find((p) => textOf(p).trim());
         if (!title || done.has(title) || !re.test(textOf(title).trim()) || ps.some((p) => p !== title && !DOTS.test(textOf(p))) || !tcs.slice(1).every((c) => DOTS.test(cellText(c)))) continue;
-        const one = (c, text, base) => { const list = kids(c, 'p'), p = base || list.find((x) => textOf(x).trim()) || list[0]; list.forEach((x) => { if (x !== p) x.remove(); }); if (text != null) setAll(p, text); done.add(p); };
-        if (coding) { one(tcs[1], `{${k}}`); done.add(title); count++; break; }
-        const items = String(value).split('; ').map((x) => { const i = x.lastIndexOf(': '); return i < 0 ? [x, ''] : [x.slice(0, i), x.slice(i + 2)]; });
-        const row = tr.cloneNode(true);
-        const sum = items.reduce((a, x) => a + (parseInt(x[1].replace(/\./g, ''), 10) || 0), 0);
-        one(tcs[0], null, title); one(tcs[1], sum ? mark(`${sum} ${unit}`) : ''); tcs.slice(2).forEach((c) => one(c, ''));
-        items.reduce((last, [name, qty]) => {
-          const next = row.cloneNode(true), cs = kids(next, 'tc'), own = kids(cs[0], 'p');
-          one(cs[0], mark(name), own.find((p) => textOf(p).trim() && DOTS.test(textOf(p))) || own.find((p) => textOf(p).trim())); one(cs[1], mark(qty)); cs.slice(2).forEach((c) => one(c));
-          last.after(next); return next;
-        }, tr);
+        if (coding) { const [a, ...rest] = kids(tcs[1], 'p'); rest.forEach((x) => x.remove()); setAll(a, `{${k}}`); done.add(a); done.add(title); }
+        else splitResource(tr, f[k], done);
         count++; break;
       }
     }
@@ -742,8 +789,8 @@
     const el = make('div', 'dx-page');
     blocks(all(xml, 'body')[0], el);
     const save = async () => { files.set('word/document.xml', enc.encode(new XMLSerializer().serializeToString(xml))); return zip(files); };
-    const shortened = shorten(all(xml, 'body')[0]) + tabulate(all(xml, 'body')[0]);
-    if (shortened) { el.replaceChildren(); blocks(all(xml, 'body')[0], el); if (canEdit && onChange) setTimeout(onChange, 0); }   // đổi mã cũ và tự lưu
+    const shortened = shorten(all(xml, 'body')[0]) + dropNotes(all(xml, 'body')[0]) + tabulate(all(xml, 'body')[0]);
+    if (shortened) { el.replaceChildren(); blocks(all(xml, 'body')[0], el); if (canEdit && onChange && !onChange.quiet) setTimeout(onChange, 0); }   // đổi mã cũ và tự lưu
     // lịch sử Hoàn tác / Làm lại: chụp thân văn bản sau mỗi thay đổi (gõ liên tục được gộp làm một bước)
     let history = null;
     if (canEdit && onChange) {

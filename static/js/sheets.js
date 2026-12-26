@@ -210,6 +210,7 @@
 
   // ---------- Danh mục công tác: tự điền giờ, ngày lấy mẫu (trải đều theo tiến độ) và ngày kết quả ----------
   const TIMES = { gio_lm: '08:00', gio_lm_kt: '08:20', gio_cv: '08:00', gio_cv_kt: '08:20' };
+  const LATE = { gio_cv: '16:00', gio_cv_kt: '16:20' };
   const ISO = /^20\d\d-\d\d-\d\d$/;
   const addDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
   const daysOf = (ten) => { const t = String(ten).normalize('NFC').trim().toLowerCase(); return /^bê tông/.test(t) ? '28' : /^sơn/.test(t) ? '7' : '1'; };
@@ -257,6 +258,107 @@
     const part = type && PART_NAMES.find(([, re]) => re.test(t));
     return type ? { type, part: part ? part[0] : '' } : null;
   }
+  // ---------- trình tự thi công: đọc tên công tác -> thứ bậc (số nhỏ làm trước) ----------
+  // Bê tông cốt thép: bậc của cấu kiện + thứ tự trong cấu kiện (cột, móng: thép → ván khuôn → đổ; dầm sàn, thang: ván khuôn → thép → đổ)
+  const CAST_STEP = [[44, /lót/], [53, /cổ (cột|móng)/], [50, /móng|đài|bệ máy|đà kiềng/], [22, /cọc|barret/], [57, /(^|\s)bể|hố ga|hố (thu|bơm)|mương|rãnh|cống|hào /], [55, /hầm/], [124, /đường|(^|\s)sân |vỉa hè/], [64, /nền/],
+    [82, /lanh tô|tấm đan|ô văng|nắp đan|tấm chớp|máng nước/], [79, /cầu thang/], [76, /dầm|giằng|sàn|mái/], [70, /cột|trụ/], [73, /vách|tường|lõi/]];
+  // Công tác khác: xét lần lượt từ trên xuống, gặp mẫu nào khớp thì lấy
+  const STEPS = [[120, /chống sét|tiếp địa|kim thu/], [117, /tháo .*(dàn|giàn) giáo/], [105, /(dàn|giàn) giáo.*trong/], [99, /(dàn|giàn) giáo/], [25, /^(đắp|lấp).*đầu cọc/], [40, /đầu cọc/], [27.9, /đối trọng/], [28, /nén tĩnh|siêu âm|thí nghiệm.*cọc|biến dạng|khoan kiểm tra/],
+    [82.8, /^lắp.*(cấu kiện|tấm đan|đúc sẵn)/], [76.3, /uboot|hộp nhựa|dự ứng lực/], [126, /bồn hoa|địa kỹ thuật|geotextile/], [109.5, /bệ đ[ỡở] bàn đá/], [29.5, /^gia công hệ khung/],
+    [61, /^nhổ/], [60.5, /^tháo dỡ.*(hệ khung|sàn đạo|văng chống|chống đỡ)/], [41, /cọc tre|cừ tràm|cọc tràm|cọc gỗ/], [18, /cừ (larsen|larssen|lasen|thép)|^(ép|đóng) cừ/], [21, /khoan tạo lỗ|bentonit|ống vách|khoan .*cọc/], [26, /^(ép|đóng|hạ|nối).*cọc/],
+    [5, /định vị|lán trại|rào tạm/], [10, /^(phá|tháo dỡ|phát quang|phát rừng|chặt|đào gốc|cạo|đục tẩy|bóc|dọn dẹp|san dọn)/], [30, /^đào|hạ mực nước|bơm nước hố|khoan giếng|giếng|hố đào|văng chống|kingpost|hệ khung dàn, sàn đạo/],
+    [107, /phào|gờ chỉ|kẻ (chỉ|ron|roăng)|đắp (gờ|chỉ|trụ)/], [123, /cấp phối đá dăm|base/], [124.5, /tưới (nhựa|nhũ|dính)/], [125, /bê tông nhựa|thảm |láng nhựa/], [128, /vạch (kẻ )?đường|sơn kẻ|biển báo|cọc tiêu/], [43, /lót (đá|cát|móng)|(rải|đệm) (đá|cát|ni)|ni ?lông/], [61.5, /chống mối/],
+    [60, /^(đắp|lấp|san (lấp|đầm)|tôn nền|đầm )/], [106, /^trát|căng lưới/], [114, /^bả|matit|ma tít/], [118.5, /^sơn.*(sắt|thép|cửa|gỗ)/], [116, /^sơn|quét vôi|quét nước xi măng|sơn .*(tường|trần)/],
+    [91, /chống thấm.*(mái|sê nô|sênô)/], [57.6, /chống thấm.*(móng|bể|hầm)/], [104.5, /chống thấm|màng khò/], [55.5, /^xây.*móng/], [57.5, /^xây.*(bể|hố ga|mương|rãnh)/], [100, /^xây|khối xây/], [102, /khuôn (cửa|bao)/],
+    [118, /(^|\s)cửa|lan can|tay vịn|hoa sắt|vách kính|mặt dựng|hàng rào|cầu thang (gỗ|sắt|inox)/],
+    [122, /đèn|quạt|công tắc|ổ cắm|(áp|ap) ?tô ?mát|cầu (dao|chì)|tủ điện|bảng điện|đồng hồ|điều hòa|điều hoà|máy bơm|camera|chuông|báo cháy|chữa cháy/], [122.5, /chậu|vòi|(^|\s)xí|bệt|lavabo|gương|giá treo|hộp (đựng|xà|giấy)|phễu thu|bồn|bể nước inox|nóng lạnh|sen tắm|thiết bị vệ sinh/],
+    [120, /dây (dẫn|điện|đơn|đôi|cáp|đồng)|(^|\s)cáp (điện|đồng|ngầm|mạng)|kéo rải/], [103, /(^|\s)ống|côn, cút|(^|\s)(cút|tê|măng sông|măng xông) |hộp (nối|âm|chia|điện)|đục rãnh/],
+    [88, /xà gồ|cầu phong|li ?tô/], [89, /^lợp|lợp mái|ngói|tôn mái|úp nóc|máng (xối|tôn)/], [118, /thanh v[ịi]|lam nhôm|hệ lam/], [84, /^(gia công|sản xuất).*(thép|vì kèo|cột|giằng|dầm|kết cấu)/], [85, /lắp (dựng|đặt).*(cột thép|vì kèo|giằng thép|dầm thép|kết cấu thép|khung thép)|bu ?lông|sàn deck/],
+    [108, /^láng|cán nền|tự san phẳng/], [110, /(^|\s)(lát|ốp) |granit|đá hoa cương|len chân|mài phẳng/], [112, /(^|\s)trần|khung xương|thạch cao|vách ngăn/], [126, /bó vỉa|vỉa hè|(^|\s)sân |trồng|(^|\s)cỏ|cây xanh|terrazzo/], [130, /dọn vệ sinh|vệ sinh (công|mặt)|thử áp|chạy thử|kiểm định|bàn giao/]];
+  const CODE_STEP = [[10, /^AA/], [60, /^AB\.?6/], [30, /^AB/], [26, /^AC/], [124, /^AD/], [100, /^AE/], [82, /^AG/], [84, /^AI\.?1/], [85, /^AI/], [89, /^AK\.?1/], [106, /^AK\.?2/], [110, /^AK\.?[345]/], [112, /^AK\.?6/], [114, /^AK/], [122, /^BA/], [103, /^BB/]];   // tên lạ: đoán theo chương định mức
+  const FOLLOW = /^(vận chuyển|bốc |khấu hao|thuê |trung chuyển|cẩu |đào xúc)/, WHOLE = /^(khấu hao|thuê |bơm (nước|hạ))|hạ mực nước/;   // đi kèm công tác trước; làm suốt giai đoạn
+  function stepOf(w, prev, hm) {
+    const t = low(w.ten).replace(/^[-–+•*\s]+/, '').replace(/^công tác /, '').replace(/đường (kính|ống)|cột chống|bằng cột/g, ' '), c = castOf({ ten: t }), pile = /cọc/.test(low(hm)), temp = /biện pháp|hố đào|chống đỡ/.test(low(hm));
+    if (FOLLOW.test(t) && prev != null) return prev;
+    if (pile && /^phá/.test(t)) return 40;   // phá bê tông trong hạng mục cọc = đập đầu cọc
+    if (c) { const base = pile && !/móng|đài|lót/.test(t) ? 22 : (CAST_STEP.find(([, re]) => re.test(t)) || [78])[0]; return base + (c.type === 'bt' ? 0.6 : (c.type === 'vk') === [76, 79, 82].includes(base) ? 0 : 0.3); }
+    const hit = STEPS.find(([, re]) => re.test(t));
+    if (pile && (!hit || hit[0] > 41)) return prev != null && prev < 41 ? prev : 22;   // ống siêu âm, măng sông, con kê… trong hạng mục cọc
+    if (temp && (!hit || hit[0] > 62)) return prev != null && prev < 60 ? prev : 30;   // ống giếng, máy bơm hạ nước ngầm
+    if (hit) return hit[0];
+    const code = CODE_STEP.find(([, re]) => re.test(String(w.ma || '').toUpperCase()));
+    return code ? code[0] : prev != null ? prev : 78;
+  }
+  // Các việc phải làm cuốn chiếu (từng cọc, từng tầng) nhưng dự toán gộp một dòng: chạy song song suốt giai đoạn, bắt đầu và kết thúc lệch nhau theo trình tự
+  const ROLL = [[21, 23, /khoan nhồi|cọc nhồi|barret/], [70, 80, /chiều cao\s*(<=|≤|<)\s*(28|50|100|200)\s*m/]];
+  // Tên hạng mục là giai đoạn thi công (phần cọc, phần thân, hoàn thiện…), không phải từng nhà riêng
+  const phased = (names) => names.length > 1 && names.filter((x) => /^(phần|công tác) |biện pháp|cọc|thí nghiệm|vận chuyển|móng|thân|hoàn thiện|kết cấu|kiến trúc|xây lắp|điện|nước|phòng cháy|pccc|chống mối/.test(low(x))).length >= names.length / 2;
+  // Xếp công tác kín khoảng ngày [0, n): hết giai đoạn này tới giai đoạn kia, không có ngày trống.
+  // Giai đoạn nhiều công thì dài hơn nên số người mỗi ngày đều nhau. tail: số ngày từ cuối khoảng tới ngày hoàn thành công trình
+  function arrange(works, n, tail, crew) {
+    let prev = null, hm = null;
+    works.forEach((x, i) => {
+      const men = fixed(x.w, 'nguoi', '_p') ? toNum(x.w.nguoi) : 0, t = low(x.w.ten);
+      if (x.hm !== hm) { hm = x.hm; prev = null; }
+      x.i = i; x.step = prev = stepOf(x.w, prev, hm); x.whole = WHOLE.test(t);
+      x.asked = fixed(x.w, 'so_ngay_tc', '_n') ? Math.min(n, Math.max(1, Math.round(toNum(x.w.so_ngay_tc)) || 1)) : men > 0 && x.cong > 0 ? Math.min(n, Math.ceil(x.cong / men - 1e-9)) : 0;
+      x.base = x.asked || Math.max(1, Math.min(n, Math.ceil((x.cong > 0 ? x.cong / crew : x.ca || 3) - 1e-9)));   // không có nhân công, máy: tạm tính 1 tổ làm 3 ngày
+      x.weight = x.cong > 0 ? Math.max(1, x.cong) : Math.max(1, Math.min((x.ca || crew) * 3, crew * 10));
+    });
+    const rolls = ROLL.filter(([a, b, re]) => works.some((x) => x.step >= a && x.step < b && re.test(low(x.w.ten)))), group = (x) => { const r = rolls.find(([a, b]) => x.step >= a && x.step < b); x.roll = !!r; return r ? r[0] : x.step; };
+    const byStep = new Map(); [...works].sort((a, b) => a.step - b.step || a.i - b.i).forEach((x) => { const k = group(x); if (!byStep.has(k)) byStep.set(k, []); byStep.get(k).push(x); });
+    const stages = [...byStep.values()].map((all) => { const run = all.some((x) => !x.whole) ? all.filter((x) => !x.whole) : all; return { all, run, weight: run.reduce((a, x) => a + x.weight, 0), fix: run.every((x) => x.asked) ? run.reduce((a, x) => a + x.asked, 0) : 0, need: Math.max(...all.map((x) => x.need)) }; });
+    // chia n ngày cho các giai đoạn: giai đoạn người dùng đã đặt số ngày thì giữ, còn lại theo tỷ lệ nhân công, ít nhất 1 ngày
+    const free = stages.filter((s) => !s.fix), kept = Math.min(stages.reduce((a, s) => a + s.fix, 0), Math.max(0, n - free.length)), rest = n - kept, sum = free.reduce((a, s) => a + s.weight, 0), askedSum = stages.reduce((a, s) => a + s.fix, 0) || 1;
+    const each = Math.min(1, n / stages.length);
+    let cum = 0;
+    stages.forEach((s) => { s.len = each < 1 ? each : s.fix ? (s.fix * kept) / askedSum : free.length ? 1 + ((rest - free.length) * s.weight) / sum : 0; cum += s.len; s.b = Math.min(n, Math.round(cum + 1e-6)); });
+    stages[stages.length - 1].b = n;
+    // giai đoạn có mẫu bê tông, vữa phải xong sớm để kịp có kết quả trước ngày hoàn thành; giai đoạn sau kéo dài ra bù
+    for (let i = stages.length - 2; i >= 0; i--) stages[i].b = Math.max(Math.min(i + 1, n), Math.min(stages[i].b, stages[i + 1].b - (stages[i + 1].b - 1 >= i + 1 ? 1 : 0), stages[i].need > 1 ? n + tail - stages[i].need : n));
+    let from = 0;
+    stages.forEach((s) => {
+      const a = Math.min(from, n - 1), b = Math.max(a + 1, s.b), L = b - a, base = s.run.reduce((t, x) => t + Math.min(x.base, L), 0), w = s.run.reduce((t, x) => t + (x.asked ? 0 : x.weight), 0);
+      let at = 0;
+      if (s.all[0].roll) {
+        const order = [...new Set(s.all.map((x) => x.step))], m = order.length, slip = Math.min(1, (L - 1) / (2 * m));
+        s.all.forEach((x) => { const j = order.indexOf(x.step), s0 = Math.floor(j * slip), e0 = L - Math.floor((m - 1 - j) * slip); x.start = a + s0; x.days = x.asked ? Math.min(x.asked, L - s0) : Math.max(1, Math.min(e0 - s0, Math.max(x.base, Math.ceil(x.weight)))); if (x.days < e0 - s0 && !x.asked && !/gia công|cốt thép|ván khuôn|^lắp/.test(low(x.w.ten))) x.start = a + e0 - x.days; });
+      } else s.run.forEach((x) => {
+        const d = Math.min(x.base, L);
+        if (base <= L) {   // còn dư ngày: làm nối tiếp, giãn số ngày (bớt người)
+          const len = d + (x.asked ? 0 : ((L - base) * x.weight) / (w || 1)), s0 = Math.round(at); at += len;
+          x.start = a + Math.min(s0, L - 1); x.days = x.asked ? d : Math.max(1, Math.round(at) - s0);
+        } else { x.start = a + Math.min(Math.floor((at * L) / base), L - d); x.days = d; at += d; }   // thiếu ngày: nhiều tổ làm song song
+      });
+      s.all.forEach((x) => { if (!x.roll && !s.run.includes(x)) { x.start = a; x.days = x.asked || L; } });
+      from = b;
+    });
+  }
+  // Ngày người dùng đã sửa tay có thể để hở: kéo dài công tác liền trước (hoặc cho công tác liền sau làm sớm hơn)
+  function closeGaps(works, n, bd) {
+    const idx = (d) => daySpan(bd, d) - 1, list = works.filter((x) => !x.whole).map((x) => {
+      const moved = fixed(x.w, 'ngay_lm', '_d') && ISO.test(x.w.ngay_lm), s = moved ? idx(x.w.ngay_lm) : x.start, end = fixed(x.w, 'ngay_kt', '_e') && ISO.test(x.w.ngay_kt) ? idx(x.w.ngay_kt) : s + x.days - 1;
+      return { x, s, e: Math.max(s, end), free: !x.asked && !fixed(x.w, 'ngay_kt', '_e'), move: !moved };
+    });
+    for (let d = 0; d < n; d++) {
+      if (list.some((y) => y.s <= d && d <= y.e)) continue;
+      const next = list.filter((y) => y.s > d).sort((p, q) => p.s - q.s)[0], to = Math.min(n, next ? next.s : n) - 1;
+      const before = list.filter((y) => y.free && y.e < d).sort((p, q) => q.e - p.e || q.x.weight - p.x.weight)[0], after = next && list.find((y) => y.s === next.s && y.free && y.move);
+      if (before) { before.e = to; before.x.days = to - before.s + 1; } else if (after) { after.x.days += after.s - d; after.s = after.x.start = d; }
+      d = to;
+    }
+  }
+  // Những ngày trong tiến độ không có công tác nào đang làm
+  function idleDays(rows, plan) {
+    const { bd, kt } = limitOf(plan, ''), out = [];
+    if (!bd || !kt || kt < bd) return out;
+    const list = rows.filter((r) => r && kindOf(r) === 'ct' && ISO.test(r.ngay_lm || '') && ISO.test(endOf(r) || '') && !/^(khấu hao|thuê )/.test(low(r.ten))).map((r) => [r.ngay_lm, endOf(r)]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    if (!list.length) return out;
+    let at = bd;
+    for (const [a, b] of [...list, [addDays(kt, 1), kt]]) { for (; at < a && at <= kt && out.length < 1500; at = addDays(at, 1)) out.push(at); if (b >= at) at = addDays(b, 1); }
+    return out;
+  }
+
   // works: [{ w, cong, ca, need }] theo thứ tự dự toán -> đặt start (ngày thứ mấy) và days cho từng công tác
   function schedule(works, span, crew) {
     works.forEach((x) => {
@@ -306,7 +408,7 @@
   }
   const daySpan = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
   // Công tác có tiến độ theo nhân công. Kéo thanh ở Tiến độ (ngày xong gõ tay) thì tính ngược lại số người.
-  function fillWork(w, mats, x, day) {
+  function fillWork(w, mats, x, day, stop) {   // stop: ngày hoàn thành công trình (chỉ có khi xếp theo trình tự)
     if (!w._w) { for (const c of ['gio_cv', 'gio_cv_kt']) if (!w[c]) w[c] = TIMES[c]; w._w = '1'; }
     setAuto(w, 'ngay_lm', '_d', day);
     const start = ISO.test(w.ngay_lm || '') ? w.ngay_lm : day;
@@ -318,7 +420,9 @@
     mats.forEach((r) => { if (classOf(r) === 'ht') fillSample(r, start); else clearSample(r); });   // vật liệu đầu vào lấy mẫu, nghiệm thu ở sheet VL đầu vào
     // nghiệm thu sau khi thi công xong và đã có kết quả mẫu hiện trường
     const results = mats.filter((m) => classOf(m) === 'ht' && ISO.test(m.ngay_cv || '')).map((m) => (fixed(m, 'ngay_cv', '_k') || fixed(m, 'ngay_lm', '_d') ? m.ngay_cv : addDays(end, toNum(m.so_ngay_nt || '') || 0)));   // mẫu của ngày thi công cuối
-    setAuto(w, 'ngay_cv', '_k', [addDays(end, 1), ...results].sort().pop());
+    setAuto(w, 'ngay_cv', '_k', [stop && end >= stop ? end : addDays(end, 1), ...results].sort().pop());   // xong đúng ngày cuối thì nghiệm thu cuối ngày đó
+    const same = w.ngay_cv === end, [g0, g1] = same ? [LATE, TIMES] : [TIMES, LATE];
+    if (stop && w.gio_cv === g1.gio_cv && w.gio_cv_kt === g1.gio_cv_kt) { w.gio_cv = g0.gio_cv; w.gio_cv_kt = g0.gio_cv_kt; }
     setAuto(w, 'ngay_phieu', '_y', ISO.test(w.ngay_cv || '') ? [end, addDays(w.ngay_cv, -1)].sort().pop() : '');
   }
 
@@ -329,6 +433,7 @@
     const hit = classOf(r) === 'dv' && TESTS.find(([re]) => re.test(low(r.ten))), rate = hit && hit[2][low(r.dv)];
     setAuto(r, 'tieu_chuan', '_tc', hit ? hit[1] : ''); setAuto(r, 'tan_suat', '_ts', rate ? String(rate) : '');
   }
+  const BULLET = /^\s*[-–+•*]+\s*(?=\p{L})/u;   // "- Xi măng PCB30" -> "Xi măng PCB30"
   const matKey = (r) => low(r.ten) + '|' + low(r.dv);
   function syncMaterials(rows, list, plan) {
     const all = new Map();
@@ -346,6 +451,7 @@
       const d = work ? work.ngay_lm : r.ngay_lm; if (ISO.test(d || '') && (!m.day || d < m.day)) m.day = d;
       if (work && work.stt && m.used[m.used.length - 1] !== work.stt) m.used.push(work.stt);
     });
+    list.forEach((r) => { if (r && r._id && BULLET.test(r._id)) { r._id = r._id.replace(BULLET, ''); r.ten = String(r.ten || '').replace(BULLET, ''); } });
     const have = new Set();
     const keep = list.filter((r) => { if (!r) return false; if (!r._id) return true; if (all.has(r._id) && !have.has(r._id)) { have.add(r._id); return true; } return !!r.nguon && !all.has(r._id) && ((r.kl = r._q = ''), true); });
     all.forEach((m, id) => { if (!have.has(id)) keep.push({ _id: id, loai: 'vl', ...(m.r.ma ? { ma: m.r.ma } : {}), ten: m.r.ten, dv: m.r.dv || '', ...(m.r.nguon ? { nguon: m.r.nguon } : {}) }); });
@@ -405,7 +511,7 @@
         const t = low(x.name), w = { ma: x.code, ten: x.name, dv: x.unit, kl: fmtNum(x.qty, 4), loai: 'ct' };
         if (NO_DOC_WORK.test(t)) w.nhom = NO_DOC;
         const need = (q, per) => { const kl = toNum(w.kl), dm = per != null ? per : q != null && kl ? q / kl : null, d = dm > 0 ? fmtNum(dm, 8) : '', v = d && kl != null ? fmtNum(toNum(d) * kl, 4) : fmtNum(q, 4); return d && kl != null ? { dm: d, kl: v, _q: v } : { dm: d, kl: v }; };   // định mức + khối lượng tự tính theo công tác
-        const res = x.res.map((r) => ({ ma: r.code, ten: r.name, dv: r.unit, ...need(r.qty, r.per), loai: r.kind }));
+        const res = x.res.map((r) => ({ ma: r.code, ten: String(r.name || '').replace(BULLET, ''), dv: r.unit, ...need(r.qty, r.per), loai: r.kind }));
         const [n, unit] = unitOf(x.unit), vol = unit === 'm3' && x.qty != null ? need(null, n) : {};
         const cast = /^(đổ )?bê tông|^đổ bê tông/.test(t), site = [];
         // phần mềm dự toán ghi bê tông là "Vữa XMPCB40, cát vàng, đá 1x2 M350": đổi về tên bê tông
@@ -428,11 +534,13 @@
     const parts = new Map();   // hạng mục -> Map(công tác -> các dòng vật liệu, có thể rỗng)
     const group = (key) => { if (!parts.has(hm)) parts.set(hm, new Map()); const g = parts.get(hm); if (!g.has(key)) g.set(key, []); return g.get(key); };
     let hm = '', work = null;
+    const seq = !!(plan[''] || {}).xep;   // xep: tiến độ xếp theo trình tự thi công, không để ngày trống; dự án cũ bật bằng nút ở sheet Tiến độ
     const crew = toNum(String((plan[''] || {}).nguoi || '')) || 0, use = new Map();   // use: công tác -> tổng công, ca máy lớn nhất
     rows.forEach((r) => {
       if (!r) return;
       const k = kindOf(r);
       if (k === 'hm') { hm = String(r.ten || '').trim(); work = null; return; }
+      if (k !== 'ct' && BULLET.test(r.ten || '')) r.ten = r.ten.replace(BULLET, '');
       if (k === 'ct') { work = r; use.set(r, { cong: 0, ca: 0 }); }
       // khối lượng hao phí = định mức × khối lượng công tác: sửa khối lượng công tác thì vật liệu, nhân công, máy tính lại theo
       if (work && r.dm && k !== 'ct') { const q = toNum(r.dm), kl = toNum(work.kl || ''); if (q != null && kl != null) setAuto(r, 'kl', '_q', fmtNum(q * kl, 4)); }
@@ -448,21 +556,33 @@
         clearSample(r);
       }
     });
+    const windowOf = (name) => {
+      const own = plan[name] || {}, lim = limitOf(plan, name), p = lim.bd && lim.kt && lim.kt >= lim.bd ? lim : own.bd && own.kt ? own : plan[''] || {};
+      return { p, ok: ISO.test(p.bd || '') && ISO.test(p.kt || '') && p.kt >= p.bd };
+    };
+    const slot = new Map(), stop = (p) => (ISO.test((plan[''] || {}).kt || '') && plan[''].kt >= p.kt ? plan[''].kt : p.kt);
+    if (crew > 0) {
+      const items = (groups, hm) => [...groups].map(([w, mats]) => ({ w, hm, ...(use.get(w) || { cong: 0, ca: 0 }), need: Math.max(1, ...mats.filter((m) => classOf(m) === 'ht').map((m) => toNum(m.so_ngay_nt || daysOf(m.ten)) || 0)) }));
+      const same = new Map();   // theo trình tự: các hạng mục dùng chung khoảng ngày thì xếp chung một lượt
+      parts.forEach((groups, name) => {
+        const { p, ok } = windowOf(name); if (!ok) return;
+        const key = seq ? p.bd + p.kt : name;
+        if (!same.has(key)) same.set(key, { p, list: [] });
+        same.get(key).list.push(...items(groups, name));
+      });
+      same.forEach(({ p, list }) => {
+        const n = daySpan(p.bd, p.kt);
+        if (seq) { arrange(list, n, Math.max(0, daySpan(p.kt, stop(p)) - 1), crew); closeGaps(list, n, p.bd); } else schedule(list, n - 1, crew);
+        list.forEach((x) => slot.set(x.w, x));
+      });
+    }
     parts.forEach((groups, name) => {
-      const own = plan[name] || {}, lim = limitOf(plan, name);
-      const p = lim.bd && lim.kt && lim.kt >= lim.bd ? lim : own.bd && own.kt ? own : plan[''] || {};
-      const ok = ISO.test(p.bd || '') && ISO.test(p.kt || '') && p.kt >= p.bd;
-      const span = ok ? Math.round((Date.parse(p.kt) - Date.parse(p.bd)) / 864e5) : 0;
-      const byCrew = crew > 0 && ok, slot = new Map();
-      if (byCrew) {
-        const list = [...groups].map(([w, mats]) => ({ w, ...(use.get(w) || { cong: 0, ca: 0 }), need: Math.max(1, ...mats.filter((m) => classOf(m) === 'ht').map((m) => toNum(m.so_ngay_nt || daysOf(m.ten)) || 0)) }));
-        schedule(list, span, crew); list.forEach((x) => slot.set(x.w, x));
-      }
+      const { p, ok } = windowOf(name), span = ok ? daySpan(p.bd, p.kt) - 1 : 0, byCrew = crew > 0 && ok;
       [...groups].forEach(([key, list], i) => {
         // lùi ngày lấy mẫu để ngày kết quả (lấy mẫu + số ngày nghiệm thu) không vượt ngày kết thúc
         const need = Math.max(0, ...(list.length ? list.map((m) => toNum(m.so_ngay_nt || daysOf(m.ten)) || 0) : [+daysOf(key.ten)]));
         const day = ok ? addDays(p.bd, Math.max(0, Math.min(groups.size > 1 ? Math.round((i * span) / (groups.size - 1)) : 0, span - need))) : '';
-        if (byCrew && kindOf(key) === 'ct') return fillWork(key, list, slot.get(key), addDays(p.bd, slot.get(key).start));
+        if (byCrew && kindOf(key) === 'ct') return fillWork(key, list, slot.get(key), addDays(p.bd, slot.get(key).start), seq ? stop(p) : '');
         ['cong', '_g2', 'nguoi', '_p', 'so_ngay_tc', '_n', 'ngay_kt', '_e', 'ngay_phieu', '_y'].forEach((c, j, a) => { if (j % 2 && key[c]) setAuto(key, a[j - 1], c, ''); });
         list.forEach((r) => fillSample(r, day));
         if (kindOf(key) !== 'ct') return;
@@ -656,11 +776,13 @@
   function audit(data, rows, mats, sample = {}) {
     const out = [], add = (text, sheet, list) => { if (!list) out.push({ text, sheet }); else if (list.length) out.push({ text: `${list.length} ${text}`, sheet, row: list[0] }); };
     const empty = (k) => { const v = String(data[k] || '').trim(); return !v || v === sample[k]; }, date = (d) => ISO.test(d || '');
+    const idle = idleDays(rows, data.tien_do_tc || {});
+    if (idle.length) add(`${idle.length} ngày trong tiến độ không có công tác nào (từ ${show('d', idle[0])}): bấm "Xếp theo trình tự" ở sheet Tiến độ.`, 'td');
     const lack = [['du_an', 'tên dự án'], ['dia_diem', 'địa điểm'], ['goi_thau', 'gói thầu'], ['chu_dau_tu', 'chủ đầu tư'], ['tvgs', 'tư vấn giám sát'], ['nttc', 'nhà thầu thi công'], ['hop_dong_so', 'số hợp đồng'], ['hop_dong_ngay', 'ngày hợp đồng'], ['don_vi_thi_nghiem', 'đơn vị thí nghiệm'], ['tinh_thanh', 'tỉnh/thành']]
       .filter(([k]) => empty(k) && !(['dia_diem', 'tinh_thanh', 'hop_dong_ngay'].includes(k) && data[k]));
     if (lack.length) add(`Thông tin còn trống hoặc còn chữ mẫu: ${lack.map((x) => x[1]).join(', ')}.`, 'thongtin');
     const people = data.nhan_su || [], fake = ((sample.nhan_su || [])[0] || {}).ho_ten;
-    const noSign = [['tvgs', 'tư vấn giám sát'], ['nttc', 'nhà thầu thi công']].filter(([p]) => !people.some((x) => x.party === p && x.ky && x.ho_ten && x.ho_ten !== fake));
+    const noSign = [['tvgs', 'tư vấn giám sát'], ['nttc', 'nhà thầu thi công'], ['tn', 'đơn vị thí nghiệm']].filter(([p]) => !people.some((x) => x.party === p && x.ho_ten && x.ho_ten !== fake));
     if (noSign.length) add(`Chưa có người ký của ${noSign.map((x) => x[1]).join(', ')}.`, 'thongtin');
     const groups = workGroups(rows), works = groups.map((g) => g.w).filter((w) => kindOf(w) === 'ct'), docs = works.filter((w) => !noDoc(w)), site = groups.flatMap((g) => g.mats).filter((m) => classOf(m) === 'ht'), input = inputMats(mats || []);
     add('công tác chưa có khối lượng.', 'vl', works.filter((w) => !(toNum(w.kl || '') > 0)));
@@ -668,7 +790,7 @@
     add('công tác nghiệm thu trước khi thi công xong.', 'vl', docs.filter((w) => date(w.ngay_cv) && w.ngay_cv < (date(w.ngay_kt) ? w.ngay_kt : w.ngay_lm || '')));
     add('phiếu yêu cầu ghi ngày sau ngày nghiệm thu.', 'vl', docs.filter((w) => date(w.ngay_phieu) && date(w.ngay_cv) && w.ngay_phieu > w.ngay_cv));
     add('công tác nghiệm thu trước khi có kết quả mẫu hiện trường.', 'vl', groups.filter((g) => docs.includes(g.w) && g.mats.some((m) => classOf(m) === 'ht' && date(m.ngay_cv) && date(g.w.ngay_cv) && m.ngay_cv > g.w.ngay_cv)).map((g) => g.w));
-    if (+((data.tien_do_tc || {})[''] || {}).nguoi > 0) add('công tác không có nhân công trong dự toán, số ngày thi công đang tính theo ca máy hoặc để 1 ngày.', 'vl', works.filter((w) => !toNum(w.cong || '') && !noDoc(w) && !fixed(w, 'so_ngay_tc', '_n')));
+    if (+((data.tien_do_tc || {})[''] || {}).nguoi > 0) add('công tác không có nhân công trong dự toán, số ngày thi công đang tính theo ca máy hoặc tạm tính.', 'vl', works.filter((w) => !toNum(w.cong || '') && !noDoc(w) && !fixed(w, 'so_ngay_tc', '_n')));
     add('mẫu bê tông, vữa chưa có số tổ mẫu.', 'vlht', site.filter((m) => /^(bê tông|vữa)/.test(low(m.ten)) && !m.so_mau));
     add('vật liệu đầu vào chưa ghi nguồn gốc, nhà sản xuất.', 'vldv', input.filter((r) => !r.nguon));
     add('vật liệu đầu vào chưa có tiêu chuẩn.', 'vldv', input.filter((r) => !r.tieu_chuan));
@@ -709,12 +831,20 @@
   }
   const amount = (x) => x.toLocaleString('vi-VN', x < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 });
   // Gộp hao phí trong một ngày theo mã; nhân công làm tròn lên thành người, máy thành số máy
+  // "Nhân công bậc 3,0/7 - Nhóm 1" -> "Nhân công"; "Máy đào một gầu, bánh xích - dung tích gầu: 0,80 m3" -> "Máy đào một gầu, bánh xích"
+  function shortName(kind, name) {
+    const s = String(name || '').replace(BULLET, '').trim();
+    if (kind === 'nhan_cong') return /^nhân công/i.test(s) ? 'Nhân công' : s.replace(/\s*:\s*/g, ' ');
+    return s.replace(/\s*[-–,(]\s*(dung tích|công suất|sức nâng|sức kéo|trọng lượng|trọng tải|tải trọng|năng suất|lực |chiều|đường kính|khối lượng|áp lực|tốc độ|lưu lượng|mô ?men|cường độ|quả búa).*$/i, '').replace(/\s*:\s*/g, ' ').trim() || s;
+  }
   function dayText(list) {
     const sum = new Map();
     list.forEach((x) => { const s = sum.get(x.code); if (s) s.total += x.total; else sum.set(x.code, { ...x }); });
     const text = (kind, fmt) => [...sum.values()].filter((x) => x.kind === kind && x.total > 0).map((x) => `${x.name}: ${fmt(x)}`).join('; ');
     const whole = (n) => Math.ceil(n - 1e-9);
-    return { vat_lieu: text('vat_lieu', (x) => `${amount(x.total)} ${x.unit}`), nhan_cong: text('nhan_cong', (x) => `${whole(x.total)} người`), may_thi_cong: text('may_thi_cong', (x) => `${whole(x.total)} máy`) };
+    // nhân công cộng hết rồi mới làm tròn thành người; máy làm tròn từng máy rồi mới gộp tên
+    const count = (kind, unit) => { const m = new Map(); [...sum.values()].forEach((x) => { if (x.kind === kind && x.total > 0) { const n = shortName(kind, x.name); m.set(n, (m.get(n) || 0) + (kind === 'nhan_cong' ? x.total : whole(x.total))); } }); return [...m].map(([n, v]) => `${n}: ${whole(v)} ${unit}`).join('; '); };
+    return { vat_lieu: text('vat_lieu', (x) => `${amount(x.total)} ${x.unit}`), nhan_cong: count('nhan_cong', 'người'), may_thi_cong: count('may_thi_cong', 'máy') };
   }
 
   // Hao phí của từng công tác lấy từ chính dự toán (dòng vật liệu, nhân công, máy nằm dưới công tác ở Danh mục công tác)
@@ -1057,15 +1187,26 @@
         if (!data && D.BUILTIN[code]) { name = `${code}.docx`; data = await D.builtin(code); }   // mẫu có sẵn; sửa thì lưu thành mẫu riêng
         if (!data && canEdit) {   // chưa tải file lên: dựng .docx từ mẫu có sẵn (hoặc trang trắng); chỉ lưu khi có sửa
           name = `${code}.docx`;
-          data = await window.QLWordUI.fromHtml(tpl ? R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) : '');
+          data = await window.QLWordUI.fromHtml(tpl ? R.renderDoc(tpl, { number: '{so}', data: codedData(tpl) }, { ...proj, data: { ...proj.data, ky_ma: true } }, CAT) : '');
         }
         learnCodes();
-        if (data) ed = await D.editor(data, canEdit, () => { pending = true; state.textContent = 'Chờ lưu…'; clearTimeout(timer); timer = setTimeout(flush, 1500); }, canEdit ? mergeFields(code) : null);
+        const edited = () => { pending = true; state.textContent = 'Chờ lưu…'; clearTimeout(timer); timer = setTimeout(flush, 1500); };
+        edited.quiet = !saved;   // mẫu có sẵn: chỉ lưu thành mẫu riêng khi người dùng thật sự sửa, không lưu vì tự chuẩn hóa lúc mở
+        if (data) ed = await D.editor(data, canEdit, edited, canEdit ? mergeFields(code) : null);
         drawBar();
         if (ed) body.replaceChildren(ed.el);
         else if (tpl) body.replaceChildren(h('div', { class: 'preview', html: R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) }));
         else body.replaceChildren(h('p', { class: 'xl-note' }, 'Tải file Word (.doc, .docx) lên để xem và chỉnh sửa tại đây.'));
         if (!canEdit && (ed || tpl)) setPreview(true);   // không phải quản trị dự án: mặc định xem kết quả trộn
+      }
+      // Mẫu Word dựng từ biểu mẫu có sẵn: đặt mã {…} thay cho dữ liệu để sửa mẫu xong vẫn trộn được
+      function codedData(x) {
+        const d = R.defaultData(x, proj);
+        (x.fields || []).forEach((k) => { if (!['so', 'dia_diem', 'goi_thau', 'cong_trinh', 'dia_diem_lap', 'ket_luan', 'y_kien', 'kien_nghi'].includes(k)) d.f[k] = `{${k}}`; });
+        if (x.code !== 'MAU-NKTC') ['tg_bat_dau', 'tg_ket_thuc'].forEach((k) => { d.f[k] = `{${k}}`; });
+        (x.parties || []).forEach((p) => { d.parties[p.role] = [{ ho_ten: `{${p.role}_ten}`, chuc_vu: `{${p.role}_chuc_vu}` }]; });
+        (x.tables || []).forEach((t) => { d.t[t.id] = [t.columns.map((c, i) => (i ? '\u00a0' : ''))]; });
+        return d;
       }
       const closeEd = () => { if (ed && ed.destroy) ed.destroy(); };
       pane.flush = flush; pane.destroy = closeEd;
@@ -1113,6 +1254,32 @@
         const vl = g.mats.filter((m) => m !== g.w && classOf(m) !== 'kn').map((m) => m.ten + (m.kl ? `: ${m.kl} ${m.dv || ''}` : ''));
         return [nc ? `[NC: ${Math.ceil(nc / days)}]` : '', may.length ? `[MTC: ${may.join('; ')}]` : '', vl.length ? `[VL: ${vl.join('; ')}]` : ''].filter(Boolean).join(', ');
       }
+      // Xếp lại toàn bộ: đọc tên công tác để biết việc trước, việc sau; mỗi ngày đều có việc
+      async function arrangeAll() {
+        const all = proj.data.tien_do_tc || {}, x = all[''] || {};
+        if (!x.bd || !x.kt || x.kt < x.bd) return toast('Hãy đặt ngày bắt đầu, kết thúc toàn công trình ở sheet Thông tin trước.', true);
+        const works = bang.vatlieu.filter((r) => r && kindOf(r) === 'ct'), HAND = [['ngay_lm', '_d'], ['ngay_kt', '_e'], ['so_ngay_tc', '_n'], ['nguoi', '_p'], ['ngay_cv', '_k'], ['ngay_phieu', '_y']], hand = works.filter((r) => HAND.some(([k, f]) => fixed(r, k, f))).length;
+        const crew = h('input', { type: 'number', min: 1, max: 1000, value: x.nguoi || 10 }), reset = h('input', { type: 'checkbox' });
+        const names = [...new Set(bang.vatlieu.filter((r) => r && kindOf(r) === 'hm').map((r) => String(r.ten || '').trim()))], own = names.filter((n) => (all[n] || {}).bd || (all[n] || {}).kt), keep = h('input', { type: 'checkbox', checked: !phased(names) });
+        const yes = await new Promise((done) => {
+          let ok = false;
+          const d = h('dialog', { class: 'xl-dialog name-dlg imp-dlg' }, h('form', { on: { submit: (e) => { e.preventDefault(); ok = true; d.close(); } } }, h('h3', {}, 'Xếp tiến độ theo trình tự thi công'),
+            h('p', {}, `Web app đọc tên ${works.length} công tác, xếp việc trước việc sau và chia kín từ ${show('d', x.bd)} đến ${show('d', x.kt)}. Ngày nghiệm thu, lấy mẫu, nhật ký đổi theo. Nếu đã ký biên bản thì không nên xếp lại.`),
+            h('label', { class: 'xl-imp' }, h('span', {}, 'Số người mỗi tổ'), crew),
+            own.length ? h('label', { class: 'xl-check' }, keep, `Giữ mốc ngày riêng của ${own.length} hạng mục (bỏ chọn: xếp chung cả công trình)`) : null,
+            hand ? h('label', { class: 'xl-check' }, reset, `Tính lại cả ${hand} công tác đã sửa ngày bằng tay`) : null,
+            h('div', { class: 'bar' }, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn alt', on: { click: () => d.close() } }, 'Hủy'), h('button', { type: 'submit', class: 'btn' }, 'Xếp lại'))));
+          d.addEventListener('close', () => { d.remove(); done(ok); });
+          document.body.append(d); d.showModal();
+        });
+        if (!yes) return;
+        if (reset.checked) works.forEach((r) => HAND.forEach(([k, f]) => { delete r[k]; delete r[f]; }));
+        const kept = { ...all }; if (!keep.checked) own.forEach((n) => { delete kept[n]; });
+        proj.data.tien_do_tc = { ...kept, '': { ...x, nguoi: String(Math.max(1, Math.round(+crew.value) || 10)), xep: '1' } };
+        recalc(); changed(true); changed(); draw();
+        const left = idleDays(bang.vatlieu, planOf()).length;
+        toast(left ? `Còn ${left} ngày trống do ngày đã sửa tay hoặc mốc riêng của hạng mục.` : 'Đã xếp tiến độ. Không có ngày trống.', !!left);
+      }
       function draw() {
         const x0 = el.scrollLeft, y0 = el.scrollTop, rows = bang.vatlieu;
         renumber(rows); autoFill(rows, proj.data.tien_do_tc || {});
@@ -1123,9 +1290,15 @@
           if (kindOf(r) === 'hm') list.push((hm = { hm: r, kids: [] }));
           else if (groups.has(r)) { list.push(groups.get(r)); if (hm) hm.kids.push(r); }
         });
+        const plan = proj.data.tien_do_tc || {}, idle = idleDays(rows, plan);
+        if ((plan[''] || {}).xep) {   // xem theo thứ tự thời gian trong từng hạng mục (Danh mục công tác vẫn giữ thứ tự dự toán)
+          const cuts = [0, ...list.flatMap((g, i) => (g.hm ? [i, i + 1] : [])), list.length], sorted = [];
+          for (let i = 1; i < cuts.length; i++) sorted.push(...list.slice(cuts[i - 1], cuts[i]).sort((a, b) => (a.hm || b.hm ? 0 : (a.w.ngay_lm || '9') < (b.w.ngay_lm || '9') ? -1 : (a.w.ngay_lm || '9') > (b.w.ngay_lm || '9') ? 1 : 0)));
+          list.splice(0, list.length, ...sorted);
+        }
         if (!groups.size) { el.replaceChildren(h('p', { class: 'xl-note' }, 'Chưa có công tác. Nhập ở sheet Danh mục công tác.')); return; }
         const all = [...groups.keys()].filter(has), today = new Date().toISOString().slice(0, 10);
-        const plan = proj.data.tien_do_tc || {}, lims = limitsByRow(rows, plan), bad = violations(rows, plan), total = limitOf(plan, '');
+        const lims = limitsByRow(rows, plan), bad = violations(rows, plan), total = limitOf(plan, '');
         const marks = Object.values(plan).flatMap((x) => [x.bd, x.kt]).filter((d) => ISO.test(d || ''));   // khung biểu đồ luôn thấy được các mốc
         const first = [...all.map((r) => r.ngay_lm), ...marks].sort()[0] || today, last = [...all.map(endOf), ...marks].sort().pop() || first;
         const from = addDays(first, -7), n = Math.min(Math.max(diff(from, last) + 30, 60), 1500), width = n * W + 'px';
@@ -1197,7 +1370,9 @@
         });
         const note = h('div', { class: 'gt-note' + (bad.length ? ' over' : ''), role: 'status' },
           total.bd || total.kt ? `Tiến độ công trình (sheet Thông tin): ${show('d', total.bd) || '…'} – ${show('d', total.kt) || '…'}` : 'Chưa đặt ngày bắt đầu, kết thúc công trình ở sheet Thông tin.',
-          bad.length ? h('b', { title: bad.slice(0, 20).map(badText).join('\n') }, ` ⚠ ${bad.length} ngày vượt giới hạn. ${badText(bad[0])}.`) : null);
+          bad.length ? h('b', { title: bad.slice(0, 20).map(badText).join('\n') }, ` ⚠ ${bad.length} ngày vượt giới hạn. ${badText(bad[0])}.`) : null,
+          total.bd && total.kt ? h('span', { class: idle.length ? 'gt-idle' : '' }, idle.length ? ` ⚠ ${idle.length} ngày không có công tác (từ ${show('d', idle[0])}).` : ' Không có ngày trống.') : null,
+          canEdit ? h('button', { type: 'button', class: 'btn sm' + ((plan[''] || {}).xep && !idle.length ? ' alt' : ''), on: { click: arrangeAll } }, 'Xếp theo trình tự') : null);
         el.style.setProperty('--gt-w', width); el.replaceChildren(note, head, ...body);
         el.scrollLeft = x0; el.scrollTop = y0;
       }
@@ -1775,8 +1950,8 @@
       if (!est) { toast('Không tìm thấy bảng công tác trong file. Hãy chỉ sheet và cột cần lấy.', true); return importDialog(wb); }
       const plan = planOf()[''] || {}, had = bang.vatlieu.some((r) => r && r.ten), num = (x) => Math.round(x).toLocaleString('vi-VN');
       const field = (type, value, attrs) => h('input', { type, value: value || '', ...attrs });
-      const bd = field('date', plan.bd), kt = field('date', plan.kt), crew = field('number', plan.nguoi || 10, { min: 1, max: 1000 }), replace = h('input', { type: 'checkbox', checked: had }), split = h('input', { type: 'checkbox', checked: true }), tt38 = h('input', { type: 'checkbox', checked: true });
-      const info = h('p', { class: 'muted small' }), head = h('p', {}), checks = h('ul', { class: 'est-checks' }), splitLine = h('label', { class: 'xl-check' }, split, 'Các hạng mục làm lần lượt, chia thời gian theo nhân công (sửa lại được ở sheet Thông tin)'), normLine = h('label', { class: 'xl-check' }, tt38, h('span', {}));
+      const bd = field('date', plan.bd), kt = field('date', plan.kt), crew = field('number', plan.nguoi || 10, { min: 1, max: 1000 }), replace = h('input', { type: 'checkbox', checked: had }), split = h('input', { type: 'checkbox', checked: !phased(est.parts.map((p) => p.name)) }), tt38 = h('input', { type: 'checkbox', checked: true });
+      const info = h('p', { class: 'muted small' }), head = h('p', {}), checks = h('ul', { class: 'est-checks' }), splitLine = h('label', { class: 'xl-check' }, split, 'Mỗi hạng mục là một nhà, làm lần lượt từng hạng mục (bỏ chọn: xếp chung cả công trình theo trình tự thi công)'), normLine = h('label', { class: 'xl-check' }, tt38, h('span', {}));
       const pick = (list, value, none) => h('select', {}, list.map((x) => h('option', { value: x.i, selected: x.i === value }, `${x.name} (${x.works} công tác${x.res ? `, ${x.res} dòng hao phí` : ''})`)), none ? h('option', { value: -1, selected: value < 0 }, none) : null);
       const selD = pick(est.details, est.detail, 'Không có: tra định mức TT38/2026'), selQ = pick(est.lists, est.qty, est.details.length ? 'Theo bảng hao phí' : null);
       let works = [], cong = 0;
@@ -1819,8 +1994,9 @@
       if (how === 'manual') return importDialog(wb);
       if (how !== 'auto') return;
       if (!normLine.hidden && tt38.checked) { try { fillNorms(est, await loadNorms()); } catch (e) { fail(e); } }
-      const all = { ...planOf(), ...(split.checked && bd.value && kt.value ? splitPlan(est.parts, bd.value, kt.value) : {}) };
-      all[''] = { ...all[''], bd: bd.value, kt: kt.value, nguoi: +crew.value > 0 ? String(Math.round(+crew.value)) : '' };
+      const mine = { ...planOf() }; est.parts.forEach((p) => { delete mine[p.name]; });   // mốc hạng mục của lần nhập trước
+      const all = { ...mine, ...(split.checked && bd.value && kt.value ? splitPlan(est.parts, bd.value, kt.value) : {}) };
+      all[''] = { ...all[''], bd: bd.value, kt: kt.value, nguoi: +crew.value > 0 ? String(Math.round(+crew.value)) : '', xep: '1' };
       proj.data.tien_do_tc = all;
       const blank0 = sampleProject();   // thông tin chung ghi ở đầu bảng Excel: chỉ điền vào ô đang trống hoặc còn chữ mẫu
       Object.entries(est.info).forEach(([k, v]) => { const now = String(proj.data[k] || '').trim(); if (!now || now === blank0[k]) proj.data[k] = v; });
@@ -1832,7 +2008,7 @@
       const count = (c) => bang.vldv.filter((r) => classOf(r) === c).length;
       toast(`Đã nhập ${works.length} công tác. Vật liệu: ${bang.vatlieu.filter((r) => kindOf(r) === 'vl' && classOf(r) === 'ht').length} mẫu hiện trường, ${count('dv')} loại đầu vào, ${count('kn')} loại không nghiệm thu.`);
       const none = works.filter((w) => !w.res.some((r) => r.kind !== 'vl') && !NO_DOC_WORK.test(low(w.name))).length;
-      if (none) alert(`${none} công tác không có nhân công và máy (ví dụ cửa, trần, vách tính trọn gói) nên đang để 1 ngày.\nHãy sửa cột "Số ngày thi công" ở Danh mục công tác hoặc kéo dài thanh ở sheet Tiến độ.`);
+      if (none) alert(`${none} công tác không có nhân công và máy (ví dụ cửa, trần, vách tính trọn gói) nên đang tạm tính số ngày.\nHãy sửa cột "Số ngày thi công" ở Danh mục công tác hoặc kéo dài thanh ở sheet Tiến độ.`);
     }
     async function importDialog(wb) {
       const target = current;
@@ -2094,5 +2270,5 @@
     return async () => { clearTimeout(warm); panes.forEach((p) => { if (p.grid) p.grid.destroy(); if (p.destroy) p.destroy(); }); keepDraft(); window.removeEventListener('ql-resume', save); window.removeEventListener('pagehide', keepDraft); document.removeEventListener('visibilitychange', onHide); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); document.removeEventListener('keydown', onKey); await Promise.all([...panes.values()].map((p) => p.flush && p.flush())); await save(); };
   }
 
-  window.QLSheets = { page, parseValue, docFromRow, estimateRows, fillNorms, audit, splitPlan, renumber, autoFill, syncMaterials, classOf, diaryDocs, workDocs, siteDocs, inputDocs, listHtml, mergeRows, mergeKeys, PROVINCES };
+  window.QLSheets = { page, parseValue, docFromRow, estimateRows, stepOf, idleDays, fillNorms, audit, splitPlan, renumber, autoFill, syncMaterials, classOf, diaryDocs, workDocs, siteDocs, inputDocs, listHtml, mergeRows, mergeKeys, PROVINCES };
 })();

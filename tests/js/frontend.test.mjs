@@ -107,7 +107,7 @@ test('nhập dự toán: tách vật liệu, tính ngày theo nhân công, ra nh
   assert.equal(steel.so_ngay_tc, '5');                         // sửa số người thì đổi số ngày
   const { items, missing } = Q.diaryDocs(rows, [], { data: { tien_do_tc: plan } }, null, mats), day = (d) => items.find((x) => x.doc.data.f.ngay_lap === d).doc.data.f;
   assert.equal(missing.length, 0); assert.equal(items.length, 184);
-  assert.match(day(steel.ngay_lm).nhan_cong, /Nhân công nhóm 2: 20 người/);
+  assert.match(day(steel.ngay_lm).nhan_cong, /^Nhân công: 20 người/);
   assert.match(day(pour.ngay_lm).may_thi_cong, /Máy bơm bê tông 50 m3\/h: 1 máy/);
   assert.match(day(pour.ngay_lm).nghiem_thu, /Lấy mẫu hiện trường: Bê tông M350.*2 tổ mẫu/);
   assert.match(day(pour.ngay_cv).nghiem_thu, /Đổ bê tông/);
@@ -175,4 +175,41 @@ test('khối lượng công tác đổi thì hao phí, số ngày đổi theo; k
   assert.match(text, /chữ mẫu: tên dự án/); assert.match(text, /1 vật liệu đầu vào chưa ghi nguồn gốc/);
   work.ngay_cv = '2026-03-02'; run();
   assert.match(Q.audit({}, rows, mats).map((x) => x.text).join('\n'), /1 công tác nghiệm thu trước khi thi công xong/);
+});
+
+// ---------- tiến độ theo trình tự thi công ----------
+test('tiến độ: đọc tên công tác để xếp trước sau, không có ngày trống, nghiệm thu trong tiến độ', () => {
+  const { w } = browser(['js/render.js', 'js/sheets.js']), Q = w.QLSheets;
+  const names = ['Đào móng công trình, chiều rộng móng <= 6m, bằng máy đào 0,8m3', 'Lắp dựng khuôn cửa đơn', 'Đổ bê tông thủ công bằng máy trộn, bê tông lót móng, đá 4x6, mác 100', 'Ván khuôn gỗ. Ván khuôn móng cột, móng tròn', 'Lắp đặt quạt trần', 'Lắp đặt đèn ống dài 1,2m, hộp đèn 4 bóng', 'Lắp đặt dây đơn ≤ 2,5mm2',
+    'Công tác gia công lắp dựng cốt thép. Cốt thép móng, đường kính cốt thép <= 18mm', 'Công tác gia công lắp dựng cốt thép. Cốt thép cột, trụ, đường kính cốt thép <= 10mm', 'Lắp đặt vòi rửa vệ sinh', 'Ván khuôn gỗ. Ván khuôn xà dầm, giằng', 'Cốt thép xà dầm, giằng, đường kính cốt thép <= 10mm', 'Bê tông móng, đá 1x2, mác 250', 'Bê tông cột, đá 1x2, mác 250', 'Ván khuôn cột vuông', 'Bê tông xà dầm, giằng, sàn mái, mác 250',
+    'Đắp đất móng, độ chặt K=0,9', 'Xây tường thẳng, vữa XM mác 75', 'Trát tường ngoài, vữa XM mác 75', 'Lát nền gạch 600x600', 'Bả bằng bột bả vào tường', 'Sơn tường ngoài nhà đã bả', 'Lắp cửa vào khuôn', 'Vận chuyển đất bằng ô tô'];
+  const est = { parts: [{ name: '1', works: names.map((name, i) => ({ code: 'TT', name, unit: 'm2', qty: 10, res: [{ kind: 'nc', code: 'N', name: '- Nhân công bậc 3,0/7 - Nhóm 1', unit: 'công', qty: 5 + ((i * 7) % 40) }, { kind: 'm', code: 'M', name: '- Máy đào một gầu, bánh xích - dung tích gầu: 0,80 m3', unit: 'ca', qty: 2 }] })) }] };
+  for (const [kt, nguoi] of [['2027-06-30', '10'], ['2027-01-31', '4'], ['2027-01-10', '10']]) {
+    const plan = { '': { bd: '2026-12-26', kt, nguoi, xep: '1' } }, rows = Q.estimateRows(est), run = () => { Q.renumber(rows); Q.autoFill(rows, plan); };
+    run(); const at = (t) => rows.find((r) => r.loai === 'ct' && r.ten.includes(t)), works = rows.filter((r) => r.loai === 'ct');
+    const order = ['Đào móng', 'bê tông lót', 'Cốt thép móng', 'Ván khuôn móng', 'Bê tông móng', 'Đắp đất', 'Cốt thép cột', 'Ván khuôn cột', 'Bê tông cột', 'Ván khuôn xà dầm', 'Cốt thép xà dầm', 'Bê tông xà dầm', 'Xây tường', 'khuôn cửa đơn', 'Trát tường', 'Lát nền', 'Bả bằng', 'Sơn tường', 'cửa vào khuôn', 'dây đơn', 'quạt trần', 'vòi rửa'].map(at);
+    for (let i = 1; i < order.length; i++) assert.ok(order[i - 1].ngay_lm <= order[i].ngay_lm && order[i - 1].ngay_kt <= order[i].ngay_kt, `${kt}: ${order[i - 1].ten} trước ${order[i].ten}`);
+    if (kt !== '2027-01-10') for (let i = 1; i < order.length; i++) assert.ok(order[i - 1].ngay_kt < order[i].ngay_lm, `${kt}: ${order[i].ten} chờ ${order[i - 1].ten} xong`);
+    assert.equal(at('Vận chuyển đất').ngay_lm >= at('Đào móng').ngay_lm, true);
+    assert.deepEqual([...Q.idleDays(rows, plan)], []);
+    assert.ok(works.every((r) => r.ngay_kt <= kt && r.ngay_cv >= r.ngay_kt));
+    const before = JSON.stringify(rows); run(); assert.equal(JSON.stringify(rows), before);
+    const { items } = Q.diaryDocs(rows, [], { data: { tien_do_tc: plan } }, null, []), first = items[0].doc.data.f;
+    assert.ok(items.every((x) => x.doc.data.f.cong_viec && /^Nhân công: \d+ người$/.test(x.doc.data.f.nhan_cong)));
+    assert.match(first.may_thi_cong, /^Máy đào một gầu, bánh xích: \d+ máy$/);
+    // kéo một thanh làm hở ngày: công tác liền trước tự kéo dài ra
+    const wall = at('Xây tường'); wall.ngay_lm = wall.ngay_kt; delete wall._d; run();
+    assert.deepEqual([...Q.idleDays(rows, plan)], []);
+  }
+});
+
+test('biên bản có sẵn: đúng địa điểm, không còn dòng nhắc ký, có tên người ký', () => {
+  const { w } = browser(['js/render.js']), R = w.Render;
+  const src = readFileSync(new URL('../../static/js/render.js', import.meta.url), 'utf8');
+  assert.ok(!/Ký, ghi rõ họ tên/.test(src));
+  const proj = { du_an: 'Tên công trình', dia_diem: 'Đà Nẵng', nhan_su: [{ party: 'nttc', ho_ten: 'Kỹ Thuật', chuc_vu: 'Cán bộ kỹ thuật' }, { party: 'nttc', ho_ten: 'Chỉ Huy', chuc_vu: 'Chỉ huy trưởng' }, { party: 'tvgs', ho_ten: 'Giám Sát', ky: true }] };
+  const tpl = { code: 'X', name: 'Biên bản', fields: ['dia_diem'], parties: [], signers: ['tvgs', 'nttc', 'tn'] };
+  const data = R.defaultData(tpl, proj); assert.equal(data.f.dia_diem, 'Đà Nẵng');
+  const html = R.renderDoc(tpl, { data }, proj, {});
+  assert.match(html, /<b>Giám Sát<\/b>/); assert.match(html, /<b>Chỉ Huy<\/b>/); assert.equal((html.match(/Đà Nẵng/g) || []).length, 1);
 });

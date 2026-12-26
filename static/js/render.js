@@ -41,8 +41,9 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nl = (s) => esc(s).replace(/\n/g, '<br>');
   const p2 = (n) => String(n).padStart(2, '0');
-  function fmtDateRaw(v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ''); return m ? `ngày ${m[3]} tháng ${m[2]} năm ${m[1]}` : ''; }
-  function fmtDTRaw(v) { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v || ''); return m ? `${m[4]} giờ ${m[5]}, ngày ${m[3]} tháng ${m[2]} năm ${m[1]}` : ''; }
+  const CODE = /^\{\w+\}$/;   // mã trộn của mẫu Word: giữ nguyên
+  function fmtDateRaw(v) { if (CODE.test(v)) return v; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ''); return m ? `ngày ${m[3]} tháng ${m[2]} năm ${m[1]}` : ''; }
+  function fmtDTRaw(v) { if (CODE.test(v)) return v; const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v || ''); return m ? `${m[4]} giờ ${m[5]}, ngày ${m[3]} tháng ${m[2]} năm ${m[1]}` : ''; }
   // giữ dấu màu khi định dạng ngày
   const keepMark = (fn) => (v) => (typeof v === 'string' && v[0] === '\uE000' ? `\uE000${fn(v.slice(1, -1))}\uE001` : fn(v));
   const fmtDate = keepMark(fmtDateRaw), fmtDT = keepMark(fmtDTRaw);
@@ -60,7 +61,7 @@
     const data = { ...d, f: markKeys(d.f || {}),
       parties: Object.fromEntries(Object.entries(d.parties || {}).map(([k, list]) => [k, list.map((x) => markKeys(x, ['ho_ten', 'chuc_vu']))])),
       t: Object.fromEntries(Object.entries(d.t || {}).map(([k, rows]) => [k, rows.map((r) => r.map(mark))])) };
-    return renderDoc(tpl, { ...doc, number: mark(doc.number), data }, markKeys(project.data || project, RED_KEYS), catalog)
+    return renderDoc(tpl, { ...doc, number: mark(doc.number), data }, { ...markKeys(project.data || project, RED_KEYS), nhan_su: ((project.data || project).nhan_su || []).map((x) => markKeys(x, ['ho_ten'])) }, catalog)
       .replace(/\uE000/g, '<span style="color:#ff0000">').replace(/\uE001/g, '</span>');
   }
   const projOrg = (project, role) => {
@@ -75,7 +76,7 @@
     for (const k of tpl.fields || []) {
       if (k === 'so') continue;
       f[k] = '';
-      if (k === 'dia_diem') f[k] = pd.du_an || '';
+      if (k === 'dia_diem') f[k] = pd.dia_diem || '';
       if (k === 'dia_diem_lap') f[k] = pd.tinh_thanh || '';
       if (k === 'dia_diem_nghiem_thu') f[k] = 'Hiện trường công trình';
       if (k === 'goi_thau') f[k] = pd.goi_thau || '';
@@ -112,6 +113,13 @@
     const head = '<tr>' + cols.map((c) => `<th>${esc(c)}</th>`).join('') + '</tr>';
     const body = rows.map((r) => '<tr>' + cols.map((_, i) => `<td>${nl(r[i])}</td>`).join('') + '</tr>').join('');
     return `<table class="grid${stt(cols[0]) ? ' stt' : ''}">${head}${body}</table>`;
+  }
+
+  // Người ký của một bên ở sheet Thông tin: người được tick "Ký", chưa tick ai thì lấy người đầu tiên; nhà thầu ưu tiên chỉ huy trưởng
+  function signerName(pd, party) {
+    if (pd.ky_ma) return `{ky_${party === 'nttc' ? 'cht' : party}}`;   // dựng file mẫu Word: đặt mã, tên điền lúc xuất
+    const named = (pd.nhan_su || []).filter((x) => x.party === party && x.ho_ten), list = named.some((x) => x.ky) ? named.filter((x) => x.ky) : named;
+    return ((party === 'nttc' && list.find((x) => /chỉ huy|CHT/i.test(String(x.chuc_vu || '').normalize('NFC')))) || list[0] || {}).ho_ten || '';
   }
 
   // Dựng một biên bản thành HTML (một "tờ" A4 hoặc nhiều trang liên tiếp)
@@ -153,6 +161,7 @@
       if (timeKeys.includes(k) || k === 'tg_nghiem_thu') continue;
       if (k === 'ket_luan' || k === 'y_kien' || k === 'kien_nghi') continue;
       const v = f[k]; if (v === '' || v == null) continue;
+      if (k === 'dia_diem' && String(v).replace(/[\uE000\uE001]/g, '') === String(pd.dia_diem || '').replace(/[\uE000\uE001]/g, '')) continue;   // đã ghi ở dòng "Địa điểm xây dựng"
       const val = fieldType(k) === 'date' ? fmtDate(v) : fieldType(k) === 'dt' ? fmtDT(v) : v;
       h.push(`<p><b>${esc(fieldLabel(k))}:</b> ${nl(val)}</p>`);
     }
@@ -179,7 +188,7 @@
       h.push(`<p><b>Kết luận:</b> ${f.ket_luan ? nl(f.ket_luan) : esc(tpl.conclusion_fixed)}</p>`);
     } else if (f.ket_luan) h.push(`<p><b>Kết luận:</b> ${nl(f.ket_luan)}</p>`);
     if (tpl.signers && tpl.signers.length) {
-      h.push('<table class="sign"><tr>' + tpl.signers.map((s) => `<td><b>${nl(SIGN[s] || s.toUpperCase())}</b><br><i>(Ký, ghi rõ họ tên)</i><div class="space"></div></td>`).join('') + '</tr></table>');
+      h.push('<table class="sign"><tr>' + tpl.signers.map((s) => `<td><b>${nl(SIGN[s] || s.toUpperCase())}</b>${pd.ky_ma ? '<br><br><br><br>' : '<div class="space"></div>'}<b>${esc(signerName(pd, s))}</b></td>`).join('') + '</tr></table>');
     }
     return `<section class="sheet doc-${esc(tpl.code)}">${h.join('\n')}</section>`;
   }
