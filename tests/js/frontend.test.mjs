@@ -51,7 +51,7 @@ test('xuất Word: đủ trang và cắt đúng giới hạn', () => {
 });
 
 test('mở web (khách): dựng được bảng tính, không lỗi script', async () => {
-  const order = ['js/auth.js', 'js/local.js', 'js/word.js', 'js/render.js', 'js/word-template.js', 'js/word-ui.js', 'js/sheets.js', 'js/app.js'];
+  const order = ['js/auth.js', 'js/local.js', 'js/word.js', 'js/render.js', 'js/word-template.js', 'js/word-ui.js', 'js/coc-nhoi.js', 'js/sheets.js', 'js/app.js'];
   const { w, errors } = browser(order);
   for (let i = 0; i < 100 && !w.document.querySelector('.xl-page'); i++) await new Promise((ok) => setTimeout(ok, 50));
   assert.ok(w.document.querySelector('.xl-page'), w.document.getElementById('app').textContent.slice(0, 200));
@@ -60,7 +60,7 @@ test('mở web (khách): dựng được bảng tính, không lỗi script', asy
 });
 
 test('hai người cùng sửa: gộp khi khác dòng, trùng dòng hoặc cùng chèn/xóa thì phải hỏi', () => {
-  const { w } = browser(['js/render.js', 'js/sheets.js']);
+  const { w } = browser(['js/render.js', 'js/coc-nhoi.js', 'js/sheets.js']);
   const { mergeRows, mergeKeys } = w.QLSheets, row = (s) => ({ ten: s }), names = (x) => x && x.out.map((r) => r.ten).join('');
   const go = (a, b, c) => names(mergeRows([...a].map(row), [...b].map(row), [...c].map(row)));
   assert.equal(go('ABC', 'XBC', 'ABY'), 'XBY');        // mỗi người một dòng
@@ -78,7 +78,7 @@ test('hai người cùng sửa: gộp khi khác dòng, trùng dòng hoặc cùng
 });
 
 test('nhập dự toán: tách vật liệu, tính ngày theo nhân công, ra nhật ký có nhân lực và máy', () => {
-  const { w } = browser(['js/render.js', 'js/sheets.js']), Q = w.QLSheets;
+  const { w } = browser(['js/render.js', 'js/coc-nhoi.js', 'js/sheets.js']), Q = w.QLSheets;
   const res = (kind, code, name, unit, qty) => ({ kind, code, name, unit, qty });
   const work = (code, name, unit, qty, list) => ({ code, name, unit, qty, res: list });
   const est = { project: 'Nhà A', parts: [
@@ -107,14 +107,14 @@ test('nhập dự toán: tách vật liệu, tính ngày theo nhân công, ra nh
   assert.equal(steel.so_ngay_tc, '5');                         // sửa số người thì đổi số ngày
   const { items, missing } = Q.diaryDocs(rows, [], { data: { tien_do_tc: plan } }, null, mats), day = (d) => items.find((x) => x.doc.data.f.ngay_lap === d).doc.data.f;
   assert.equal(missing.length, 0); assert.equal(items.length, 184);
-  assert.match(day(steel.ngay_lm).nhan_cong, /Nhân công nhóm 2: 20 người/);
+  assert.match(day(steel.ngay_lm).nhan_cong, /^Nhân công: 20 người/);
   assert.match(day(pour.ngay_lm).may_thi_cong, /Máy bơm bê tông 50 m3\/h: 1 máy/);
   assert.match(day(pour.ngay_lm).nghiem_thu, /Lấy mẫu hiện trường: Bê tông M350.*2 tổ mẫu/);
   assert.match(day(pour.ngay_cv).nghiem_thu, /Đổ bê tông/);
 });
 
 test('dự án cũ (không đặt số người mỗi tổ): giữ cách chia ngày như trước', () => {
-  const { w } = browser(['js/render.js', 'js/sheets.js']), Q = w.QLSheets;
+  const { w } = browser(['js/render.js', 'js/coc-nhoi.js', 'js/sheets.js']), Q = w.QLSheets;
   const rows = [{ ma: 'AF.1', ten: 'Đổ bê tông móng', dv: 'm3', kl: '10' }, { ten: 'Bê tông M250', dv: 'm3', kl: '10', loai: 'vl' }];
   Q.renumber(rows); Q.autoFill(rows, { '': { bd: '2026-01-01', kt: '2026-03-31' } });
   assert.equal(rows[0].so_ngay_tc, undefined);
@@ -163,7 +163,7 @@ test('nhận diện dự toán: chữ VNI, TCVN3; đối chiếu bảng tổng h
 });
 
 test('khối lượng công tác đổi thì hao phí, số ngày đổi theo; kiểm tra trước khi xuất chỉ ra chỗ thiếu', () => {
-  const { w } = browser(['js/render.js', 'js/sheets.js']), Q = w.QLSheets, plan = { '': { bd: '2026-03-01', kt: '2026-06-30', nguoi: '10' } };
+  const { w } = browser(['js/render.js', 'js/coc-nhoi.js', 'js/sheets.js']), Q = w.QLSheets, plan = { '': { bd: '2026-03-01', kt: '2026-06-30', nguoi: '10' } };
   const est = { parts: [{ name: 'M', works: [{ code: 'AF.1', name: 'Đổ bê tông móng mác 250', unit: 'm3', qty: 100, res: [{ kind: 'nc', code: 'N2', name: 'Nhân công', unit: 'công', per: 0.5, qty: 50 }, { kind: 'vl', code: 'V', name: 'Xi măng PCB40', unit: 'kg', per: 300, qty: 30000 }] }] }] };
   const rows = Q.estimateRows(est), mats = [], run = () => { Q.renumber(rows); Q.autoFill(rows, plan); Q.syncMaterials(rows, mats, plan); };
   run(); const work = rows[1], labor = rows.find((r) => r.loai === 'nc');
@@ -175,4 +175,72 @@ test('khối lượng công tác đổi thì hao phí, số ngày đổi theo; k
   assert.match(text, /chữ mẫu: tên dự án/); assert.match(text, /1 vật liệu đầu vào chưa ghi nguồn gốc/);
   work.ngay_cv = '2026-03-02'; run();
   assert.match(Q.audit({}, rows, mats).map((x) => x.text).join('\n'), /1 công tác nghiệm thu trước khi thi công xong/);
+});
+
+// ---------- tiến độ theo trình tự thi công ----------
+test('tiến độ: đọc tên công tác để xếp trước sau, không có ngày trống, nghiệm thu trong tiến độ', () => {
+  const { w } = browser(['js/render.js', 'js/coc-nhoi.js', 'js/sheets.js']), Q = w.QLSheets;
+  const names = ['Đào móng công trình, chiều rộng móng <= 6m, bằng máy đào 0,8m3', 'Lắp dựng khuôn cửa đơn', 'Đổ bê tông thủ công bằng máy trộn, bê tông lót móng, đá 4x6, mác 100', 'Ván khuôn gỗ. Ván khuôn móng cột, móng tròn', 'Lắp đặt quạt trần', 'Lắp đặt đèn ống dài 1,2m, hộp đèn 4 bóng', 'Lắp đặt dây đơn ≤ 2,5mm2',
+    'Công tác gia công lắp dựng cốt thép. Cốt thép móng, đường kính cốt thép <= 18mm', 'Công tác gia công lắp dựng cốt thép. Cốt thép cột, trụ, đường kính cốt thép <= 10mm', 'Lắp đặt vòi rửa vệ sinh', 'Ván khuôn gỗ. Ván khuôn xà dầm, giằng', 'Cốt thép xà dầm, giằng, đường kính cốt thép <= 10mm', 'Bê tông móng, đá 1x2, mác 250', 'Bê tông cột, đá 1x2, mác 250', 'Ván khuôn cột vuông', 'Bê tông xà dầm, giằng, sàn mái, mác 250',
+    'Đắp đất móng, độ chặt K=0,9', 'Xây tường thẳng, vữa XM mác 75', 'Trát tường ngoài, vữa XM mác 75', 'Lát nền gạch 600x600', 'Bả bằng bột bả vào tường', 'Sơn tường ngoài nhà đã bả', 'Lắp cửa vào khuôn', 'Vận chuyển đất bằng ô tô'];
+  const est = { parts: [{ name: '1', works: names.map((name, i) => ({ code: 'TT', name, unit: 'm2', qty: 10, res: [{ kind: 'nc', code: 'N', name: '- Nhân công bậc 3,0/7 - Nhóm 1', unit: 'công', qty: 5 + ((i * 7) % 40) }, { kind: 'm', code: 'M', name: '- Máy đào một gầu, bánh xích - dung tích gầu: 0,80 m3', unit: 'ca', qty: 2 }] })) }] };
+  for (const [kt, nguoi] of [['2027-06-30', '10'], ['2027-01-31', '4'], ['2027-01-10', '10']]) {
+    const plan = { '': { bd: '2026-12-26', kt, nguoi, xep: '1' } }, rows = Q.estimateRows(est), run = () => { Q.renumber(rows); Q.autoFill(rows, plan); };
+    run(); const at = (t) => rows.find((r) => r.loai === 'ct' && r.ten.includes(t)), works = rows.filter((r) => r.loai === 'ct');
+    const order = ['Đào móng', 'bê tông lót', 'Cốt thép móng', 'Ván khuôn móng', 'Bê tông móng', 'Đắp đất', 'Cốt thép cột', 'Ván khuôn cột', 'Bê tông cột', 'Ván khuôn xà dầm', 'Cốt thép xà dầm', 'Bê tông xà dầm', 'Xây tường', 'khuôn cửa đơn', 'Trát tường', 'Lát nền', 'Bả bằng', 'Sơn tường', 'cửa vào khuôn', 'dây đơn', 'quạt trần', 'vòi rửa'].map(at);
+    for (let i = 1; i < order.length; i++) assert.ok(order[i - 1].ngay_lm <= order[i].ngay_lm && order[i - 1].ngay_kt <= order[i].ngay_kt, `${kt}: ${order[i - 1].ten} trước ${order[i].ten}`);
+    if (kt !== '2027-01-10') for (let i = 1; i < order.length; i++) assert.ok(order[i - 1].ngay_kt < order[i].ngay_lm, `${kt}: ${order[i].ten} chờ ${order[i - 1].ten} xong`);
+    assert.equal(at('Vận chuyển đất').ngay_lm >= at('Đào móng').ngay_lm, true);
+    assert.deepEqual([...Q.idleDays(rows, plan)], []);
+    assert.ok(works.every((r) => r.ngay_kt <= kt && r.ngay_cv >= r.ngay_kt));
+    const before = JSON.stringify(rows); run(); assert.equal(JSON.stringify(rows), before);
+    const { items } = Q.diaryDocs(rows, [], { data: { tien_do_tc: plan } }, null, []), first = items[0].doc.data.f;
+    assert.ok(items.every((x) => x.doc.data.f.cong_viec && /^Nhân công: \d+ người$/.test(x.doc.data.f.nhan_cong)));
+    assert.match(first.may_thi_cong, /^Máy đào một gầu, bánh xích: \d+ máy$/);
+    // kéo một thanh làm hở ngày: công tác liền trước tự kéo dài ra
+    const wall = at('Xây tường'); wall.ngay_lm = wall.ngay_kt; delete wall._d; run();
+    assert.deepEqual([...Q.idleDays(rows, plan)], []);
+  }
+});
+
+test('biên bản có sẵn: đúng địa điểm, không còn dòng nhắc ký, có tên người ký', () => {
+  const { w } = browser(['js/render.js']), R = w.Render;
+  const src = readFileSync(new URL('../../static/js/render.js', import.meta.url), 'utf8');
+  assert.ok(!/Ký, ghi rõ họ tên/.test(src));
+  const proj = { du_an: 'Tên công trình', dia_diem: 'Đà Nẵng', nhan_su: [{ party: 'nttc', ho_ten: 'Kỹ Thuật', chuc_vu: 'Cán bộ kỹ thuật' }, { party: 'nttc', ho_ten: 'Chỉ Huy', chuc_vu: 'Chỉ huy trưởng' }, { party: 'tvgs', ho_ten: 'Giám Sát', ky: true }] };
+  const tpl = { code: 'X', name: 'Biên bản', fields: ['dia_diem'], parties: [], signers: ['tvgs', 'nttc', 'tn'] };
+  const data = R.defaultData(tpl, proj); assert.equal(data.f.dia_diem, 'Đà Nẵng');
+  const html = R.renderDoc(tpl, { data }, proj, {});
+  assert.match(html, /<b>Giám Sát<\/b>/); assert.match(html, /<b>Chỉ Huy<\/b>/); assert.equal((html.match(/Đà Nẵng/g) || []).length, 1);
+});
+
+// ---------- cọc khoan nhồi ----------
+test('cọc khoan nhồi: tự tính, bắt lỗi, dựng đủ biên bản từng cọc', () => {
+  const { w } = browser(['js/render.js', 'js/coc-nhoi.js', 'js/sheets.js']), P = w.QLPile, R = w.Render, Q = w.QLSheets;
+  const cat = JSON.parse(readFileSync(new URL('../../static/data/bieu-mau-nghiem-thu.json', import.meta.url), 'utf8'));
+  assert.equal(Q.parseValue('dt', '26/12/2026 8:30'), '2026-12-26T08:30'); assert.equal(Q.parseValue('dt', '8h30 26/12/2026'), '2026-12-26T08:30');
+  assert.equal(Q.parseValue('dt', '26/12/2026'), '2026-12-26'); assert.equal(Q.parseValue('dt', '46382.354166667'), '2026-12-26T08:30'); assert.equal(Q.parseValue('dt', '2026-12-26 08:30:00'), '2026-12-26T08:30');
+  assert.deepEqual([P.fits('10', '≤ 10'), P.fits('6', '< 6'), P.fits('1,1', '1,05–1,15'), P.fits('46', '18-45'), P.fits('', '≤ 1'), P.fits('5', 'theo thiết kế')], [true, false, true, false, null, null]);
+  assert.deepEqual([...P.series('C09', 3, [{ so_hieu_coc: 'C10' }])], ['C09', 'C11']);
+  const Y = { duong_kinh_tk: '800', cao_do_mat_bang: '-1', cao_do_cat_dau_coc: '-3', cao_do_mui_coc_tk: '-34', bt_mac: 'B30' };
+  const rows = P.series('C1', 2, []).map((so_hieu_coc) => ({ so_hieu_coc })), c1 = rows[0];
+  Object.assign(c1, { khoan_bd: '2026-12-20T07:00', khoan_kt: '2026-12-20T15:00', chieu_sau_tt: '33,2', can_lang: '4', dd_ty_trong: '1,1', bt_bd: '2026-12-21T01:00', bt_kt: '2026-12-21T04:00', bt_xe: '01:05/001/19/7; 01:40/002/19/10,5', bt_do_sut: '19', ket_luan_coc: 'Đạt' });
+  const proj = { data: { du_an: 'Dự án', coc_yc: Y, nhan_su: [{ party: 'nttc', ho_ten: 'Chỉ Huy', chuc_vu: 'Chỉ huy trưởng' }, { party: 'nttc', ho_ten: 'Kỹ Thuật', chuc_vu: 'Cán bộ kỹ thuật' }, { party: 'tvgs', ho_ten: 'Giám Sát', chuc_vu: 'TVGS' }] } }, all = P.common(proj.data);
+  P.fill(rows, all);
+  assert.deepEqual([c1.chieu_sau_tk, c1.chieu_dai_coc, c1.cao_do_mui_coc_tt, c1.bt_ly_thuyet, c1.bt_thuc_te, c1.bt_he_so, c1.bt_so_to], ['33', '31', '-34,2', '15,68', '17,5', '1,12', '3']);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((i) => c1['nt_0' + i]), ['2026-12-20T15:00', '2026-12-20T17:00', '2026-12-20T19:00', '2026-12-20T21:00', '2026-12-20T23:00', '2026-12-21T04:00']);
+  assert.equal(c1.nen_ngay, '2027-01-18'); assert.equal(c1.nt_07, '2027-01-18T08:00'); assert.deepEqual([...P.faults(c1, all)], []);
+  const before = JSON.stringify(rows); P.fill(rows, all); assert.equal(JSON.stringify(rows), before);
+  const codes = P.FORMS.map((x) => x[0]), html = (x) => R.renderDoc(x.tpl, x.doc, proj, cat);
+  let items = P.docs(codes, rows, [], proj, cat.templates, R, {});
+  assert.equal(items.filter((x) => x.doc.number.startsWith('C1')).length, 9); assert.ok(!items.some((x) => x.doc.number.startsWith('C2')));   // C2 chưa thi công
+  assert.equal(P.docs(codes, rows, [], proj, cat.templates, R, { blank: true, byPile: true }).filter((x) => x.file === 'coc-C2').length, 9);
+  const nt1 = html(items.find((x) => x.tpl.code === 'NT-CKN-01')), nk = html(items.find((x) => x.tpl.code === 'NK-CKN-01'));
+  assert.match(nt1, /15 giờ 00, ngày 20 tháng 12 năm 2026/); assert.match(nt1, /Sâu 33,2 m, cao độ đáy -34,2<\/td><td>Đạt/); assert.match(nt1, /☒ Chấp nhận nghiệm thu/);
+  assert.match(nk, /<b>Chỉ Huy<\/b>[\s\S]*<b>Kỹ Thuật<\/b>[\s\S]*<b>Giám Sát<\/b>/); assert.match(nk, /<td>002<\/td><td>190<\/td><td>10,5<\/td>/);
+  // số liệu không đạt: báo lỗi, không tự tick "Chấp nhận"
+  c1.can_lang = '15'; c1.bt_kt = '2026-12-20T23:00'; P.fill(rows, all);
+  assert.deepEqual([...P.faults(c1, all)].map((x) => x[0]).slice(0, 2), ['can_lang', 'bt_kt']); assert.match(P.audit(rows, all).map((x) => x.text).join(), /1 cọc có số liệu không đạt/);
+  items = P.docs(['NT-CKN-03'], rows, [], proj, cat.templates, R, {}); assert.match(html(items[0]), /15 cm<\/td><td>Không đạt/); assert.match(html(items[0]), /☐ Chấp nhận nghiệm thu/);
+  c1.so_hieu_coc = ''; P.fill(rows, all); assert.ok(!c1.duong_kinh_tk && !c1._a && c1.khoan_kt);
 });

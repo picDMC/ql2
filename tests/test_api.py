@@ -43,7 +43,7 @@ def test_toan_bo_luong(client):
 
     pr = c.get(f'/api/projects/{p["id"]}/print?templates=NT-CKN-01,NT-CKN-02', headers=admin).json()
     assert len(pr) == 2 and pr[0]['template_code'] == 'NT-CKN-01' and pr[0]['data']   # in hàng loạt đúng thứ tự
-    assert c.post(f'/api/projects/{p["id"]}/documents', headers=admin, json={'template_code': 'TN-CKN-01'}).status_code == 400
+    assert c.post(f'/api/projects/{p["id"]}/documents', headers=admin, json={'template_code': 'KHONG-CO'}).status_code == 400
     assert c.put(f'/api/projects/{p["id"]}', headers=gs, json={'name': 'đổi', 'data': {}}).status_code == 403
     url = f'/api/projects/{p["id"]}/sheets'
     bang = {'tiendo': [{'ten': 'Đào móng'}]}

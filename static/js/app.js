@@ -81,7 +81,9 @@
   // Xuất Word cho danh sách [{tpl, doc}]: biểu mẫu nào dự án đã tải mẫu riêng thì điền vào mẫu (.docx), còn lại dùng mẫu có sẵn (.doc)
   const FILE_NAMES = { PYC: 'phieu-yeu-cau', 'BBNT-CV': 'nghiem-thu-cong-viec', 'BBLM-VL': 'lay-mau', 'BBNT-VL-A': 'nghiem-thu' };
   // 5 file hồ sơ: các biểu mẫu cùng nhóm nằm chung một file (mẫu Word tải lên riêng thì tách file theo từng mẫu)
-  const FILE_GROUPS = { PYC: '2-nghiem-thu-xay-dung', 'BBNT-CV': '2-nghiem-thu-xay-dung', 'BBLM-BT': '3-vat-lieu-hien-truong', 'BBLM-VL': '4-vat-lieu-dau-vao', 'BBNT-VL-A': '4-vat-lieu-dau-vao', 'MAU-NKTC': '5-nhat-ky-thi-cong' };
+  const FILE_GROUPS = { PYC: '2-nghiem-thu-xay-dung', 'BBNT-CV': '2-nghiem-thu-xay-dung', 'BBLM-BT': '3-vat-lieu-hien-truong', 'BBLM-VL': '4-vat-lieu-dau-vao', 'BBNT-VL-A': '4-vat-lieu-dau-vao', 'MAU-NKTC': '5-nhat-ky-thi-cong',
+    'NK-CKN-01': 'coc-00-nhat-ky', 'NT-CKN-01': 'coc-01-khoan-tao-lo', 'NT-CKN-02': 'coc-02-dung-dich-khoan', 'NT-CKN-03': 'coc-03-ve-sinh-day', 'NT-CKN-04': 'coc-04-long-thep', 'NT-CKN-05': 'coc-05-truoc-khi-do-be-tong', 'NT-CKN-06': 'coc-06-do-be-tong', 'NT-CKN-07': 'coc-07-hoan-thanh',
+    'TN-CKN-01': 'coc-08-nen-mau', 'TN-CKN-02': 'coc-09-sieu-am', 'TN-CKN-03': 'coc-10-thu-tai', 'TH-CKN-01': 'coc-11-tong-hop', 'PL-CKN-QUYMO': 'coc-12-danh-sach', 'HS-CKN-01': 'coc-13-danh-muc-ho-so' };
   const fileOf = (code) => [FILE_GROUPS[code], FILE_NAMES[code]].filter(Boolean).join('-') || code;
   async function exportDocs(proj, items, base, toc, slot) {
     if (ME.guest) { needLogin(); return false; }
@@ -103,11 +105,14 @@
       if (has.has('MAU-NKTC') && files['MAU-NKTC']) try { files['MAU-NKTC'] = await QLDocx.pages(files['MAU-NKTC'], 6, 7); }   // nhật ký: chỉ lặp trang 6–7
       catch (e) { fail(e); skip = 'MAU-NKTC'; delete files[skip]; }
       for (const code of Object.keys(files)) {
-        const group = list.filter((x) => x.tpl.code === code).map((x) => ({ number: x.doc.number, data: { ...x.doc.data, cols: Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns])) } }));
-        if (group.length) out.set(`${base}-${fileOf(code)}.docx`, (await QLDocx.fill(files[code], R, proj.data, group)).blob);
+        const mine = list.filter((x) => x.tpl.code === code);
+        for (const file of new Set(mine.map((x) => x.file || ''))) {   // file: xếp riêng (mỗi cọc khoan nhồi một file)
+          const group = mine.filter((x) => (x.file || '') === file).map((x) => ({ number: x.doc.number, data: { ...x.doc.data, cols: { ...Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns])), ...x.doc.data.cols } } }));
+          out.set(`${base}-${file ? file + '-' : ''}${fileOf(code)}.docx`, (await QLDocx.fill(files[code], R, proj.data, group)).blob);
+        }
       }
       const plain = list.filter((x) => !has.has(x.tpl.code) && !files[x.tpl.code] && x.tpl.code !== skip);
-      const nameOf = (x) => FILE_GROUPS[x.tpl.code] || x.tpl.code;
+      const nameOf = (x) => x.file || FILE_GROUPS[x.tpl.code] || x.tpl.code;
       for (const name of new Set(plain.map(nameOf))) out.set(`${base}-${name}.doc`, doc(html(plain.filter((x) => nameOf(x) === name))));   // mỗi nhóm 1 file
       if (!out.size) return false;
       if (out.size === 1) { const [[name, blob]] = out; QLDocx.download(blob, name); }

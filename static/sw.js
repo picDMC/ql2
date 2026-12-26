@@ -4,7 +4,7 @@ const BUILD = '__BUILD__';
 const ON = !BUILD.startsWith('__');   // chưa build (chạy máy mình): không cache
 const CACHE = 'qlcl-' + BUILD;
 const SHELL = ['/', '/config.js', '/css/app.css', '/data/bieu-mau-nghiem-thu.json',
-  ...['boot', 'wake', 'vendor/supabase', 'auth', 'local', 'word', 'render', 'word-template', 'word-ui', 'sheets', 'app'].map((n) => `/js/${n}.js`)];
+  ...['boot', 'wake', 'vendor/supabase', 'auth', 'local', 'word', 'render', 'word-template', 'word-ui', 'coc-nhoi', 'sheets', 'app'].map((n) => `/js/${n}.js`)];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

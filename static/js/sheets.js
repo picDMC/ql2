@@ -1,6 +1,6 @@
 /* Bảng tính kiểu Excel: Thông tin, Danh mục công tác, Tiến độ, các sheet vật liệu; nhập Excel dự toán; xuất Word theo biểu mẫu. */
 (function () {
-  const R = window.Render;
+  const R = window.Render, P = window.QLPile;   // P: cọc khoan nhồi (coc-nhoi.js)
 
   // [khóa, tiêu đề, rộng, màu tiêu đề (r đỏ, b xanh, p tím), kiểu (d ngày, t giờ, n số)]
   const TD = [['stt', 'STT', 48], ['thu_tu', 'Thứ tự', 48], ['ma', 'Mã công tác', 92], ['ten', 'Tên công tác', 300], ['ly_trinh', 'Lý trình cao độ', 90], ['lan', 'Lần thi công', 54], ['dv', 'Đơn vị', 54],
@@ -34,17 +34,18 @@
     ...under('Lấy mẫu thí nghiệm', 'b', [['tan_suat', 'Khối lượng cho 1 tổ mẫu', 88], ['so_mau', 'Số tổ mẫu', 60], ['ngay_lm', 'Ngày lấy mẫu'], ['gio_lm', 'Từ giờ', 62], ['gio_lm_kt', 'Đến giờ', 62], ['so_ngay_nt', 'Số ngày chờ', 62]]),
     ...under('Nghiệm thu đưa vào sử dụng', 'p', [['ngay_cv', 'Ngày'], ['gio_cv', 'Từ giờ', 62], ['gio_cv_kt', 'Đến giờ', 62]]), colOf('nhom')];
   const VLKN = [colOf('ma'), colOf('ten', { 1: 'Tên vật liệu' }), colOf('dv'), colOf('kl', { 1: 'Tổng khối lượng' }), ['thuoc', 'Dùng cho công tác (STT)', 300], colOf('nhom')];
-  const COLS = { td: TD, vl: HS, vlht: VLHT, vldv: VLDV, vlkn: VLKN };
-  const ROWKEY = { td: 'tiendo', vl: 'vatlieu', vlht: 'vatlieu', vldv: 'vldv', vlkn: 'vldv' };
+  const COLS = { td: TD, vl: HS, vlht: VLHT, vldv: VLDV, vlkn: VLKN, coc: P.COLS };
+  const ROWKEY = { td: 'tiendo', vl: 'vatlieu', vlht: 'vatlieu', vldv: 'vldv', vlkn: 'vldv', coc: 'coc' };
   // Thứ tự = trình tự lập hồ sơ: thông tin chung → công tác → tiến độ → vật liệu → biên bản Word
   const SHEETS = [['thietlap', 'Thiết lập'], ['thongtin', 'Thông tin', 'Tên dự án, các bên, người ký, mốc tiến độ'], ['vl', 'Danh mục công tác', 'Công tác, khối lượng, ngày thi công, ngày nghiệm thu'], ['td', 'Tiến độ', 'Kéo thanh để sửa ngày thi công'],
-    ['vldv', 'VL đầu vào', 'Nguồn gốc, tiêu chuẩn, lấy mẫu và nghiệm thu vật liệu trước khi dùng'], ['vlht', 'VL hiện trường', 'Mẫu bê tông, vữa, độ chặt lấy tại công trường'], ['vlkn', 'VL không nghiệm thu', 'Vật liệu phụ, luân chuyển: không lập biên bản'],
-    ['m_vl', 'BB VL đầu vào', 'Mẫu Word: lấy mẫu và nghiệm thu vật liệu đầu vào'], ['m_tn', 'BB VL hiện trường', 'Mẫu Word: lấy mẫu tại hiện trường'], ['m_cv', 'BB nghiệm thu', 'Mẫu Word: phiếu yêu cầu và biên bản nghiệm thu công việc'], ['m_ht', 'BB hiện trường'], ['m_xl', 'BB xử lý hiện trường'], ['m_nk', 'Nhật ký TC', 'Mẫu Word: nhật ký thi công']];
+    ['vldv', 'VL đầu vào', 'Nguồn gốc, tiêu chuẩn, lấy mẫu và nghiệm thu vật liệu trước khi dùng'], ['vlht', 'VL hiện trường', 'Mẫu bê tông, vữa, độ chặt lấy tại công trường'], ['vlkn', 'VL không nghiệm thu', 'Vật liệu phụ, luân chuyển: không lập biên bản'], ['coc', 'Cọc khoan nhồi', 'Thông số, số liệu thi công và nghiệm thu từng cọc'],
+    ['m_vl', 'BB VL đầu vào', 'Mẫu Word: lấy mẫu và nghiệm thu vật liệu đầu vào'], ['m_tn', 'BB VL hiện trường', 'Mẫu Word: lấy mẫu tại hiện trường'], ['m_cv', 'BB nghiệm thu', 'Mẫu Word: phiếu yêu cầu và biên bản nghiệm thu công việc'], ['m_coc', 'BB cọc khoan nhồi', 'Mẫu Word: nhật ký, biên bản từng bước và bảng tổng hợp cọc khoan nhồi'], ['m_ht', 'BB hiện trường'], ['m_xl', 'BB xử lý hiện trường'], ['m_nk', 'Nhật ký TC', 'Mẫu Word: nhật ký thi công']];
   const HIDDEN = ['thietlap', 'm_ht', 'm_xl'];   // sheet đang ẩn (muốn hiện lại thì bỏ khỏi danh sách này)
+  const PILE_SHEETS = ['coc', 'm_coc'];   // chỉ hiện khi bật nút Cọc nhồi (proj.data.coc_nhoi)
   // Sheet biên bản -> mã mẫu Word. MAU-*: chưa có biểu mẫu sẵn, chỉ dùng file Word tải lên.
-  const DOC_SHEETS = { m_tn: 'BBLM-BT', m_vl: 'BBLM-VL', m_cv: 'BBNT-CV', m_ht: 'MAU-BBHT', m_xl: 'MAU-BBXLHT', m_nk: 'MAU-NKTC' };
+  const DOC_SHEETS = { m_tn: 'BBLM-BT', m_vl: 'BBLM-VL', m_cv: 'BBNT-CV', m_ht: 'MAU-BBHT', m_xl: 'MAU-BBXLHT', m_nk: 'MAU-NKTC', m_coc: 'NK-CKN-01' };
   // Sheet có nhiều mẫu: nút chuyển ngay trên thanh công cụ của sheet
-  const SUB_DOCS = { m_cv: [['PYC', 'Phiếu yêu cầu'], ['BBNT-CV', 'Biên bản nghiệm thu']], m_vl: [['BBNT-VL-A', 'BB nghiệm thu'], ['BBLM-VL', 'BB lấy mẫu']] };
+  const SUB_DOCS = { m_cv: [['PYC', 'Phiếu yêu cầu'], ['BBNT-CV', 'Biên bản nghiệm thu']], m_vl: [['BBNT-VL-A', 'BB nghiệm thu'], ['BBLM-VL', 'BB lấy mẫu']], m_coc: P.FORMS.filter(([c]) => c !== 'BBLM-BT') };   // mẫu lấy mẫu bê tông dùng chung với sheet BB VL hiện trường
   const INFO = [['du_an', 'Tên dự án (in trên biên bản)'], ['dia_diem', 'Địa điểm xây dựng'], ['goi_thau', 'Gói thầu'], ['hang_muc', 'Hạng mục chính'], ['tinh_thanh', 'Tỉnh/thành (ghi ở ngày lập)'],
     ['chu_dau_tu', 'Chủ đầu tư'], ['tvqlda', 'Tư vấn quản lý dự án'], ['tvgs', 'Tư vấn giám sát'], ['tvtk', 'Tư vấn thiết kế'], ['nttc', 'Nhà thầu thi công'], ['nttc_lien_danh', 'Thành viên liên danh'],
     ['hop_dong_so', 'Số hợp đồng thi công'], ['hop_dong_ngay', 'Ngày ký hợp đồng', 'd'], ['don_vi_thi_nghiem', 'Đơn vị thí nghiệm']];
@@ -66,6 +67,7 @@
     info: SVG('<path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M14 6a6 6 0 0 1 6 6v3"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><rect x="2" y="15" width="20" height="4" rx="1"/>', 24),
     xls: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2.5" width="14.5" height="19" rx="2.2" fill="#fff"/><g stroke="#21a366" stroke-width="1.5"><path d="M12.5 8.2H22.5M12.5 12H22.5M12.5 15.8H22.5M17.4 2.5V21.5"/></g><rect x="1.5" y="6" width="12" height="12" rx="2.2" fill="#0b5a30"/><path d="M4.6 9.4 10.4 14.6M10.4 9.4 4.6 14.6" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/></svg>',
     doc: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2.5" width="14.5" height="19" rx="2.2" fill="#fff"/><g stroke="#2b579a" stroke-width="1.5"><path d="M12.5 8.2H22.5M12.5 12H22.5M12.5 15.8H22.5"/></g><rect x="1.5" y="6" width="12" height="12" rx="2.2" fill="#2b579a"/><path d="M3.9 9.6 5.6 14.4 7.5 10.8 9.4 14.4 11.1 9.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
+    pile: SVG('<path d="M3 6h18"/><path d="M8 6v12l4 4 4-4V6"/><path d="M8 10l8 3M8 14l8 3"/><path d="M12 6V2"/>'),
     full: SVG('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'),
     cloud: SVG('<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>', 24),
     al: SVG('<path d="M3 5h18M3 10h12M3 15h18M3 20h14"/>', 18), ac: SVG('<path d="M3 5h18M6 10h12M3 15h18M5 20h14"/>', 18), ar: SVG('<path d="M3 5h18M9 10h12M3 15h18M7 20h14"/>', 18),
@@ -129,7 +131,7 @@
   const decimalsOf = (v) => { const m = /[.,](\d+)$/.exec(String(v == null ? '' : v).trim()); return m && toNum(v) != null && !/^-?\d{1,3}(\.\d{3})+$/.test(String(v).trim()) ? m[1].length : 0; };
   function display(type, v, f) {
     const t = show(type, v);
-    if (f && f.dec != null && type !== 'd' && type !== 't') { const n = toNum(t); if (n != null) return n.toLocaleString('vi-VN', { minimumFractionDigits: f.dec, maximumFractionDigits: f.dec }); }
+    if (f && f.dec != null && !['d', 't', 'dt'].includes(type)) { const n = toNum(t); if (n != null) return n.toLocaleString('vi-VN', { minimumFractionDigits: f.dec, maximumFractionDigits: f.dec }); }
     return t;
   }
 
@@ -150,10 +152,18 @@
       const m = /^(\d{1,2})\s*(?:[:hg]\s*(\d{1,2})?)?$/i.exec(s);
       if (m && +m[1] < 24 && +(m[2] || 0) < 60) return `${p2(+m[1])}:${p2(+(m[2] || 0))}`;
     }
+    if (type === 'dt') {   // ngày giờ: "26/12/2026 08:30", "8h30 26/12", số ngày của Excel, hoặc chỉ có ngày
+      const x = /^(\d{5})[.,](\d+)$/.exec(s); if (x) return new Date(Math.round((Date.UTC(1899, 11, 30) + +`${x[1]}.${x[2]}` * 864e5) / 6e4) * 6e4).toISOString().slice(0, 16);
+      const T = '(\\d{1,2}\\s*[:hg]\\s*\\d{0,2})(?::\\d{2}(?:\\.\\d+)?)?', x1 = new RegExp(`^([\\d/.-]+)[\\sT]+${T}$`, 'i').exec(s), x2 = new RegExp(`^${T}[\\s,]+([\\d/.-]+)$`, 'i').exec(s);
+      if (!x1 && !x2) return parseValue('d', s);
+      const a = parseValue('d', x1 ? x1[1] : x2[2]), b = parseValue('t', x1 ? x1[2] : x2[1]);
+      return ISO.test(a) && /^\d\d:\d\d$/.test(b) ? `${a}T${b}` : s;
+    }
     return s;
   }
   function show(type, v) {
     if (v == null || v === '') return '';
+    if (type === 'dt') return P.dayText(v).split(' ').reverse().join(' ') || String(v);   // 26/12/2026 08:30
     if (type === 'd') { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); if (m) return `${m[3]}/${m[2]}/${m[1]}`; }
     return String(v);
   }
@@ -210,6 +220,7 @@
 
   // ---------- Danh mục công tác: tự điền giờ, ngày lấy mẫu (trải đều theo tiến độ) và ngày kết quả ----------
   const TIMES = { gio_lm: '08:00', gio_lm_kt: '08:20', gio_cv: '08:00', gio_cv_kt: '08:20' };
+  const LATE = { gio_cv: '16:00', gio_cv_kt: '16:20' };
   const ISO = /^20\d\d-\d\d-\d\d$/;
   const addDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
   const daysOf = (ten) => { const t = String(ten).normalize('NFC').trim().toLowerCase(); return /^bê tông/.test(t) ? '28' : /^sơn/.test(t) ? '7' : '1'; };
@@ -257,6 +268,107 @@
     const part = type && PART_NAMES.find(([, re]) => re.test(t));
     return type ? { type, part: part ? part[0] : '' } : null;
   }
+  // ---------- trình tự thi công: đọc tên công tác -> thứ bậc (số nhỏ làm trước) ----------
+  // Bê tông cốt thép: bậc của cấu kiện + thứ tự trong cấu kiện (cột, móng: thép → ván khuôn → đổ; dầm sàn, thang: ván khuôn → thép → đổ)
+  const CAST_STEP = [[44, /lót/], [53, /cổ (cột|móng)/], [50, /móng|đài|bệ máy|đà kiềng/], [22, /cọc|barret/], [57, /(^|\s)bể|hố ga|hố (thu|bơm)|mương|rãnh|cống|hào /], [55, /hầm/], [124, /đường|(^|\s)sân |vỉa hè/], [64, /nền/],
+    [82, /lanh tô|tấm đan|ô văng|nắp đan|tấm chớp|máng nước/], [79, /cầu thang/], [76, /dầm|giằng|sàn|mái/], [70, /cột|trụ/], [73, /vách|tường|lõi/]];
+  // Công tác khác: xét lần lượt từ trên xuống, gặp mẫu nào khớp thì lấy
+  const STEPS = [[120, /chống sét|tiếp địa|kim thu/], [117, /tháo .*(dàn|giàn) giáo/], [105, /(dàn|giàn) giáo.*trong/], [99, /(dàn|giàn) giáo/], [25, /^(đắp|lấp).*đầu cọc/], [40, /đầu cọc/], [27.9, /đối trọng/], [28, /nén tĩnh|siêu âm|thí nghiệm.*cọc|biến dạng|khoan kiểm tra/],
+    [82.8, /^lắp.*(cấu kiện|tấm đan|đúc sẵn)/], [76.3, /uboot|hộp nhựa|dự ứng lực/], [126, /bồn hoa|địa kỹ thuật|geotextile/], [109.5, /bệ đ[ỡở] bàn đá/], [29.5, /^gia công hệ khung/],
+    [61, /^nhổ/], [60.5, /^tháo dỡ.*(hệ khung|sàn đạo|văng chống|chống đỡ)/], [41, /cọc tre|cừ tràm|cọc tràm|cọc gỗ/], [18, /cừ (larsen|larssen|lasen|thép)|^(ép|đóng) cừ/], [21, /khoan tạo lỗ|bentonit|ống vách|khoan .*cọc/], [26, /^(ép|đóng|hạ|nối).*cọc/],
+    [5, /định vị|lán trại|rào tạm/], [10, /^(phá|tháo dỡ|phát quang|phát rừng|chặt|đào gốc|cạo|đục tẩy|bóc|dọn dẹp|san dọn)/], [30, /^đào|hạ mực nước|bơm nước hố|khoan giếng|giếng|hố đào|văng chống|kingpost|hệ khung dàn, sàn đạo/],
+    [107, /phào|gờ chỉ|kẻ (chỉ|ron|roăng)|đắp (gờ|chỉ|trụ)/], [123, /cấp phối đá dăm|base/], [124.5, /tưới (nhựa|nhũ|dính)/], [125, /bê tông nhựa|thảm |láng nhựa/], [128, /vạch (kẻ )?đường|sơn kẻ|biển báo|cọc tiêu/], [43, /lót (đá|cát|móng)|(rải|đệm) (đá|cát|ni)|ni ?lông/], [61.5, /chống mối/],
+    [60, /^(đắp|lấp|san (lấp|đầm)|tôn nền|đầm )/], [106, /^trát|căng lưới/], [114, /^bả|matit|ma tít/], [118.5, /^sơn.*(sắt|thép|cửa|gỗ)/], [116, /^sơn|quét vôi|quét nước xi măng|sơn .*(tường|trần)/],
+    [91, /chống thấm.*(mái|sê nô|sênô)/], [57.6, /chống thấm.*(móng|bể|hầm)/], [104.5, /chống thấm|màng khò/], [55.5, /^xây.*móng/], [57.5, /^xây.*(bể|hố ga|mương|rãnh)/], [100, /^xây|khối xây/], [102, /khuôn (cửa|bao)/],
+    [118, /(^|\s)cửa|lan can|tay vịn|hoa sắt|vách kính|mặt dựng|hàng rào|cầu thang (gỗ|sắt|inox)/],
+    [122, /đèn|quạt|công tắc|ổ cắm|(áp|ap) ?tô ?mát|cầu (dao|chì)|tủ điện|bảng điện|đồng hồ|điều hòa|điều hoà|máy bơm|camera|chuông|báo cháy|chữa cháy/], [122.5, /chậu|vòi|(^|\s)xí|bệt|lavabo|gương|giá treo|hộp (đựng|xà|giấy)|phễu thu|bồn|bể nước inox|nóng lạnh|sen tắm|thiết bị vệ sinh/],
+    [120, /dây (dẫn|điện|đơn|đôi|cáp|đồng)|(^|\s)cáp (điện|đồng|ngầm|mạng)|kéo rải/], [103, /(^|\s)ống|côn, cút|(^|\s)(cút|tê|măng sông|măng xông) |hộp (nối|âm|chia|điện)|đục rãnh/],
+    [88, /xà gồ|cầu phong|li ?tô/], [89, /^lợp|lợp mái|ngói|tôn mái|úp nóc|máng (xối|tôn)/], [118, /thanh v[ịi]|lam nhôm|hệ lam/], [84, /^(gia công|sản xuất).*(thép|vì kèo|cột|giằng|dầm|kết cấu)/], [85, /lắp (dựng|đặt).*(cột thép|vì kèo|giằng thép|dầm thép|kết cấu thép|khung thép)|bu ?lông|sàn deck/],
+    [108, /^láng|cán nền|tự san phẳng/], [110, /(^|\s)(lát|ốp) |granit|đá hoa cương|len chân|mài phẳng/], [112, /(^|\s)trần|khung xương|thạch cao|vách ngăn/], [126, /bó vỉa|vỉa hè|(^|\s)sân |trồng|(^|\s)cỏ|cây xanh|terrazzo/], [130, /dọn vệ sinh|vệ sinh (công|mặt)|thử áp|chạy thử|kiểm định|bàn giao/]];
+  const CODE_STEP = [[10, /^AA/], [60, /^AB\.?6/], [30, /^AB/], [26, /^AC/], [124, /^AD/], [100, /^AE/], [82, /^AG/], [84, /^AI\.?1/], [85, /^AI/], [89, /^AK\.?1/], [106, /^AK\.?2/], [110, /^AK\.?[345]/], [112, /^AK\.?6/], [114, /^AK/], [122, /^BA/], [103, /^BB/]];   // tên lạ: đoán theo chương định mức
+  const FOLLOW = /^(vận chuyển|bốc |khấu hao|thuê |trung chuyển|cẩu |đào xúc)/, WHOLE = /^(khấu hao|thuê |bơm (nước|hạ))|hạ mực nước/;   // đi kèm công tác trước; làm suốt giai đoạn
+  function stepOf(w, prev, hm) {
+    const t = low(w.ten).replace(/^[-–+•*\s]+/, '').replace(/^công tác /, '').replace(/đường (kính|ống)|cột chống|bằng cột/g, ' '), c = castOf({ ten: t }), pile = /cọc/.test(low(hm)), temp = /biện pháp|hố đào|chống đỡ/.test(low(hm));
+    if (FOLLOW.test(t) && prev != null) return prev;
+    if (pile && /^phá/.test(t)) return 40;   // phá bê tông trong hạng mục cọc = đập đầu cọc
+    if (c) { const base = pile && !/móng|đài|lót/.test(t) ? 22 : (CAST_STEP.find(([, re]) => re.test(t)) || [78])[0]; return base + (c.type === 'bt' ? 0.6 : (c.type === 'vk') === [76, 79, 82].includes(base) ? 0 : 0.3); }
+    const hit = STEPS.find(([, re]) => re.test(t));
+    if (pile && (!hit || hit[0] > 41)) return prev != null && prev < 41 ? prev : 22;   // ống siêu âm, măng sông, con kê… trong hạng mục cọc
+    if (temp && (!hit || hit[0] > 62)) return prev != null && prev < 60 ? prev : 30;   // ống giếng, máy bơm hạ nước ngầm
+    if (hit) return hit[0];
+    const code = CODE_STEP.find(([, re]) => re.test(String(w.ma || '').toUpperCase()));
+    return code ? code[0] : prev != null ? prev : 78;
+  }
+  // Các việc phải làm cuốn chiếu (từng cọc, từng tầng) nhưng dự toán gộp một dòng: chạy song song suốt giai đoạn, bắt đầu và kết thúc lệch nhau theo trình tự
+  const ROLL = [[21, 23, /khoan nhồi|cọc nhồi|barret/], [70, 80, /chiều cao\s*(<=|≤|<)\s*(28|50|100|200)\s*m/]];
+  // Tên hạng mục là giai đoạn thi công (phần cọc, phần thân, hoàn thiện…), không phải từng nhà riêng
+  const phased = (names) => names.length > 1 && names.filter((x) => /^(phần|công tác) |biện pháp|cọc|thí nghiệm|vận chuyển|móng|thân|hoàn thiện|kết cấu|kiến trúc|xây lắp|điện|nước|phòng cháy|pccc|chống mối/.test(low(x))).length >= names.length / 2;
+  // Xếp công tác kín khoảng ngày [0, n): hết giai đoạn này tới giai đoạn kia, không có ngày trống.
+  // Giai đoạn nhiều công thì dài hơn nên số người mỗi ngày đều nhau. tail: số ngày từ cuối khoảng tới ngày hoàn thành công trình
+  function arrange(works, n, tail, crew) {
+    let prev = null, hm = null;
+    works.forEach((x, i) => {
+      const men = fixed(x.w, 'nguoi', '_p') ? toNum(x.w.nguoi) : 0, t = low(x.w.ten);
+      if (x.hm !== hm) { hm = x.hm; prev = null; }
+      x.i = i; x.step = prev = stepOf(x.w, prev, hm); x.whole = WHOLE.test(t);
+      x.asked = fixed(x.w, 'so_ngay_tc', '_n') ? Math.min(n, Math.max(1, Math.round(toNum(x.w.so_ngay_tc)) || 1)) : men > 0 && x.cong > 0 ? Math.min(n, Math.ceil(x.cong / men - 1e-9)) : 0;
+      x.base = x.asked || Math.max(1, Math.min(n, Math.ceil((x.cong > 0 ? x.cong / crew : x.ca || 3) - 1e-9)));   // không có nhân công, máy: tạm tính 1 tổ làm 3 ngày
+      x.weight = x.cong > 0 ? Math.max(1, x.cong) : Math.max(1, Math.min((x.ca || crew) * 3, crew * 10));
+    });
+    const rolls = ROLL.filter(([a, b, re]) => works.some((x) => x.step >= a && x.step < b && re.test(low(x.w.ten)))), group = (x) => { const r = rolls.find(([a, b]) => x.step >= a && x.step < b); x.roll = !!r; return r ? r[0] : x.step; };
+    const byStep = new Map(); [...works].sort((a, b) => a.step - b.step || a.i - b.i).forEach((x) => { const k = group(x); if (!byStep.has(k)) byStep.set(k, []); byStep.get(k).push(x); });
+    const stages = [...byStep.values()].map((all) => { const run = all.some((x) => !x.whole) ? all.filter((x) => !x.whole) : all; return { all, run, weight: run.reduce((a, x) => a + x.weight, 0), fix: run.every((x) => x.asked) ? run.reduce((a, x) => a + x.asked, 0) : 0, need: Math.max(...all.map((x) => x.need)) }; });
+    // chia n ngày cho các giai đoạn: giai đoạn người dùng đã đặt số ngày thì giữ, còn lại theo tỷ lệ nhân công, ít nhất 1 ngày
+    const free = stages.filter((s) => !s.fix), kept = Math.min(stages.reduce((a, s) => a + s.fix, 0), Math.max(0, n - free.length)), rest = n - kept, sum = free.reduce((a, s) => a + s.weight, 0), askedSum = stages.reduce((a, s) => a + s.fix, 0) || 1;
+    const each = Math.min(1, n / stages.length);
+    let cum = 0;
+    stages.forEach((s) => { s.len = each < 1 ? each : s.fix ? (s.fix * kept) / askedSum : free.length ? 1 + ((rest - free.length) * s.weight) / sum : 0; cum += s.len; s.b = Math.min(n, Math.round(cum + 1e-6)); });
+    stages[stages.length - 1].b = n;
+    // giai đoạn có mẫu bê tông, vữa phải xong sớm để kịp có kết quả trước ngày hoàn thành; giai đoạn sau kéo dài ra bù
+    for (let i = stages.length - 2; i >= 0; i--) stages[i].b = Math.max(Math.min(i + 1, n), Math.min(stages[i].b, stages[i + 1].b - (stages[i + 1].b - 1 >= i + 1 ? 1 : 0), stages[i].need > 1 ? n + tail - stages[i].need : n));
+    let from = 0;
+    stages.forEach((s) => {
+      const a = Math.min(from, n - 1), b = Math.max(a + 1, s.b), L = b - a, base = s.run.reduce((t, x) => t + Math.min(x.base, L), 0), w = s.run.reduce((t, x) => t + (x.asked ? 0 : x.weight), 0);
+      let at = 0;
+      if (s.all[0].roll) {
+        const order = [...new Set(s.all.map((x) => x.step))], m = order.length, slip = Math.min(1, (L - 1) / (2 * m));
+        s.all.forEach((x) => { const j = order.indexOf(x.step), s0 = Math.floor(j * slip), e0 = L - Math.floor((m - 1 - j) * slip); x.start = a + s0; x.days = x.asked ? Math.min(x.asked, L - s0) : Math.max(1, Math.min(e0 - s0, Math.max(x.base, Math.ceil(x.weight)))); if (x.days < e0 - s0 && !x.asked && !/gia công|cốt thép|ván khuôn|^lắp/.test(low(x.w.ten))) x.start = a + e0 - x.days; });
+      } else s.run.forEach((x) => {
+        const d = Math.min(x.base, L);
+        if (base <= L) {   // còn dư ngày: làm nối tiếp, giãn số ngày (bớt người)
+          const len = d + (x.asked ? 0 : ((L - base) * x.weight) / (w || 1)), s0 = Math.round(at); at += len;
+          x.start = a + Math.min(s0, L - 1); x.days = x.asked ? d : Math.max(1, Math.round(at) - s0);
+        } else { x.start = a + Math.min(Math.floor((at * L) / base), L - d); x.days = d; at += d; }   // thiếu ngày: nhiều tổ làm song song
+      });
+      s.all.forEach((x) => { if (!x.roll && !s.run.includes(x)) { x.start = a; x.days = x.asked || L; } });
+      from = b;
+    });
+  }
+  // Ngày người dùng đã sửa tay có thể để hở: kéo dài công tác liền trước (hoặc cho công tác liền sau làm sớm hơn)
+  function closeGaps(works, n, bd) {
+    const idx = (d) => daySpan(bd, d) - 1, list = works.filter((x) => !x.whole).map((x) => {
+      const moved = fixed(x.w, 'ngay_lm', '_d') && ISO.test(x.w.ngay_lm), s = moved ? idx(x.w.ngay_lm) : x.start, end = fixed(x.w, 'ngay_kt', '_e') && ISO.test(x.w.ngay_kt) ? idx(x.w.ngay_kt) : s + x.days - 1;
+      return { x, s, e: Math.max(s, end), free: !x.asked && !fixed(x.w, 'ngay_kt', '_e'), move: !moved };
+    });
+    for (let d = 0; d < n; d++) {
+      if (list.some((y) => y.s <= d && d <= y.e)) continue;
+      const next = list.filter((y) => y.s > d).sort((p, q) => p.s - q.s)[0], to = Math.min(n, next ? next.s : n) - 1;
+      const before = list.filter((y) => y.free && y.e < d).sort((p, q) => q.e - p.e || q.x.weight - p.x.weight)[0], after = next && list.find((y) => y.s === next.s && y.free && y.move);
+      if (before) { before.e = to; before.x.days = to - before.s + 1; } else if (after) { after.x.days += after.s - d; after.s = after.x.start = d; }
+      d = to;
+    }
+  }
+  // Những ngày trong tiến độ không có công tác nào đang làm
+  function idleDays(rows, plan) {
+    const { bd, kt } = limitOf(plan, ''), out = [];
+    if (!bd || !kt || kt < bd) return out;
+    const list = rows.filter((r) => r && kindOf(r) === 'ct' && ISO.test(r.ngay_lm || '') && ISO.test(endOf(r) || '') && !/^(khấu hao|thuê )/.test(low(r.ten))).map((r) => [r.ngay_lm, endOf(r)]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    if (!list.length) return out;
+    let at = bd;
+    for (const [a, b] of [...list, [addDays(kt, 1), kt]]) { for (; at < a && at <= kt && out.length < 1500; at = addDays(at, 1)) out.push(at); if (b >= at) at = addDays(b, 1); }
+    return out;
+  }
+
   // works: [{ w, cong, ca, need }] theo thứ tự dự toán -> đặt start (ngày thứ mấy) và days cho từng công tác
   function schedule(works, span, crew) {
     works.forEach((x) => {
@@ -306,7 +418,7 @@
   }
   const daySpan = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
   // Công tác có tiến độ theo nhân công. Kéo thanh ở Tiến độ (ngày xong gõ tay) thì tính ngược lại số người.
-  function fillWork(w, mats, x, day) {
+  function fillWork(w, mats, x, day, stop) {   // stop: ngày hoàn thành công trình (chỉ có khi xếp theo trình tự)
     if (!w._w) { for (const c of ['gio_cv', 'gio_cv_kt']) if (!w[c]) w[c] = TIMES[c]; w._w = '1'; }
     setAuto(w, 'ngay_lm', '_d', day);
     const start = ISO.test(w.ngay_lm || '') ? w.ngay_lm : day;
@@ -318,7 +430,9 @@
     mats.forEach((r) => { if (classOf(r) === 'ht') fillSample(r, start); else clearSample(r); });   // vật liệu đầu vào lấy mẫu, nghiệm thu ở sheet VL đầu vào
     // nghiệm thu sau khi thi công xong và đã có kết quả mẫu hiện trường
     const results = mats.filter((m) => classOf(m) === 'ht' && ISO.test(m.ngay_cv || '')).map((m) => (fixed(m, 'ngay_cv', '_k') || fixed(m, 'ngay_lm', '_d') ? m.ngay_cv : addDays(end, toNum(m.so_ngay_nt || '') || 0)));   // mẫu của ngày thi công cuối
-    setAuto(w, 'ngay_cv', '_k', [addDays(end, 1), ...results].sort().pop());
+    setAuto(w, 'ngay_cv', '_k', [stop && end >= stop ? end : addDays(end, 1), ...results].sort().pop());   // xong đúng ngày cuối thì nghiệm thu cuối ngày đó
+    const same = w.ngay_cv === end, [g0, g1] = same ? [LATE, TIMES] : [TIMES, LATE];
+    if (stop && w.gio_cv === g1.gio_cv && w.gio_cv_kt === g1.gio_cv_kt) { w.gio_cv = g0.gio_cv; w.gio_cv_kt = g0.gio_cv_kt; }
     setAuto(w, 'ngay_phieu', '_y', ISO.test(w.ngay_cv || '') ? [end, addDays(w.ngay_cv, -1)].sort().pop() : '');
   }
 
@@ -329,6 +443,7 @@
     const hit = classOf(r) === 'dv' && TESTS.find(([re]) => re.test(low(r.ten))), rate = hit && hit[2][low(r.dv)];
     setAuto(r, 'tieu_chuan', '_tc', hit ? hit[1] : ''); setAuto(r, 'tan_suat', '_ts', rate ? String(rate) : '');
   }
+  const BULLET = /^\s*[-–+•*]+\s*(?=\p{L})/u;   // "- Xi măng PCB30" -> "Xi măng PCB30"
   const matKey = (r) => low(r.ten) + '|' + low(r.dv);
   function syncMaterials(rows, list, plan) {
     const all = new Map();
@@ -346,6 +461,7 @@
       const d = work ? work.ngay_lm : r.ngay_lm; if (ISO.test(d || '') && (!m.day || d < m.day)) m.day = d;
       if (work && work.stt && m.used[m.used.length - 1] !== work.stt) m.used.push(work.stt);
     });
+    list.forEach((r) => { if (r && r._id && BULLET.test(r._id)) { r._id = r._id.replace(BULLET, ''); r.ten = String(r.ten || '').replace(BULLET, ''); } });
     const have = new Set();
     const keep = list.filter((r) => { if (!r) return false; if (!r._id) return true; if (all.has(r._id) && !have.has(r._id)) { have.add(r._id); return true; } return !!r.nguon && !all.has(r._id) && ((r.kl = r._q = ''), true); });
     all.forEach((m, id) => { if (!have.has(id)) keep.push({ _id: id, loai: 'vl', ...(m.r.ma ? { ma: m.r.ma } : {}), ten: m.r.ten, dv: m.r.dv || '', ...(m.r.nguon ? { nguon: m.r.nguon } : {}) }); });
@@ -405,7 +521,7 @@
         const t = low(x.name), w = { ma: x.code, ten: x.name, dv: x.unit, kl: fmtNum(x.qty, 4), loai: 'ct' };
         if (NO_DOC_WORK.test(t)) w.nhom = NO_DOC;
         const need = (q, per) => { const kl = toNum(w.kl), dm = per != null ? per : q != null && kl ? q / kl : null, d = dm > 0 ? fmtNum(dm, 8) : '', v = d && kl != null ? fmtNum(toNum(d) * kl, 4) : fmtNum(q, 4); return d && kl != null ? { dm: d, kl: v, _q: v } : { dm: d, kl: v }; };   // định mức + khối lượng tự tính theo công tác
-        const res = x.res.map((r) => ({ ma: r.code, ten: r.name, dv: r.unit, ...need(r.qty, r.per), loai: r.kind }));
+        const res = x.res.map((r) => ({ ma: r.code, ten: String(r.name || '').replace(BULLET, ''), dv: r.unit, ...need(r.qty, r.per), loai: r.kind }));
         const [n, unit] = unitOf(x.unit), vol = unit === 'm3' && x.qty != null ? need(null, n) : {};
         const cast = /^(đổ )?bê tông|^đổ bê tông/.test(t), site = [];
         // phần mềm dự toán ghi bê tông là "Vữa XMPCB40, cát vàng, đá 1x2 M350": đổi về tên bê tông
@@ -428,11 +544,13 @@
     const parts = new Map();   // hạng mục -> Map(công tác -> các dòng vật liệu, có thể rỗng)
     const group = (key) => { if (!parts.has(hm)) parts.set(hm, new Map()); const g = parts.get(hm); if (!g.has(key)) g.set(key, []); return g.get(key); };
     let hm = '', work = null;
+    const seq = !!(plan[''] || {}).xep;   // xep: tiến độ xếp theo trình tự thi công, không để ngày trống; dự án cũ bật bằng nút ở sheet Tiến độ
     const crew = toNum(String((plan[''] || {}).nguoi || '')) || 0, use = new Map();   // use: công tác -> tổng công, ca máy lớn nhất
     rows.forEach((r) => {
       if (!r) return;
       const k = kindOf(r);
       if (k === 'hm') { hm = String(r.ten || '').trim(); work = null; return; }
+      if (k !== 'ct' && BULLET.test(r.ten || '')) r.ten = r.ten.replace(BULLET, '');
       if (k === 'ct') { work = r; use.set(r, { cong: 0, ca: 0 }); }
       // khối lượng hao phí = định mức × khối lượng công tác: sửa khối lượng công tác thì vật liệu, nhân công, máy tính lại theo
       if (work && r.dm && k !== 'ct') { const q = toNum(r.dm), kl = toNum(work.kl || ''); if (q != null && kl != null) setAuto(r, 'kl', '_q', fmtNum(q * kl, 4)); }
@@ -448,21 +566,33 @@
         clearSample(r);
       }
     });
+    const windowOf = (name) => {
+      const own = plan[name] || {}, lim = limitOf(plan, name), p = lim.bd && lim.kt && lim.kt >= lim.bd ? lim : own.bd && own.kt ? own : plan[''] || {};
+      return { p, ok: ISO.test(p.bd || '') && ISO.test(p.kt || '') && p.kt >= p.bd };
+    };
+    const slot = new Map(), stop = (p) => (ISO.test((plan[''] || {}).kt || '') && plan[''].kt >= p.kt ? plan[''].kt : p.kt);
+    if (crew > 0) {
+      const items = (groups, hm) => [...groups].map(([w, mats]) => ({ w, hm, ...(use.get(w) || { cong: 0, ca: 0 }), need: Math.max(1, ...mats.filter((m) => classOf(m) === 'ht').map((m) => toNum(m.so_ngay_nt || daysOf(m.ten)) || 0)) }));
+      const same = new Map();   // theo trình tự: các hạng mục dùng chung khoảng ngày thì xếp chung một lượt
+      parts.forEach((groups, name) => {
+        const { p, ok } = windowOf(name); if (!ok) return;
+        const key = seq ? p.bd + p.kt : name;
+        if (!same.has(key)) same.set(key, { p, list: [] });
+        same.get(key).list.push(...items(groups, name));
+      });
+      same.forEach(({ p, list }) => {
+        const n = daySpan(p.bd, p.kt);
+        if (seq) { arrange(list, n, Math.max(0, daySpan(p.kt, stop(p)) - 1), crew); closeGaps(list, n, p.bd); } else schedule(list, n - 1, crew);
+        list.forEach((x) => slot.set(x.w, x));
+      });
+    }
     parts.forEach((groups, name) => {
-      const own = plan[name] || {}, lim = limitOf(plan, name);
-      const p = lim.bd && lim.kt && lim.kt >= lim.bd ? lim : own.bd && own.kt ? own : plan[''] || {};
-      const ok = ISO.test(p.bd || '') && ISO.test(p.kt || '') && p.kt >= p.bd;
-      const span = ok ? Math.round((Date.parse(p.kt) - Date.parse(p.bd)) / 864e5) : 0;
-      const byCrew = crew > 0 && ok, slot = new Map();
-      if (byCrew) {
-        const list = [...groups].map(([w, mats]) => ({ w, ...(use.get(w) || { cong: 0, ca: 0 }), need: Math.max(1, ...mats.filter((m) => classOf(m) === 'ht').map((m) => toNum(m.so_ngay_nt || daysOf(m.ten)) || 0)) }));
-        schedule(list, span, crew); list.forEach((x) => slot.set(x.w, x));
-      }
+      const { p, ok } = windowOf(name), span = ok ? daySpan(p.bd, p.kt) - 1 : 0, byCrew = crew > 0 && ok;
       [...groups].forEach(([key, list], i) => {
         // lùi ngày lấy mẫu để ngày kết quả (lấy mẫu + số ngày nghiệm thu) không vượt ngày kết thúc
         const need = Math.max(0, ...(list.length ? list.map((m) => toNum(m.so_ngay_nt || daysOf(m.ten)) || 0) : [+daysOf(key.ten)]));
         const day = ok ? addDays(p.bd, Math.max(0, Math.min(groups.size > 1 ? Math.round((i * span) / (groups.size - 1)) : 0, span - need))) : '';
-        if (byCrew && kindOf(key) === 'ct') return fillWork(key, list, slot.get(key), addDays(p.bd, slot.get(key).start));
+        if (byCrew && kindOf(key) === 'ct') return fillWork(key, list, slot.get(key), addDays(p.bd, slot.get(key).start), seq ? stop(p) : '');
         ['cong', '_g2', 'nguoi', '_p', 'so_ngay_tc', '_n', 'ngay_kt', '_e', 'ngay_phieu', '_y'].forEach((c, j, a) => { if (j % 2 && key[c]) setAuto(key, a[j - 1], c, ''); });
         list.forEach((r) => fillSample(r, day));
         if (kindOf(key) !== 'ct') return;
@@ -500,7 +630,7 @@
   function coreOf(r, auto) {
     if (!r) return '';
     const skip = new Set(auto ? ['stt', ...(r._id ? [] : ['thuoc'])] : []);
-    if (auto) AUTO.forEach(([k, flag]) => { skip.add(flag); if (r[k] === r[flag]) skip.add(k); });
+    if (auto) { AUTO.forEach(([k, flag]) => { skip.add(flag); if (r[k] === r[flag]) skip.add(k); }); skip.add('_a'); Object.entries(r._a || {}).forEach(([k, v]) => { if (r[k] === v) skip.add(k); }); }
     const keys = Object.keys(r).filter((k) => !skip.has(k)).sort();
     return keys.length ? JSON.stringify(keys.map((k) => [k, r[k]])) : '';
   }
@@ -566,9 +696,10 @@
     else if (code.startsWith('BBLM') || code === 'BBNT-VL-A') own = ['Mẫu vật liệu', [...NUMBER_FIELDS, ['ten_vat_lieu', 'Tên vật liệu'], ['doi_tuong_lay_mau', 'Đối tượng lấy mẫu'], ...ITEM_FIELDS, ['so_mau', 'Số lượng mẫu'], ['nguon', 'Nguồn gốc'], ['chung_chi', 'Chứng chỉ, số lô'], ['tieu_chuan', 'Tiêu chuẩn'], ['cong_tac', 'Thuộc công tác'],
       ['noi_dung', 'Nội dung lấy mẫu'], ['ngay_lay_mau', 'Ngày lấy mẫu'], ['gio_lay_mau', 'Giờ lấy mẫu'], ['ngay_nghiem_thu', 'Ngày kết quả'], ...TIME_FIELDS]];
     const rest = [SIGNER_FIELDS, REPEAT_FIELDS, DATE_FIELDS, PROJECT_FIELDS];
+    if (/-CKN-/.test(code)) return [...P.FIELDS, ...rest];
     return own ? [own, ...rest] : rest;
   }
-  const learnCodes = () => SHEETS.forEach(([c]) => mergeFields(c).forEach(([, list]) => list.forEach(([k]) => window.QLDocx.KNOWN.add(k))));
+  const learnCodes = () => [...SHEETS.map((x) => x[0]), 'NK-CKN-01'].forEach((c) => mergeFields(c).forEach(([, list]) => list.forEach(([k]) => window.QLDocx.KNOWN.add(k))));
 
   // ---------- in hàng loạt nghiệm thu công việc: mỗi công tác ở Danh mục công tác = 1 bộ, số = STT công tác ----------
   const WORK_DOCS = ['PYC', 'BBNT-CV'];
@@ -627,7 +758,7 @@
   }
   const zipPairs = (...lists) => Array.from({ length: Math.max(0, ...lists.map((x) => x.length)) }, (_, i) => lists.map((x) => x[i])).flat().filter(Boolean);
   // Mục lục hồ sơ: hạng mục (I, II…) → công tác (1, 2…) → phiếu yêu cầu + biên bản
-  function listHtml(rows, picked, mats, pickedMats) {
+  function listHtml(rows, picked, mats, pickedMats, pileItems) {
     const esc = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     const groups = new Map(pickGroups(rows, picked).map((g) => [g.w, g]));
     const roman = (n) => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((out, [v, s]) => { while (n >= v) { out += s; n -= v; } return out; }, '');
@@ -650,17 +781,22 @@
       body += tr([no, r.ten, '', cv, ''], 'font-weight:bold') + site.map((m) => tr(['-', `Biên bản lấy mẫu hiện trường: ${m.ten}`, m.stt, show('d', m.ngay_lm), ''])).join('');
       if (!noDoc(r)) body += tr(['-', 'Phiếu yêu cầu nghiệm thu', `${no}/PYC`, lm, '']) + tr(['-', 'Biên bản nghiệm thu xây dựng', `${no}/CV`, cv, '']);
     });
+    const byPile = new Map();   // cọc khoan nhồi: mỗi cọc một mục, liệt kê các biên bản sẽ xuất
+    (pileItems || []).forEach(({ tpl, doc }) => { const m = doc.data.m.so_hieu_coc; if (m) byPile.set(m, [...(byPile.get(m) || []), tr(['-', tpl.name, doc.number, show('d', String(doc.data.f.ngay_lap || '').slice(0, 10)), ''])]); });
+    if (byPile.size) body += tr([roman(++n), 'CỌC KHOAN NHỒI', '', '', ''], 'font-weight:bold') + [...byPile].map(([m, list], i) => tr([i + 1, `Cọc ${m}`, '', '', ''], 'font-weight:bold') + list.join('')).join('');
     return body && `<section class="sheet"><h1>DANH MỤC CHI TIẾT BIÊN BẢN NGHIỆM THU</h1><table class="grid"><tr>${['STT', 'Tên biên bản', 'Ký hiệu', 'Ngày, tháng, năm', 'Ghi chú'].map((t) => `<th style="text-align:center">${t}</th>`).join('')}</tr>${body}</table></section>`;
   }
   // ---------- kiểm tra trước khi xuất: thiếu gì, ngày nào vô lý. Trả [{ text, sheet, row }], row: dòng đầu tiên cần xem ----------
   function audit(data, rows, mats, sample = {}) {
     const out = [], add = (text, sheet, list) => { if (!list) out.push({ text, sheet }); else if (list.length) out.push({ text: `${list.length} ${text}`, sheet, row: list[0] }); };
     const empty = (k) => { const v = String(data[k] || '').trim(); return !v || v === sample[k]; }, date = (d) => ISO.test(d || '');
+    const idle = idleDays(rows, data.tien_do_tc || {});
+    if (idle.length) add(`${idle.length} ngày trong tiến độ không có công tác nào (từ ${show('d', idle[0])}): bấm "Xếp theo trình tự" ở sheet Tiến độ.`, 'td');
     const lack = [['du_an', 'tên dự án'], ['dia_diem', 'địa điểm'], ['goi_thau', 'gói thầu'], ['chu_dau_tu', 'chủ đầu tư'], ['tvgs', 'tư vấn giám sát'], ['nttc', 'nhà thầu thi công'], ['hop_dong_so', 'số hợp đồng'], ['hop_dong_ngay', 'ngày hợp đồng'], ['don_vi_thi_nghiem', 'đơn vị thí nghiệm'], ['tinh_thanh', 'tỉnh/thành']]
       .filter(([k]) => empty(k) && !(['dia_diem', 'tinh_thanh', 'hop_dong_ngay'].includes(k) && data[k]));
     if (lack.length) add(`Thông tin còn trống hoặc còn chữ mẫu: ${lack.map((x) => x[1]).join(', ')}.`, 'thongtin');
     const people = data.nhan_su || [], fake = ((sample.nhan_su || [])[0] || {}).ho_ten;
-    const noSign = [['tvgs', 'tư vấn giám sát'], ['nttc', 'nhà thầu thi công']].filter(([p]) => !people.some((x) => x.party === p && x.ky && x.ho_ten && x.ho_ten !== fake));
+    const noSign = [['tvgs', 'tư vấn giám sát'], ['nttc', 'nhà thầu thi công'], ['tn', 'đơn vị thí nghiệm']].filter(([p]) => !people.some((x) => x.party === p && x.ho_ten && x.ho_ten !== fake));
     if (noSign.length) add(`Chưa có người ký của ${noSign.map((x) => x[1]).join(', ')}.`, 'thongtin');
     const groups = workGroups(rows), works = groups.map((g) => g.w).filter((w) => kindOf(w) === 'ct'), docs = works.filter((w) => !noDoc(w)), site = groups.flatMap((g) => g.mats).filter((m) => classOf(m) === 'ht'), input = inputMats(mats || []);
     add('công tác chưa có khối lượng.', 'vl', works.filter((w) => !(toNum(w.kl || '') > 0)));
@@ -668,7 +804,7 @@
     add('công tác nghiệm thu trước khi thi công xong.', 'vl', docs.filter((w) => date(w.ngay_cv) && w.ngay_cv < (date(w.ngay_kt) ? w.ngay_kt : w.ngay_lm || '')));
     add('phiếu yêu cầu ghi ngày sau ngày nghiệm thu.', 'vl', docs.filter((w) => date(w.ngay_phieu) && date(w.ngay_cv) && w.ngay_phieu > w.ngay_cv));
     add('công tác nghiệm thu trước khi có kết quả mẫu hiện trường.', 'vl', groups.filter((g) => docs.includes(g.w) && g.mats.some((m) => classOf(m) === 'ht' && date(m.ngay_cv) && date(g.w.ngay_cv) && m.ngay_cv > g.w.ngay_cv)).map((g) => g.w));
-    if (+((data.tien_do_tc || {})[''] || {}).nguoi > 0) add('công tác không có nhân công trong dự toán, số ngày thi công đang tính theo ca máy hoặc để 1 ngày.', 'vl', works.filter((w) => !toNum(w.cong || '') && !noDoc(w) && !fixed(w, 'so_ngay_tc', '_n')));
+    if (+((data.tien_do_tc || {})[''] || {}).nguoi > 0) add('công tác không có nhân công trong dự toán, số ngày thi công đang tính theo ca máy hoặc tạm tính.', 'vl', works.filter((w) => !toNum(w.cong || '') && !noDoc(w) && !fixed(w, 'so_ngay_tc', '_n')));
     add('mẫu bê tông, vữa chưa có số tổ mẫu.', 'vlht', site.filter((m) => /^(bê tông|vữa)/.test(low(m.ten)) && !m.so_mau));
     add('vật liệu đầu vào chưa ghi nguồn gốc, nhà sản xuất.', 'vldv', input.filter((r) => !r.nguon));
     add('vật liệu đầu vào chưa có tiêu chuẩn.', 'vldv', input.filter((r) => !r.tieu_chuan));
@@ -709,12 +845,20 @@
   }
   const amount = (x) => x.toLocaleString('vi-VN', x < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 });
   // Gộp hao phí trong một ngày theo mã; nhân công làm tròn lên thành người, máy thành số máy
+  // "Nhân công bậc 3,0/7 - Nhóm 1" -> "Nhân công"; "Máy đào một gầu, bánh xích - dung tích gầu: 0,80 m3" -> "Máy đào một gầu, bánh xích"
+  function shortName(kind, name) {
+    const s = String(name || '').replace(BULLET, '').trim();
+    if (kind === 'nhan_cong') return /^nhân công/i.test(s) ? 'Nhân công' : s.replace(/\s*:\s*/g, ' ');
+    return s.replace(/\s*[-–,(]\s*(dung tích|công suất|sức nâng|sức kéo|trọng lượng|trọng tải|tải trọng|năng suất|lực |chiều|đường kính|khối lượng|áp lực|tốc độ|lưu lượng|mô ?men|cường độ|quả búa).*$/i, '').replace(/\s*:\s*/g, ' ').trim() || s;
+  }
   function dayText(list) {
     const sum = new Map();
     list.forEach((x) => { const s = sum.get(x.code); if (s) s.total += x.total; else sum.set(x.code, { ...x }); });
     const text = (kind, fmt) => [...sum.values()].filter((x) => x.kind === kind && x.total > 0).map((x) => `${x.name}: ${fmt(x)}`).join('; ');
     const whole = (n) => Math.ceil(n - 1e-9);
-    return { vat_lieu: text('vat_lieu', (x) => `${amount(x.total)} ${x.unit}`), nhan_cong: text('nhan_cong', (x) => `${whole(x.total)} người`), may_thi_cong: text('may_thi_cong', (x) => `${whole(x.total)} máy`) };
+    // nhân công cộng hết rồi mới làm tròn thành người; máy làm tròn từng máy rồi mới gộp tên
+    const count = (kind, unit) => { const m = new Map(); [...sum.values()].forEach((x) => { if (x.kind === kind && x.total > 0) { const n = shortName(kind, x.name); m.set(n, (m.get(n) || 0) + (kind === 'nhan_cong' ? x.total : whole(x.total))); } }); return [...m].map(([n, v]) => `${n}: ${whole(v)} ${unit}`).join('; '); };
+    return { vat_lieu: text('vat_lieu', (x) => `${amount(x.total)} ${x.unit}`), nhan_cong: count('nhan_cong', 'người'), may_thi_cong: count('may_thi_cong', 'máy') };
   }
 
   // Hao phí của từng công tác lấy từ chính dự toán (dòng vật liệu, nhân công, máy nằm dưới công tác ở Danh mục công tác)
@@ -766,13 +910,14 @@
     const canEdit = ctx.canWrite, owner = ctx.canWrite;
     const templates = CAT.templates.filter((t) => t.kind !== 'chi_muc_danh_muc');
     const saved = proj.data.bang || {};
-    const bang = { v: saved.v || 0, tiendo: saved.tiendo || [], vatlieu: saved.vatlieu || [], vldv: saved.vldv || [], links: saved.links || JSON.parse(JSON.stringify(DEFAULT_LINKS)) };
+    const bang = { v: saved.v || 0, tiendo: saved.tiendo || [], vatlieu: saved.vatlieu || [], vldv: saved.vldv || [], coc: saved.coc || [], links: saved.links || JSON.parse(JSON.stringify(DEFAULT_LINKS)) };
     // Dữ liệu cũ: 2 cột "nghiệm thu vật liệu" đã bỏ, chuyển sang cột "Nghiệm thu CV"
     bang.vatlieu.forEach((r) => { if (r) for (const k of ['ngay', 'gio']) { if (r[k + '_nt'] && !r[k + '_cv']) r[k + '_cv'] = r[k + '_nt']; delete r[k + '_nt']; } });
     Object.values(bang.links).forEach((l) => { if (l.vl === 'ngay_nt') l.vl = 'ngay_cv'; });
     const draft = !!proj.draft;   // chưa đặt tên: chỉ giữ trên trình duyệt cho tới khi bấm Lưu
     let current = localStorage.getItem('sheet:' + proj.id) || (draft ? 'vl' : 'td');
-    if (HIDDEN.includes(current)) current = 'vl';   // đang nhớ sheet đã ẩn thì về Danh mục công tác
+    const hiddenSheet = (k) => HIDDEN.includes(k) || (PILE_SHEETS.includes(k) && !proj.data.coc_nhoi);
+    if (hiddenSheet(current)) current = 'vl';   // đang nhớ sheet đã ẩn thì về Danh mục công tác
     let saveBtn = null;
     let dirty = false, timer = null, chain = Promise.resolve(), blocked = false, infoDirty = false;
 
@@ -797,20 +942,20 @@
     let base = '', baseInfo = '', askAgain = null;   // bản lưu gần nhất mà máy này biết
     async function resync(force) {   // force: bảng nào trùng chỗ thì giữ nguyên bảng của tôi, phần còn lại vẫn gộp
       if (grid) grid.flush();
-      const now = await api('GET', `/projects/${proj.id}`), t = now.data.bang || {}, theirs = { tiendo: t.tiendo || [], vatlieu: t.vatlieu || [], links: t.links || {}, vldv: t.vldv || [] };
+      const now = await api('GET', `/projects/${proj.id}`), t = now.data.bang || {}, theirs = { tiendo: t.tiendo || [], vatlieu: t.vatlieu || [], links: t.links || {}, vldv: t.vldv || [], coc: t.coc || [] };
       let got = false;
-      renumber(theirs.vatlieu); autoFill(theirs.vatlieu, now.data.tien_do_tc || {}); syncMaterials(theirs.vatlieu, theirs.vldv, now.data.tien_do_tc || {});
-      const b = JSON.parse(base), rowsOf = (k, auto) => mergeRows(b[k], bang[k], theirs[k], auto) || (force ? { out: [...bang[k]], got: false } : null);
-      const td = rowsOf('tiendo'), vl = rowsOf('vatlieu', true), dv = rowsOf('vldv', true);
+      renumber(theirs.vatlieu); autoFill(theirs.vatlieu, now.data.tien_do_tc || {}); syncMaterials(theirs.vatlieu, theirs.vldv, now.data.tien_do_tc || {}); P.fill(theirs.coc, P.common(now.data));
+      const b = JSON.parse(base), rowsOf = (k, auto) => mergeRows(b[k] || [], bang[k], theirs[k], auto) || (force ? { out: [...bang[k]], got: false } : null);
+      const td = rowsOf('tiendo'), vl = rowsOf('vatlieu', true), dv = rowsOf('vldv', true), coc = rowsOf('coc', true);
       const links = mergeKeys(b.links, bang.links, theirs.links, force), info = mergeKeys(JSON.parse(baseInfo), infoOf(proj.data), infoOf(now.data), force);
-      if (!td || !vl || !dv || !links || !info) return false;
-      bang.tiendo.splice(0, bang.tiendo.length, ...td.out); bang.vatlieu.splice(0, bang.vatlieu.length, ...vl.out); bang.vldv.splice(0, bang.vldv.length, ...dv.out);
+      if (!td || !vl || !dv || !coc || !links || !info) return false;
+      bang.tiendo.splice(0, bang.tiendo.length, ...td.out); bang.vatlieu.splice(0, bang.vatlieu.length, ...vl.out); bang.vldv.splice(0, bang.vldv.length, ...dv.out); bang.coc.splice(0, bang.coc.length, ...coc.out);
       const put = (to, from) => { Object.keys(to).forEach((k) => { if (!(k in from) && k !== 'bang' && k !== '_iv') delete to[k]; }); Object.assign(to, from); };
       put(bang.links, links.out); put(proj.data, info.out); proj.name = now.name;
       recalc();
-      got = td.got || vl.got || dv.got || links.got || info.got;
+      got = td.got || vl.got || dv.got || coc.got || links.got || info.got;
       if (links.got) stale('thietlap');
-      if (info.got) { stale(...Object.keys(DOC_SHEETS)); provSel.value = proj.data.tinh_thanh || ''; }
+      if (info.got) { stale(...Object.keys(DOC_SHEETS)); provSel.value = proj.data.tinh_thanh || ''; syncPile(); }
       bang.v = t.v || 0; proj.data._iv = now.data._iv || 0;
       base = JSON.stringify(theirs); baseInfo = JSON.stringify(infoOf(now.data));
       dirty = true; infoDirty = !sameKeys(infoOf(proj.data), infoOf(now.data));
@@ -894,7 +1039,7 @@
     const tabs = h('nav', { class: 'xl-tabs', role: 'tablist' });
     const planOf = () => proj.data.tien_do_tc || {};
     // Tính lại toàn bộ dữ liệu tự điền: STT, ngày, phân loại, rồi cộng dồn vật liệu đầu vào
-    const recalc = () => { renumber(bang.vatlieu); autoFill(bang.vatlieu, planOf()); syncMaterials(bang.vatlieu, bang.vldv, planOf()); };
+    const recalc = () => { renumber(bang.vatlieu); autoFill(bang.vatlieu, planOf()); syncMaterials(bang.vatlieu, bang.vldv, planOf()); P.fill(bang.coc, P.common(proj.data)); };
     // Vật liệu đầu vào được chọn để xuất: tick ở sheet VL đầu vào; không có thì theo các dòng đã tick ở Danh mục công tác
     const pickedMats = (picked) => {
       const p = panes.get('vldv'), own = p && p.grid ? p.grid.selected() : [];
@@ -930,7 +1075,7 @@
       if (p) { if (p.grid) p.grid.destroy(); if (p.destroy) p.destroy(); p.el.remove(); }
       p = { el: h('div', { class: 'xl-pane off' }), stale: key === 'thongtin' || key === 'td' };   // Thông tin nhẹ: luôn dựng mới
       if (key === 'td') p.el.append(ganttSheet());
-      else if (COLS[key]) { p.grid = makeGrid(key); p.sig = p.grid.sig(); p.el.append(p.grid.el); }
+      else if (COLS[key]) { p.grid = makeGrid(key); p.sig = p.grid.sig(); p.el.append(key === 'coc' ? pileSheet(p) : p.grid.el); }
       else if (DOC_SHEETS[key]) p.el.append(docSheet(key, p, code));
       else p.el.append(key === 'thongtin' ? infoSheet() : linkSheet(p));
       panes.set(id, p); stage.append(p.el);
@@ -944,7 +1089,7 @@
         active.el.classList.add('off');
       }
       closeMenu();
-      tabs.replaceChildren(...SHEETS.filter(([k]) => !HIDDEN.includes(k)).map(([k, l, tip]) => h('button', { type: 'button', role: 'tab', title: tip || null, 'aria-selected': String(k === current), class: [DOC_SHEETS[k] ? 'doc' : '', k === current ? 'on' : ''].filter(Boolean).join(' '), on: { click: () => { if (k === current) return; current = k; try { localStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
+      tabs.replaceChildren(...SHEETS.filter(([k]) => !hiddenSheet(k)).map(([k, l, tip]) => h('button', { type: 'button', role: 'tab', title: tip || null, 'aria-selected': String(k === current), class: [DOC_SHEETS[k] ? 'doc' : '', k === current ? 'on' : ''].filter(Boolean).join(' '), on: { click: () => { if (k === current) return; current = k; try { localStorage.setItem('sheet:' + proj.id, k); } catch (e) { /* bỏ qua */ } draw(); } } }, l)));
       active = build(SUB_DOCS[current] ? `${current}:${sub[current] || SUB_DOCS[current][0][0]}` : current);
       grid = active.grid || null;
       active.el.classList.remove('off');
@@ -1000,6 +1145,7 @@
       async function previewItems() {
         const picked = build('vl').grid.selected(), rows = bang.vatlieu;
         recalc();
+        if (key === 'm_coc') return P.docs([code], bang.coc, build('coc').grid.selected(), proj, templates, R, { blank: true });
         if (code === 'MAU-NKTC') return diaryDocs(rows, picked, proj, needNorms(rows, picked) ? await loadNorms() : null, bang.vldv).items;
         return WORK_DOCS.includes(code) ? workDocs(tpl, rows, picked, proj) : code === 'BBLM-BT' ? siteDocs(tpl, rows, picked, proj) : inputDocs(tpl, bang.vldv, pickedMats(picked), proj);
       }
@@ -1012,12 +1158,12 @@
           total = items.length; at = Math.max(0, Math.min(at, total - 1));
           let node;
           const x = items[at];
-          if (!x) node = h('p', { class: 'xl-note' }, 'Chưa có dữ liệu để xem trước. Nhập công tác, vật liệu ở sheet Danh mục công tác (hoặc bỏ tick các dòng không liên quan).');
+          if (!x) node = h('p', { class: 'xl-note' }, key === 'm_coc' ? 'Chưa có cọc nào. Nhập số hiệu cọc ở sheet Cọc khoan nhồi.' : 'Chưa có dữ liệu để xem trước. Nhập công tác, vật liệu ở sheet Danh mục công tác (hoặc bỏ tick các dòng không liên quan).');
           else if (!saved && !D.BUILTIN[code]) node = h('div', { class: 'preview', html: R.renderRed(x.tpl, x.doc, proj, CAT) });   // chưa có file mẫu riêng: xuất theo biểu mẫu có sẵn
           else {
             let buf = await (await ed.save()).arrayBuffer();
             if (saved && code === 'MAU-NKTC') buf = await D.pages(buf, 6, 7);
-            const cols = Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns]));
+            const cols = { ...Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns])), ...x.doc.data.cols };
             const out = await D.fill(buf, R, proj.data, [{ number: x.doc.number, data: { ...x.doc.data, cols } }]);
             node = (await D.editor(await out.blob.arrayBuffer(), false)).el;
           }
@@ -1034,7 +1180,9 @@
       }
       pane.onShow = () => { if (preview) drawPreview(); };   // dữ liệu ở Danh mục công tác có thể vừa đổi
       function drawBar() {
-        const title = SUB_DOCS[key]
+        const title = (SUB_DOCS[key] || []).length > 4
+          ? [h('select', { class: 'dx-pick', 'aria-label': 'Chọn biểu mẫu', on: { change: (e) => { sub[key] = e.target.value; draw(); } } }, SUB_DOCS[key].map(([c, l]) => h('option', { value: c, selected: c === code }, l)))]
+          : SUB_DOCS[key]
           ? SUB_DOCS[key].map(([c, l]) => h('button', { type: 'button', class: 'btn sm ' + (c === code ? '' : 'alt'), 'aria-pressed': String(c === code), on: { click: () => { if (c !== code) { sub[key] = c; draw(); } } } }, l))
           : [h('b', {}, label)];
         bar.replaceChildren(...[...title, h('span', { class: 'muted small' }, saved ? name : tpl || D.BUILTIN[code] ? 'Đang xem mẫu có sẵn' : 'Chưa có file mẫu'), state, h('span', { class: 'grow' }),
@@ -1042,6 +1190,7 @@
           key === 'm_tn' ? button('Xuất hàng loạt', () => batchFiles(['ht']), 'ok') : null,
           key === 'm_vl' ? button('Xuất hàng loạt', () => batchFiles(['dv']), 'ok') : null,
           key === 'm_nk' ? button('Xuất hàng loạt', batchDiary, 'ok') : null,
+          key === 'm_coc' ? button('Xuất hàng loạt', () => batchPiles(), 'ok') : null,
           h('button', { type: 'button', class: 'btn sm ' + (preview ? 'ok' : 'alt'), 'aria-pressed': String(preview), title: 'Bật: xem kết quả trộn. Tắt: sửa mẫu có công thức {…}', on: { click: () => setPreview(!preview) } }, preview ? 'Xem trước ✓' : 'Xem trước'),
           preview && total > 1 ? button('‹', () => { at = (at + total - 1) % total; drawPreview(); }) : null,
           preview && total ? h('span', { class: 'muted small' }, `${at + 1}/${total}`) : null,
@@ -1057,15 +1206,26 @@
         if (!data && D.BUILTIN[code]) { name = `${code}.docx`; data = await D.builtin(code); }   // mẫu có sẵn; sửa thì lưu thành mẫu riêng
         if (!data && canEdit) {   // chưa tải file lên: dựng .docx từ mẫu có sẵn (hoặc trang trắng); chỉ lưu khi có sửa
           name = `${code}.docx`;
-          data = await window.QLWordUI.fromHtml(tpl ? R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) : '');
+          data = await window.QLWordUI.fromHtml(tpl ? R.renderDoc(tpl, { number: '{so}', data: codedData(tpl) }, { ...proj, data: { ...proj.data, ky_ma: true } }, CAT) : '');
         }
         learnCodes();
-        if (data) ed = await D.editor(data, canEdit, () => { pending = true; state.textContent = 'Chờ lưu…'; clearTimeout(timer); timer = setTimeout(flush, 1500); }, canEdit ? mergeFields(code) : null);
+        const edited = () => { pending = true; state.textContent = 'Chờ lưu…'; clearTimeout(timer); timer = setTimeout(flush, 1500); };
+        edited.quiet = !saved;   // mẫu có sẵn: chỉ lưu thành mẫu riêng khi người dùng thật sự sửa, không lưu vì tự chuẩn hóa lúc mở
+        if (data) ed = await D.editor(data, canEdit, edited, canEdit ? mergeFields(code) : null);
         drawBar();
         if (ed) body.replaceChildren(ed.el);
         else if (tpl) body.replaceChildren(h('div', { class: 'preview', html: R.renderDoc(tpl, { data: R.defaultData(tpl, proj) }, proj, CAT) }));
         else body.replaceChildren(h('p', { class: 'xl-note' }, 'Tải file Word (.doc, .docx) lên để xem và chỉnh sửa tại đây.'));
         if (!canEdit && (ed || tpl)) setPreview(true);   // không phải quản trị dự án: mặc định xem kết quả trộn
+      }
+      // Mẫu Word dựng từ biểu mẫu có sẵn: đặt mã {…} thay cho dữ liệu để sửa mẫu xong vẫn trộn được
+      function codedData(x) {
+        const d = R.defaultData(x, proj);
+        (x.fields || []).forEach((k) => { if (!['so', 'dia_diem', 'goi_thau', 'cong_trinh', 'dia_diem_lap', 'ket_luan', 'y_kien', 'kien_nghi'].includes(k)) d.f[k] = `{${k}}`; });
+        if (x.code !== 'MAU-NKTC' && !/-CKN-/.test(x.code)) ['tg_bat_dau', 'tg_ket_thuc'].forEach((k) => { d.f[k] = `{${k}}`; });
+        (x.parties || []).forEach((p) => { d.parties[p.role] = [{ ho_ten: `{${p.role}_ten}`, chuc_vu: `{${p.role}_chuc_vu}` }]; });
+        (x.tables || []).forEach((t) => { d.t[t.id] = [t.columns.map((c, i) => (i ? '\u00a0' : ''))]; });
+        return d;
       }
       const closeEd = () => { if (ed && ed.destroy) ed.destroy(); };
       pane.flush = flush; pane.destroy = closeEd;
@@ -1113,6 +1273,32 @@
         const vl = g.mats.filter((m) => m !== g.w && classOf(m) !== 'kn').map((m) => m.ten + (m.kl ? `: ${m.kl} ${m.dv || ''}` : ''));
         return [nc ? `[NC: ${Math.ceil(nc / days)}]` : '', may.length ? `[MTC: ${may.join('; ')}]` : '', vl.length ? `[VL: ${vl.join('; ')}]` : ''].filter(Boolean).join(', ');
       }
+      // Xếp lại toàn bộ: đọc tên công tác để biết việc trước, việc sau; mỗi ngày đều có việc
+      async function arrangeAll() {
+        const all = proj.data.tien_do_tc || {}, x = all[''] || {};
+        if (!x.bd || !x.kt || x.kt < x.bd) return toast('Hãy đặt ngày bắt đầu, kết thúc toàn công trình ở sheet Thông tin trước.', true);
+        const works = bang.vatlieu.filter((r) => r && kindOf(r) === 'ct'), HAND = [['ngay_lm', '_d'], ['ngay_kt', '_e'], ['so_ngay_tc', '_n'], ['nguoi', '_p'], ['ngay_cv', '_k'], ['ngay_phieu', '_y']], hand = works.filter((r) => HAND.some(([k, f]) => fixed(r, k, f))).length;
+        const crew = h('input', { type: 'number', min: 1, max: 1000, value: x.nguoi || 10 }), reset = h('input', { type: 'checkbox' });
+        const names = [...new Set(bang.vatlieu.filter((r) => r && kindOf(r) === 'hm').map((r) => String(r.ten || '').trim()))], own = names.filter((n) => (all[n] || {}).bd || (all[n] || {}).kt), keep = h('input', { type: 'checkbox', checked: !phased(names) });
+        const yes = await new Promise((done) => {
+          let ok = false;
+          const d = h('dialog', { class: 'xl-dialog name-dlg imp-dlg' }, h('form', { on: { submit: (e) => { e.preventDefault(); ok = true; d.close(); } } }, h('h3', {}, 'Xếp tiến độ theo trình tự thi công'),
+            h('p', {}, `Web app đọc tên ${works.length} công tác, xếp việc trước việc sau và chia kín từ ${show('d', x.bd)} đến ${show('d', x.kt)}. Ngày nghiệm thu, lấy mẫu, nhật ký đổi theo. Nếu đã ký biên bản thì không nên xếp lại.`),
+            h('label', { class: 'xl-imp' }, h('span', {}, 'Số người mỗi tổ'), crew),
+            own.length ? h('label', { class: 'xl-check' }, keep, `Giữ mốc ngày riêng của ${own.length} hạng mục (bỏ chọn: xếp chung cả công trình)`) : null,
+            hand ? h('label', { class: 'xl-check' }, reset, `Tính lại cả ${hand} công tác đã sửa ngày bằng tay`) : null,
+            h('div', { class: 'bar' }, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn alt', on: { click: () => d.close() } }, 'Hủy'), h('button', { type: 'submit', class: 'btn' }, 'Xếp lại'))));
+          d.addEventListener('close', () => { d.remove(); done(ok); });
+          document.body.append(d); d.showModal();
+        });
+        if (!yes) return;
+        if (reset.checked) works.forEach((r) => HAND.forEach(([k, f]) => { delete r[k]; delete r[f]; }));
+        const kept = { ...all }; if (!keep.checked) own.forEach((n) => { delete kept[n]; });
+        proj.data.tien_do_tc = { ...kept, '': { ...x, nguoi: String(Math.max(1, Math.round(+crew.value) || 10)), xep: '1' } };
+        recalc(); changed(true); changed(); draw();
+        const left = idleDays(bang.vatlieu, planOf()).length;
+        toast(left ? `Còn ${left} ngày trống do ngày đã sửa tay hoặc mốc riêng của hạng mục.` : 'Đã xếp tiến độ. Không có ngày trống.', !!left);
+      }
       function draw() {
         const x0 = el.scrollLeft, y0 = el.scrollTop, rows = bang.vatlieu;
         renumber(rows); autoFill(rows, proj.data.tien_do_tc || {});
@@ -1123,9 +1309,15 @@
           if (kindOf(r) === 'hm') list.push((hm = { hm: r, kids: [] }));
           else if (groups.has(r)) { list.push(groups.get(r)); if (hm) hm.kids.push(r); }
         });
+        const plan = proj.data.tien_do_tc || {}, idle = idleDays(rows, plan);
+        if ((plan[''] || {}).xep) {   // xem theo thứ tự thời gian trong từng hạng mục (Danh mục công tác vẫn giữ thứ tự dự toán)
+          const cuts = [0, ...list.flatMap((g, i) => (g.hm ? [i, i + 1] : [])), list.length], sorted = [];
+          for (let i = 1; i < cuts.length; i++) sorted.push(...list.slice(cuts[i - 1], cuts[i]).sort((a, b) => (a.hm || b.hm ? 0 : (a.w.ngay_lm || '9') < (b.w.ngay_lm || '9') ? -1 : (a.w.ngay_lm || '9') > (b.w.ngay_lm || '9') ? 1 : 0)));
+          list.splice(0, list.length, ...sorted);
+        }
         if (!groups.size) { el.replaceChildren(h('p', { class: 'xl-note' }, 'Chưa có công tác. Nhập ở sheet Danh mục công tác.')); return; }
         const all = [...groups.keys()].filter(has), today = new Date().toISOString().slice(0, 10);
-        const plan = proj.data.tien_do_tc || {}, lims = limitsByRow(rows, plan), bad = violations(rows, plan), total = limitOf(plan, '');
+        const lims = limitsByRow(rows, plan), bad = violations(rows, plan), total = limitOf(plan, '');
         const marks = Object.values(plan).flatMap((x) => [x.bd, x.kt]).filter((d) => ISO.test(d || ''));   // khung biểu đồ luôn thấy được các mốc
         const first = [...all.map((r) => r.ngay_lm), ...marks].sort()[0] || today, last = [...all.map(endOf), ...marks].sort().pop() || first;
         const from = addDays(first, -7), n = Math.min(Math.max(diff(from, last) + 30, 60), 1500), width = n * W + 'px';
@@ -1197,7 +1389,9 @@
         });
         const note = h('div', { class: 'gt-note' + (bad.length ? ' over' : ''), role: 'status' },
           total.bd || total.kt ? `Tiến độ công trình (sheet Thông tin): ${show('d', total.bd) || '…'} – ${show('d', total.kt) || '…'}` : 'Chưa đặt ngày bắt đầu, kết thúc công trình ở sheet Thông tin.',
-          bad.length ? h('b', { title: bad.slice(0, 20).map(badText).join('\n') }, ` ⚠ ${bad.length} ngày vượt giới hạn. ${badText(bad[0])}.`) : null);
+          bad.length ? h('b', { title: bad.slice(0, 20).map(badText).join('\n') }, ` ⚠ ${bad.length} ngày vượt giới hạn. ${badText(bad[0])}.`) : null,
+          total.bd && total.kt ? h('span', { class: idle.length ? 'gt-idle' : '' }, idle.length ? ` ⚠ ${idle.length} ngày không có công tác (từ ${show('d', idle[0])}).` : ' Không có ngày trống.') : null,
+          canEdit ? h('button', { type: 'button', class: 'btn sm' + ((plan[''] || {}).xep && !idle.length ? ' alt' : ''), on: { click: arrangeAll } }, 'Xếp theo trình tự') : null);
         el.style.setProperty('--gt-w', width); el.replaceChildren(note, head, ...body);
         el.scrollLeft = x0; el.scrollTop = y0;
       }
@@ -1385,13 +1579,13 @@
       const MIN = 30, checked = new Set(), filters = {}, undo = [];
       let anchor = { r: 0, c: 0 }, focus = { r: 0, c: 0 }, dragging = false, view = [];
       const blank = (row) => !row || !cols.some(([k]) => row[k]);
-      const table = h('table', { class: 'xl', 'aria-label': 'Bảng dữ liệu' });
+      const table = h('table', { class: 'xl' + (sheet === 'coc' ? ' pin' : ''), 'aria-label': 'Bảng dữ liệu' });
       const px = h('input', { type: 'text', class: 'xl-px', autocomplete: 'off', 'aria-label': 'Ô đang chọn' });
-      const hint = h('div', { class: 'xl-hint' }, h('b', {}, 'Bắt đầu nhập liệu'), 'Gõ trực tiếp vào ô · Dán từ Excel bằng Ctrl+V · hoặc bấm nút Nhập để lấy từ file dự toán.');
+      const hint = h('div', { class: 'xl-hint' }, h('b', {}, 'Bắt đầu nhập liệu'), sheet === 'coc' ? 'Bấm "Thêm nhiều cọc" · gõ trực tiếp vào ô · hoặc dán từ Excel bằng Ctrl+V.' : 'Gõ trực tiếp vào ô · Dán từ Excel bằng Ctrl+V · hoặc bấm nút Nhập để lấy từ file dự toán.');
       const scroll = h('div', { class: 'xl-scroll rel' }, table, px, hint);
       let editing = false;
       const redoSt = [];
-      const isVL = ROWKEY[sheet] === 'vatlieu', isLot = ROWKEY[sheet] === 'vldv', group = { vlht: 'ht', vldv: 'dv', vlkn: 'kn' }[sheet];
+      const isVL = ROWKEY[sheet] === 'vatlieu', isLot = ROWKEY[sheet] === 'vldv', isPile = sheet === 'coc', group = { vlht: 'ht', vldv: 'dv', vlkn: 'kn' }[sheet];
       const inGroup = (r) => !group || (!!r && (isLot || kindOf(r) === 'vl') && classOf(r) === group);   // sheet con chỉ hiện nhóm vật liệu của mình
       let mode = sheet === 'vl' ? localStorage.getItem('view:' + proj.id) || '' : '';   // sheet Danh mục công tác: '' tất cả | ct | vl | hp (nhân công, máy)
       const hiddenRow = (r) => { if (!mode || !r || !r.ten) return false; const k = kindOf(r); return k !== 'hm' && k !== 'ct' && !(mode === 'vl' ? k === 'vl' : mode === 'hp' && k !== 'vl'); };
@@ -1415,6 +1609,7 @@
       function render() {
         if (isVL) { renumber(rows); autoFill(rows, planNow()); lims = limitsByRow(rows, planNow()); }
         if (isLot) { recalc(); const lim = { bd: '', kt: limitOf(planNow(), '').kt }; lims = new Map(rows.map((r) => [r, lim])); }
+        if (isPile) { const Y = P.common(proj.data); P.fill(rows, Y); lims = new Map(rows.map((r) => [r, Y])); pileInfo(); }
         if (isVL || isLot) bad = violations(rows, planNow(), cols, lims).filter((v) => inGroup(v.row));
         const top = scroll.scrollTop, left = scroll.scrollLeft;
         const filtering = Object.keys(filters).length > 0;
@@ -1489,7 +1684,7 @@
         const tr = h('tr', { class: row && isHeading(row) ? 'hm' : isVL && row && row.ten && kindOf(row) === 'ct' ? 'ct' : '' },
           h('td', { class: 'sel' }, h('input', { type: 'checkbox', 'aria-label': 'Chọn dòng ' + (i + 1), checked: !!row && checked.has(row), disabled: blank(row), on: { change: (e) => { e.target.checked ? checked.add(row) : checked.delete(row); px.focus({ preventScroll: true }); go(i, -1); } } })),
           cols.map((c, ci) => {
-            const f = row && row._f && row._f[c[0]], msg = row && c[4] === 'd' ? outside(row[c[0]], lim, c[0]) : '';
+            const f = row && row._f && row._f[c[0]], msg = row && isPile ? P.fault(row, c[0], lim || {}) : row && c[4] === 'd' ? outside(row[c[0]], lim, c[0]) : '';
             return h('td', { 'data-r': i, 'data-c': ci, class: (c[4] ? 'num' : '') + (msg ? ' over' : ''), title: msg || null, style: cellStyle(f) }, row ? display(c[4], row[c[0]], f) : '');
           }));
         if (hit && hit.tr.parentNode === tbody) hit.tr.replaceWith(tr);
@@ -1556,6 +1751,8 @@
         changed(); render();
         if (bad.length > had) toast('Vượt giới hạn tiến độ ở sheet Thông tin. ' + badText(bad[bad.length - 1]), true);
       }
+      // Đóng hộp thoại xong ô nhập vẫn có focus nhưng Chrome bỏ mất con trỏ, gõ không ra chữ: đặt lại con trỏ
+      const caret = () => px.setSelectionRange(px.value.length, px.value.length);
       function edit(initial) {
         if (!canEdit || editing || focus.c < 0) return;
         const { r, c } = focus, cell = cellAt(r, c); if (!cell) return;
@@ -1578,10 +1775,15 @@
         commit();
       }
       function copyText() { const b = box(); return b.rs.map((r) => { const out = []; for (let c = b.c1; c <= b.c2; c++) out.push(show(cols[c][4], rows[r] && rows[r][cols[c][0]]).replace(/[\t\n]/g, ' ')); return out.join('\t'); }).join('\n'); }
+      const line1Tabs = (s) => s.includes('\t');
       function paste(text) {
         if (!canEdit || focus.c < 0) return;
         const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n'), b = box(), start = pos.get(b.rs[0]);
         snapshot();
+        if (lines.length === 1 && !line1Tabs(lines[0]) && (b.rs.length > 1 || b.c2 > b.c1)) {   // dán một giá trị vào vùng chọn: điền cả vùng
+          b.rs.forEach((r, i) => { if (!i || r < rows.length) for (let c = b.c1; c <= b.c2; c++) write(r, c, lines[0]); });
+          return commit();
+        }
         lines.forEach((line, i) => {
           const r = view[start + i] != null ? view[start + i] : view[view.length - 1] + (start + i - view.length + 1);
           line.split('\t').forEach((v, j) => { if (b.c1 + j < cols.length) write(r, b.c1 + j, v); });
@@ -1603,7 +1805,7 @@
         const x = e.target.closest('td[data-c]'); if (!x) return;
         endEdit(true);
         if (e.button === 2 && x.classList.contains('in')) return;
-        e.preventDefault(); px.focus({ preventScroll: true });
+        e.preventDefault(); px.focus({ preventScroll: true }); if (!editing) caret();
         dragging = e.button === 0; go(+x.dataset.r, +x.dataset.c, e.shiftKey);
       });
       table.addEventListener('mouseover', (e) => { const x = dragging && e.target.closest('td[data-c]'); if (x && (+x.dataset.r !== focus.r || +x.dataset.c !== focus.c)) go(+x.dataset.r, +x.dataset.c, true); });
@@ -1634,7 +1836,7 @@
         else if ((e.key.length === 1 || e.key === 'Process' || e.key === 'Dead') && !e.altKey && canEdit && focus.c >= 0) {
           const cell = cellAt(focus.r, focus.c); if (!cell) return;
           editing = true; px.dataset.old = show(cols[focus.c][4], rows[focus.r] && rows[focus.r][cols[focus.c][0]]); px.dataset.r = focus.r; px.dataset.c = focus.c;
-          px.value = ''; px.classList.add('on'); place(cell);       // ký tự đang gõ rơi thẳng vào ô này (không đổi focus, nên gõ Telex không mất chữ)
+          px.value = ''; caret(); px.classList.add('on'); place(cell);       // ký tự đang gõ rơi thẳng vào ô này (không đổi focus, nên gõ Telex không mất chữ)
         }
       });
       px.addEventListener('input', () => {   // chữ vào mà không qua keydown (bàn phím điện thoại, bộ gõ): vẫn mở ô để sửa
@@ -1664,6 +1866,8 @@
         popup(e.clientX, e.clientY, canEdit ? [item('Chèn hàng', insertRows), item('Xóa hàng', deleteRows), item('Xóa nội dung', clearSel)] : null,
           (isVL || isLot) && canEdit && mats().length ? ['ht', 'dv', 'kn'].filter((c) => c !== group).map((c) => item('Chuyển sang: VL ' + LABEL[c].toLowerCase(), () => { const list = mats(); if (!isLot) snapshot(); moveClass(list, c); render(); })) : null,
           sheet === 'vl' && canEdit && works().length ? item(works().every(noDoc) ? 'Có lập biên bản nghiệm thu' : 'Không lập biên bản nghiệm thu', () => { const list = works(), off = list.every(noDoc); snapshot(); list.forEach((w) => { if (off) delete w.nhom; else w.nhom = NO_DOC; }); commit(); }) : null,
+          isPile && canEdit && box().rs.some((r) => rows[r]) ? [['ket_luan_coc', 'Đạt'], ['ket_luan_coc', 'Có điều kiện'], ['ket_luan_coc', 'Không đạt'], ['loai_coc', 'Thí nghiệm'], ['loai_coc', 'Đại trà']]
+            .map(([k, v]) => item(`${k === 'loai_coc' ? 'Loại cọc' : 'Kết luận'}: ${v}`, () => { const list = box().rs.filter((r) => rows[r]); snapshot(); list.forEach((r) => { rows[r][k] = v; }); commit(); })) : null,
           sheet === 'vl' && canEdit ? [item('Đặt là công tác', () => setKind('ct')), item('Đặt là vật liệu', () => setKind('vl'))] : null);
       });
       function filterMenu(e, col) {
@@ -1725,9 +1929,10 @@
         el: scroll,
         selected: () => rows.filter((r) => checked.has(r) && inGroup(r) && !isHeading(r) && !hiddenRow(r)),
         mode: () => (sheet === 'vl' ? mode : null), setMode: (m) => { mode = m; checked.clear(); render(); },
-        reveal: (row) => { const i = rows.indexOf(row); if (i < 0) return; Object.keys(filters).forEach((k) => delete filters[k]); if (hiddenRow(row)) mode = ''; render(); go(i, Math.max(0, cols.findIndex((c) => c[0] === 'ten'))); },
+        toCol: (k) => { const c = cols.findIndex((x) => x[0] === k), a = table.querySelectorAll('tr.filt th')[c + 1]; if (a) scroll.scrollLeft = a.offsetLeft - 136; go(pos.has(focus.r) ? focus.r : view[0] || 0, c); },
+        reveal: (row, col) => { const i = rows.indexOf(row); if (i < 0) return; Object.keys(filters).forEach((k) => delete filters[k]); if (hiddenRow(row)) mode = ''; render(); go(i, Math.max(0, cols.findIndex((c) => c[0] === (col || 'ten')))); },
         flush: () => endEdit(true),
-        sig: () => (isLot ? Math.random() : JSON.stringify([rows, isVL ? planNow() : null])),   // sheet cộng dồn luôn tính lại khi mở;   // đổi mốc ở Thông tin cũng phải vẽ lại
+        sig: () => (isLot ? Math.random() : JSON.stringify([rows, isVL ? planNow() : isPile ? proj.data.coc_yc : null])),   // sheet cộng dồn luôn tính lại khi mở;   // đổi mốc ở Thông tin cũng phải vẽ lại
         refresh: () => { undo.length = redoSt.length = 0; render(); },
         fmtOf, border, undo: doUndo, redo: doRedo, canUndo: () => canEdit && undo.length > 0, canRedo: () => canEdit && redoSt.length > 0,
         focus: () => px.focus({ preventScroll: true }),
@@ -1775,8 +1980,8 @@
       if (!est) { toast('Không tìm thấy bảng công tác trong file. Hãy chỉ sheet và cột cần lấy.', true); return importDialog(wb); }
       const plan = planOf()[''] || {}, had = bang.vatlieu.some((r) => r && r.ten), num = (x) => Math.round(x).toLocaleString('vi-VN');
       const field = (type, value, attrs) => h('input', { type, value: value || '', ...attrs });
-      const bd = field('date', plan.bd), kt = field('date', plan.kt), crew = field('number', plan.nguoi || 10, { min: 1, max: 1000 }), replace = h('input', { type: 'checkbox', checked: had }), split = h('input', { type: 'checkbox', checked: true }), tt38 = h('input', { type: 'checkbox', checked: true });
-      const info = h('p', { class: 'muted small' }), head = h('p', {}), checks = h('ul', { class: 'est-checks' }), splitLine = h('label', { class: 'xl-check' }, split, 'Các hạng mục làm lần lượt, chia thời gian theo nhân công (sửa lại được ở sheet Thông tin)'), normLine = h('label', { class: 'xl-check' }, tt38, h('span', {}));
+      const bd = field('date', plan.bd), kt = field('date', plan.kt), crew = field('number', plan.nguoi || 10, { min: 1, max: 1000 }), replace = h('input', { type: 'checkbox', checked: had }), split = h('input', { type: 'checkbox', checked: !phased(est.parts.map((p) => p.name)) }), tt38 = h('input', { type: 'checkbox', checked: true });
+      const info = h('p', { class: 'muted small' }), head = h('p', {}), checks = h('ul', { class: 'est-checks' }), splitLine = h('label', { class: 'xl-check' }, split, 'Mỗi hạng mục là một nhà, làm lần lượt từng hạng mục (bỏ chọn: xếp chung cả công trình theo trình tự thi công)'), normLine = h('label', { class: 'xl-check' }, tt38, h('span', {}));
       const pick = (list, value, none) => h('select', {}, list.map((x) => h('option', { value: x.i, selected: x.i === value }, `${x.name} (${x.works} công tác${x.res ? `, ${x.res} dòng hao phí` : ''})`)), none ? h('option', { value: -1, selected: value < 0 }, none) : null);
       const selD = pick(est.details, est.detail, 'Không có: tra định mức TT38/2026'), selQ = pick(est.lists, est.qty, est.details.length ? 'Theo bảng hao phí' : null);
       let works = [], cong = 0;
@@ -1819,8 +2024,9 @@
       if (how === 'manual') return importDialog(wb);
       if (how !== 'auto') return;
       if (!normLine.hidden && tt38.checked) { try { fillNorms(est, await loadNorms()); } catch (e) { fail(e); } }
-      const all = { ...planOf(), ...(split.checked && bd.value && kt.value ? splitPlan(est.parts, bd.value, kt.value) : {}) };
-      all[''] = { ...all[''], bd: bd.value, kt: kt.value, nguoi: +crew.value > 0 ? String(Math.round(+crew.value)) : '' };
+      const mine = { ...planOf() }; est.parts.forEach((p) => { delete mine[p.name]; });   // mốc hạng mục của lần nhập trước
+      const all = { ...mine, ...(split.checked && bd.value && kt.value ? splitPlan(est.parts, bd.value, kt.value) : {}) };
+      all[''] = { ...all[''], bd: bd.value, kt: kt.value, nguoi: +crew.value > 0 ? String(Math.round(+crew.value)) : '', xep: '1' };
       proj.data.tien_do_tc = all;
       const blank0 = sampleProject();   // thông tin chung ghi ở đầu bảng Excel: chỉ điền vào ô đang trống hoặc còn chữ mẫu
       Object.entries(est.info).forEach(([k, v]) => { const now = String(proj.data[k] || '').trim(); if (!now || now === blank0[k]) proj.data[k] = v; });
@@ -1830,9 +2036,9 @@
       grid.add(estimateRows(est), had && replace.checked);
       recalc(); changed();
       const count = (c) => bang.vldv.filter((r) => classOf(r) === c).length;
-      toast(`Đã nhập ${works.length} công tác. Vật liệu: ${bang.vatlieu.filter((r) => kindOf(r) === 'vl' && classOf(r) === 'ht').length} mẫu hiện trường, ${count('dv')} loại đầu vào, ${count('kn')} loại không nghiệm thu.`);
+      toast(`Đã nhập ${works.length} công tác. Vật liệu: ${bang.vatlieu.filter((r) => kindOf(r) === 'vl' && classOf(r) === 'ht').length} mẫu hiện trường, ${count('dv')} loại đầu vào, ${count('kn')} loại không nghiệm thu.${!proj.data.coc_nhoi && works.some((r) => /cọc khoan nhồi|khoan tạo lỗ.*cọc|cọc nhồi/i.test(String(r.name || '').normalize('NFC'))) ? ' Dự toán có cọc khoan nhồi: bấm nút "Cọc nhồi" để mở sheet cọc.' : ''}`);
       const none = works.filter((w) => !w.res.some((r) => r.kind !== 'vl') && !NO_DOC_WORK.test(low(w.name))).length;
-      if (none) alert(`${none} công tác không có nhân công và máy (ví dụ cửa, trần, vách tính trọn gói) nên đang để 1 ngày.\nHãy sửa cột "Số ngày thi công" ở Danh mục công tác hoặc kéo dài thanh ở sheet Tiến độ.`);
+      if (none) alert(`${none} công tác không có nhân công và máy (ví dụ cửa, trần, vách tính trọn gói) nên đang tạm tính số ngày.\nHãy sửa cột "Số ngày thi công" ở Danh mục công tác hoặc kéo dài thanh ở sheet Tiến độ.`);
     }
     async function importDialog(wb) {
       const target = current;
@@ -1909,14 +2115,14 @@
     // Tới sheet, dòng cần sửa
     function jumpTo(x) {
       if (current !== x.sheet) { current = x.sheet; draw(); }
-      if (x.row && grid) setTimeout(() => grid && grid.reveal(x.row), 30);
+      if (x.row && grid) setTimeout(() => grid && grid.reveal(x.row, x.col), 30);
     }
     function chooseExports() {
       return new Promise((done) => {
         recalc();
-        const found = audit(proj.data, bang.vatlieu, bang.vldv, sampleProject());
+        const found = [...audit(proj.data, bang.vatlieu, bang.vldv, sampleProject()), ...(hasPiles() ? P.audit(bang.coc, P.common(proj.data)) : [])];
         let out = [];
-        const boxes = EXPORTS.map(([k, label]) => [k, h('input', { type: 'checkbox', checked: true }), label]);
+        const boxes = [...EXPORTS, ...(hasPiles() ? [['coc', 'Xuất hồ sơ cọc khoan nhồi']] : [])].map(([k, label]) => [k, h('input', { type: 'checkbox', checked: true }), label]);
         const d = h('dialog', { class: 'xl-dialog' }, h('form', { on: { submit: (e) => { e.preventDefault(); out = boxes.filter(([, b]) => b.checked).map(([k]) => k); d.close(); } } },
           h('h3', {}, 'Xuất file Word'),
           boxes.map(([, b, label]) => h('label', { class: 'xl-check' }, b, label)),
@@ -1965,7 +2171,9 @@
           if (!diary) return;
           items.push(...diary);
         }
-        const toc = what.has('list') ? listHtml(rows, picked, bang.vldv, mats) : '';
+        const piles = hasPiles() && (what.has('coc') || what.has('list')) ? P.docs(P.FORMS.map((x) => x[0]), bang.coc, build('coc').grid.selected(), proj, templates, R, { blank: !anyPileDate() }) : [];
+        if (what.has('coc')) items.push(...piles);
+        const toc = what.has('list') ? listHtml(rows, picked, bang.vldv, mats, piles) : '';
         if (!items.length && !toc) return toast('Không có dữ liệu để xuất.', true);
         if (items.length > 30 && !confirm(`Sẽ xuất ${items.length} biên bản / ngày nhật ký${picked.length || mats.length ? ' (theo các dòng đã tick)' : ''}. Tiếp tục?`)) return;
         if (await ctx.exportDocs(proj, items, `${slug(proj.name)}-ho-so-${new Date().toISOString().slice(0, 10)}`, toc) && ME.pro) toast('Đã xuất hồ sơ.');
@@ -1984,6 +2192,77 @@
       if (await ctx.exportDocs(proj, items, `${slug(proj.name)}-${code}-${new Date().toISOString().slice(0, 10)}`) && ME.pro) toast(`Đã xuất ${items.length} văn bản.`);
     }
 
+    // ----- Cọc khoan nhồi: nút bật/tắt, thanh công cụ của sheet, xuất hàng loạt -----
+    const hasPiles = () => !!proj.data.coc_nhoi && P.piles(bang.coc).length > 0;
+    const anyPileDate = () => bang.coc.some((r) => r && (r.khoan_bd || r.khoan_kt || r.bt_bd));
+    let pileInfo = () => {};
+    const syncPile = () => { pileBtn.setAttribute('aria-pressed', String(!!proj.data.coc_nhoi)); pileBtn.classList.toggle('on', !!proj.data.coc_nhoi); };
+    function togglePile() {
+      const on = !proj.data.coc_nhoi;
+      if (on) proj.data.coc_nhoi = '1'; else delete proj.data.coc_nhoi;
+      if (on) current = 'coc'; else if (PILE_SHEETS.includes(current)) current = 'vl';
+      syncPile(); changed(true); drawAll();
+      toast(on ? 'Đã bật cọc khoan nhồi: sheet "Cọc khoan nhồi" để nhập số liệu, sheet "BB cọc khoan nhồi" để xuất biểu mẫu.' : 'Đã tắt cọc khoan nhồi. Số liệu cọc vẫn được giữ.');
+    }
+    const ask = (title, cls, body, okText) => new Promise((done) => {   // hộp thoại có nút Hủy / đồng ý
+      let ok = false;
+      const d = h('dialog', { class: 'xl-dialog name-dlg ' + cls }, h('form', { on: { submit: (e) => { e.preventDefault(); ok = true; d.close(); } } }, h('h3', {}, title), body(() => d.close()),
+        h('div', { class: 'bar' }, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn alt', on: { click: () => d.close() } }, 'Hủy'), h('button', { type: 'submit', class: 'btn' }, okText))));
+      d.addEventListener('close', () => { d.remove(); done(ok); });
+      document.body.append(d); d.showModal();
+    });
+    async function addPiles() {
+      const first = h('input', { type: 'text', value: 'C1', required: true, maxlength: 30 }), count = h('input', { type: 'number', min: 1, max: 2000, value: 10, required: true });
+      const kind = h('select', {}, ['Đại trà', 'Thí nghiệm'].map((x) => h('option', { value: x }, x)));
+      if (!await ask('Thêm nhiều cọc', '', () => [h('label', { class: 'xl-imp' }, h('span', {}, 'Số hiệu cọc đầu tiên'), first), h('label', { class: 'xl-imp' }, h('span', {}, 'Số lượng cọc'), count), h('label', { class: 'xl-imp' }, h('span', {}, 'Loại cọc'), kind),
+        h('p', { class: 'muted small' }, 'Số hiệu tăng dần (C1, C2…). Số hiệu đã có thì bỏ qua. Đường kính, cao độ, máy khoan lấy từ Thông số chung.')], 'Thêm')) return;
+      const names = P.series(first.value, count.value, bang.coc);
+      if (!names.length) return toast('Không thêm được cọc nào: số hiệu cần có số ở cuối (ví dụ C1) và chưa có trong bảng.', true);
+      grid.add(names.map((x) => ({ so_hieu_coc: x, ...(kind.value === 'Đại trà' ? {} : { loai_coc: kind.value }) }))); toast(`Đã thêm ${names.length} cọc.`);
+    }
+    async function pileCommon() {
+      const Y = P.common(proj.data), inputs = [];
+      const ok = await ask('Thông số chung của cọc', 'pile-dlg', () => [h('p', { class: 'muted small' }, 'Dùng cho mọi cọc; ô nào trong bảng đã gõ riêng thì giữ nguyên. Trị số yêu cầu điền sẵn theo TCVN 9395:2012, hãy sửa theo hồ sơ thiết kế của dự án.'),
+        P.COMMON.map(([title, list]) => h('fieldset', {}, h('legend', {}, title), list.map(([k, label]) => { const i = h('input', { type: 'text', value: Y[k] || '', maxlength: 500 }); inputs.push([k, i]); return h('label', {}, h('span', {}, label), i); })))], 'Áp dụng');
+      if (!ok) return;
+      proj.data.coc_yc = Object.fromEntries(inputs.map(([k, i]) => [k, i.value.trim()]));
+      recalc(); changed(true); changed(); if (grid) grid.refresh();
+    }
+    function pileSheet(p) {
+      const note = h('span', { class: 'muted small', role: 'status' }), bad = h('button', { type: 'button', class: 'btn sm danger', hidden: true });
+      const b = (text, fn, cls) => h('button', { type: 'button', class: 'btn sm ' + (cls || 'alt'), on: { ...tip, click: fn } }, text);
+      const jump = h('select', { 'aria-label': 'Đến nhóm cột', on: { change: () => { p.grid.toCol(jump.value); jump.value = ''; p.grid.focus(); } } }, h('option', { value: '' }, 'Đến nhóm cột…'), P.GROUPS.map(([title, , list], i) => h('option', { value: list[0][0] }, title || (i ? 'Kết luận' : 'Số hiệu cọc'))));
+      pileInfo = () => {
+        const list = P.piles(bang.coc), Y = P.common(proj.data), wrong = list.filter((r) => P.faults(r, Y).length);
+        note.textContent = `${list.length} cọc · ${list.filter((r) => r.khoan_kt).length} đã khoan · ${list.filter((r) => r.bt_kt).length} đã đổ bê tông`;
+        bad.hidden = !wrong.length; bad.textContent = `⚠ ${wrong.length} cọc cần xem lại`;
+        bad.onclick = () => { const [k, label, why] = P.faults(wrong[0], Y)[0]; p.grid.reveal(wrong[0], k); toast(`Cọc ${wrong[0].so_hieu_coc}: ${label.toLowerCase()}. ${why}.`, true); };
+      };
+      pileInfo();
+      return h('div', { class: 'xl-pile' }, h('div', { class: 'dx-bar' }, canEdit ? b('Thêm nhiều cọc', addPiles, 'ok') : null, canEdit ? b('Thông số chung', pileCommon) : null, jump, note, bad, h('span', { class: 'grow' }), b('Xuất hàng loạt', () => batchPiles(), 'ok')), p.grid.el);
+    }
+    async function batchPiles() {
+      if (ME.guest) return ctx.needLogin();
+      if (grid) grid.flush();
+      recalc();
+      const rows = bang.coc, picked = build('coc').grid.selected(), n = picked.length || P.piles(rows).length, found = P.audit(rows, P.common(proj.data));
+      if (!n) return toast('Chưa có cọc nào. Nhập số hiệu cọc ở sheet Cọc khoan nhồi.', true);
+      const boxes = P.FORMS.map(([c, label]) => [c, h('input', { type: 'checkbox', checked: true }), label]), all = h('input', { type: 'checkbox', checked: true, on: { change: () => boxes.forEach(([, i]) => { i.checked = all.checked; }) } });
+      const how = h('select', {}, [['', 'Mỗi biểu mẫu một file'], ['1', 'Mỗi cọc một file']].map(([v, l]) => h('option', { value: v }, l))), blank = h('input', { type: 'checkbox', checked: !anyPileDate() });
+      const line = ([, i, label]) => h('label', { class: 'xl-check' }, i, label);
+      const ok = await ask('Xuất hồ sơ cọc khoan nhồi', 'imp-dlg', (close) => [h('p', {}, `${n} cọc (${picked.length ? 'theo các dòng đã tick' : 'tất cả các cọc'}).`), h('label', { class: 'xl-check' }, all, 'Chọn tất cả biểu mẫu'),
+        h('div', { class: 'pile-forms' }, h('div', {}, h('b', {}, 'Từng cọc'), boxes.slice(0, P.STEPS.length).map(line)), h('div', {}, h('b', {}, 'Cả công trình'), boxes.slice(P.STEPS.length).map(line))),
+        h('label', { class: 'xl-imp' }, h('span', {}, 'Xếp file'), how), h('label', { class: 'xl-check' }, blank, 'Xuất cả bước chưa có ngày (để trống ghi tay)'),
+        found.length ? h('div', { class: 'audit' }, h('b', {}, `Nên xem lại trước khi xuất (${found.length})`), h('ul', {}, found.map((x) => h('li', {}, h('button', { type: 'button', title: 'Đến chỗ cần sửa', on: { click: () => { close(); jumpTo(x); } } }, x.text))))) : null], 'Xuất');
+      if (!ok) return;
+      try {
+        if (active.flush) await active.flush();   // lưu mẫu đang sửa dở trước khi trộn
+        const items = P.docs(boxes.filter(([, i]) => i.checked).map(([c]) => c), rows, picked, proj, templates, R, { blank: blank.checked, byPile: !!how.value });
+        if (!items.length) return toast('Không có biên bản nào: các bước đã chọn chưa có ngày. Điền ngày ở sheet Cọc khoan nhồi hoặc tick "Xuất cả bước chưa có ngày".', true);
+        if (await ctx.exportDocs(proj, items, `${slug(proj.name)}-coc-khoan-nhoi-${new Date().toISOString().slice(0, 10)}`) && ME.pro) toast(`Đã xuất ${items.length} văn bản cọc khoan nhồi.`);
+      } catch (e) { fail(e); }
+    }
+
     // ----- hàng menu 1 -----
     const tip = { mousedown: (e) => e.preventDefault() };   // bấm nút không làm mất ô đang chọn
     const btn = (icon, label, fn, text, cls) => h('button', { type: 'button', class: 'xl-btn' + (text ? ' lbl' : '') + (cls ? ' ' + cls : ''), title: label, 'aria-label': label, on: { ...tip, click: fn } }, ico(icon), text ? h('span', {}, text) : null);
@@ -1998,6 +2277,9 @@
     const redoBtn = btn(IC.redo, 'Làm lại (Ctrl+Y)', () => { grid && grid.redo(); });
     const importBtn = btn(IC.xls, 'Nhập file Excel dự toán', () => (ME.guest ? ctx.needLogin() : fileIn.click()), 'Nhập');
     const wordBtn = btn(IC.doc, 'Xuất hàng loạt 5 loại hồ sơ Word (theo dòng đã tick, không tick thì xuất tất cả)', () => (ME.guest ? ctx.needLogin() : exportCatalog()), 'Xuất');
+    const pileBtn = btn(IC.pile, 'Bật/tắt hồ sơ cọc khoan nhồi (sheet thông số cọc và sheet biên bản cọc)', togglePile, 'Cọc nhồi', 'pile');
+    if (!canEdit) pileBtn.hidden = true;
+    syncPile();
     const provSel = h('select', { 'aria-label': 'Tỉnh/thành phố', title: owner ? 'Tỉnh/thành (ghi ở nơi lập biên bản)' : 'Chỉ quản trị viên được đổi tỉnh/thành', disabled: !owner, on: { change: (e) => { proj.data.tinh_thanh = e.target.value; changed(true); if (current === 'thongtin') draw(); } } },
       provinceOptions(proj.data.tinh_thanh, 'Tỉnh/thành'));
     const fsBtn = btn(IC.full, 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); });
@@ -2017,7 +2299,7 @@
       saveBtn,
       sep(), undoBtn, redoBtn, sep(),
       btn(IC.info, 'Nhập thông tin dự án (sheet Thông tin)', () => { current = 'thongtin'; draw(); }, 'Thông tin'),
-      importBtn, wordBtn, h('label', { class: 'xl-prov' }, provSel),
+      importBtn, pileBtn, wordBtn, h('label', { class: 'xl-prov' }, provSel),
       h('span', { class: 'xl-grow' }),
       h('nav', { class: 'xl-links', hidden: true }, [['docs', 'Biên bản'], ['print', 'In hàng loạt'], ['settings', 'Thông tin dự án']].map(([k, l]) => h('a', { href: `#/p/${proj.id}/${k}`, on: { pointerenter: () => { ctx.prefetch('/projects/' + proj.id); if (k === 'docs' || k === 'members') ctx.prefetch(`/projects/${proj.id}/${k}`); } } }, l))),
       ME ? h('a', { class: 'xl-btn lbl', hidden: true, href: `#/p/${proj.id}/comments`, title: 'Bình luận', on: { click: (e) => { if (ME.guest) { e.preventDefault(); ctx.needLogin(); } } } }, h('span', {}, 'Bình luận')) : null,
@@ -2074,7 +2356,7 @@
       fmtbar.querySelectorAll('button,select').forEach((x) => { x.disabled = !edit; });
       const mode = on ? grid.mode() : null; viewBox.hidden = mode == null; if (mode != null) { viewSel.disabled = false; viewSel.value = mode; }
       undoBtn.disabled = !(on && grid.canUndo()); redoBtn.disabled = !(on && grid.canRedo());
-      importBtn.hidden = !canEdit || !!DOC_SHEETS[current];   // nút Xuất hiện ở mọi sheet; mọi tài khoản đều thấy (giới hạn Free kiểm ở lúc xuất); khách bấm vào phải đăng nhập
+      importBtn.hidden = !canEdit || !!DOC_SHEETS[current] || current === 'coc';   // nút Xuất hiện ở mọi sheet; mọi tài khoản đều thấy (giới hạn Free kiểm ở lúc xuất); khách bấm vào phải đăng nhập
       if (!on) return;
       const f = grid.fmtOf();
       fontSel.value = FONTS.includes(f.ff) ? f.ff : 'Times New Roman'; sizeSel.value = String(SIZES.includes(f.fs) ? f.fs : 11);
@@ -2094,5 +2376,5 @@
     return async () => { clearTimeout(warm); panes.forEach((p) => { if (p.grid) p.grid.destroy(); if (p.destroy) p.destroy(); }); keepDraft(); window.removeEventListener('ql-resume', save); window.removeEventListener('pagehide', keepDraft); document.removeEventListener('visibilitychange', onHide); closeMenu(); document.removeEventListener('mousedown', closeMenu); window.removeEventListener('beforeunload', onUnload); document.removeEventListener('keydown', onKey); await Promise.all([...panes.values()].map((p) => p.flush && p.flush())); await save(); };
   }
 
-  window.QLSheets = { page, parseValue, docFromRow, estimateRows, fillNorms, audit, splitPlan, renumber, autoFill, syncMaterials, classOf, diaryDocs, workDocs, siteDocs, inputDocs, listHtml, mergeRows, mergeKeys, PROVINCES };
+  window.QLSheets = { page, parseValue, docFromRow, estimateRows, stepOf, idleDays, fillNorms, audit, splitPlan, renumber, autoFill, syncMaterials, classOf, diaryDocs, workDocs, siteDocs, inputDocs, listHtml, mergeRows, mergeKeys, PROVINCES };
 })();

@@ -1528,24 +1528,85 @@
    "name": "Bảng theo dõi lấy mẫu và kết quả nén mẫu bê tông",
    "group": "Cọc khoan nhồi",
    "source": "m2",
-   "kind": "chi_muc_danh_muc",
-   "note": "Chỉ có tên trong danh mục biểu mẫu, file mẫu chưa có thân biểu; cột cần bổ sung"
+   "kind": "tong_hop",
+   "tables": [
+    {
+     "id": "nen_mau",
+     "columns": [
+      "STT",
+      "Số hiệu cọc",
+      "Ngày đổ bê tông",
+      "Mác/cấp độ bền thiết kế",
+      "Số tổ mẫu",
+      "Ngày nén mẫu",
+      "Cường độ nén (MPa)",
+      "Kết quả/ghi chú"
+     ],
+     "min_rows": 3
+    }
+   ],
+   "signers": [
+    "tn",
+    "tvgs",
+    "nttc"
+   ]
   },
   {
    "code": "TN-CKN-02",
    "name": "Bảng tổng hợp kết quả siêu âm / kiểm tra tính toàn vẹn cọc",
    "group": "Cọc khoan nhồi",
    "source": "m2",
-   "kind": "chi_muc_danh_muc",
-   "note": "Như trên"
+   "kind": "tong_hop",
+   "tables": [
+    {
+     "id": "sieu_am",
+     "columns": [
+      "STT",
+      "Số hiệu cọc",
+      "Đường kính (mm)",
+      "Chiều dài cọc (m)",
+      "Ống siêu âm",
+      "Ngày siêu âm",
+      "Kết quả siêu âm",
+      "Ghi chú"
+     ],
+     "min_rows": 3
+    }
+   ],
+   "signers": [
+    "tn",
+    "tvgs",
+    "nttc"
+   ]
   },
   {
    "code": "TN-CKN-03",
    "name": "Bảng tổng hợp kết quả thí nghiệm sức chịu tải cọc",
    "group": "Cọc khoan nhồi",
    "source": "m2",
-   "kind": "chi_muc_danh_muc",
-   "note": "Như trên"
+   "kind": "tong_hop",
+   "tables": [
+    {
+     "id": "thu_tai",
+     "columns": [
+      "STT",
+      "Số hiệu cọc",
+      "Loại cọc",
+      "Đường kính (mm)",
+      "Ngày thử tải",
+      "Tải trọng thử lớn nhất (tấn)",
+      "Độ lún lớn nhất (mm)",
+      "Kết quả thử tải",
+      "Ghi chú"
+     ],
+     "min_rows": 3
+    }
+   ],
+   "signers": [
+    "tn",
+    "tvgs",
+    "nttc"
+   ]
   },
   {
    "code": "HS-CKN-01",
