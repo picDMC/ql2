@@ -16,12 +16,16 @@ table.grid th, table.grid td { border: 1px solid #000; padding: 2pt 4pt; vertica
 table.sign { width: 100%; margin-top: 12pt; }
 table.sign td { text-align: center; vertical-align: top; padding: 3pt; }
 .space { height: 56pt; } .cap { margin-top: 8pt; }
+p.fit { margin: 1.5pt 0; line-height: 1.15; } p.fit-person { margin: 1pt 0 1pt 24pt; line-height: 1.15; }
 `;
   function build(sheetsHtml) {
     const box = document.createElement('div'); box.innerHTML = sheetsHtml;
     box.querySelectorAll('table.grid').forEach((t) => { t.setAttribute('border', '1'); t.setAttribute('cellspacing', '0'); t.setAttribute('cellpadding', '4'); t.setAttribute('width', '100%'); });
     box.querySelectorAll('table.grid.stt').forEach((t) => t.querySelectorAll('tr').forEach((r) => { const c = r.children[0]; if (c) { c.setAttribute('width', '48'); c.style.width = '1.3cm'; c.style.textAlign = 'center'; } }));
     box.querySelectorAll('table.sign').forEach((t) => { t.setAttribute('border', '0'); t.setAttribute('cellspacing', '0'); t.setAttribute('width', '100%'); });
+    box.querySelectorAll('.doc-BBNT-CV li').forEach((x) => { x.innerHTML = `<p>${x.innerHTML}</p>`; });
+    box.querySelectorAll('.doc-BBNT-CV p:not([class]), .doc-BBNT-CV p.party, .doc-BBNT-CV p.person').forEach((p) => { p.className = p.className === 'person' ? 'fit-person' : 'fit'; });   // biên bản công việc nhiều mục: giãn dòng gọn để vừa một trang
+    box.querySelectorAll('.doc-BBNT-CV table.sign').forEach((t) => { for (let p = t.previousElementSibling, i = 0; p && i < 3; p = p.previousElementSibling, i++) p.style.pageBreakAfter = 'avoid'; t.querySelectorAll('tr').forEach((r) => { r.style.pageBreakInside = 'avoid'; }); });   // không để riêng chữ ký sang trang sau
     const parts = [...box.querySelectorAll('section.sheet')].map((s) => `<div class="sheet">${s.innerHTML}</div>`);
     const brk = '<br clear="all" style="page-break-before:always; mso-break-type:page-break">';
     return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">

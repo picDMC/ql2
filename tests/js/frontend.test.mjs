@@ -244,3 +244,31 @@ test('cọc khoan nhồi: tự tính, bắt lỗi, dựng đủ biên bản từ
   items = P.docs(['NT-CKN-03'], rows, [], proj, cat.templates, R, {}); assert.match(html(items[0]), /15 cm<\/td><td>Không đạt/); assert.match(html(items[0]), /☐ Chấp nhận nghiệm thu/);
   c1.so_hieu_coc = ''; P.fill(rows, all); assert.ok(!c1.duong_kinh_tk && !c1._a && c1.khoan_kt);
 });
+
+// ---------- đợt nghiệm thu, chốt số ngày, nội dung biên bản ----------
+test('tách đợt nghiệm thu theo tầng, chốt số và ngày, biên bản không tự chấp thuận', () => {
+  const { w } = browser(['js/render.js', 'js/coc-nhoi.js', 'js/sheets.js']), Q = w.QLSheets, R = w.Render;
+  const cat = JSON.parse(readFileSync(new URL('../../static/data/bieu-mau-nghiem-thu.json', import.meta.url), 'utf8')), tpl = (c) => cat.templates.find((t) => t.code === c);
+  const work = (ten, cong) => [{ ma: 'AF.1', ten, dv: 'm3', kl: '70', loai: 'ct' }, { ma: 'N1', ten: 'Nhân công', dv: 'công', dm: String(cong / 70), loai: 'nc' }];
+  const rows = [{ ma: 'HM', ten: 'Phần thân' }, ...work('Đổ bê tông cột, chiều cao <= 28m, mác 300', 140), { ten: 'Bê tông M300', dv: 'm3', kl: '70', loai: 'vl' }, ...work('Cốt thép cột, chiều cao <= 28m', 210), ...work('Ván khuôn cột, chiều cao <= 28m', 210), ...work('Trát tường trong, vữa xi măng', 350)];
+  const plan = { '': { bd: '2027-03-01', kt: '2027-09-30', nguoi: '5', xep: '1', dot: '1', tang: '5' } }, dv = [], calc = () => { Q.renumber(rows); Q.autoFill(rows, plan); Q.syncMaterials(rows, dv, plan); };
+  calc();
+  const works = rows.filter((r) => r.loai === 'ct'), dots = (x) => rows.slice(rows.indexOf(x) + 1).filter((r, i, a) => r.loai === 'dot' && a.slice(0, i).every((y) => y.loai === 'dot'));
+  assert.deepEqual([...works].map((x) => x.so_dot), ['5', '5', '5', '5']); assert.equal(dots(works[1])[2].ten, 'Tầng 3'); assert.equal(dots(works[1])[2].stt, '2-3');
+  dots(works[0]).forEach((pour, i) => [1, 2].forEach((k) => assert.ok(dots(works[k])[i].ngay_cv <= pour.ngay_lm, `tầng ${i + 1}: nghiệm thu trước khi đổ`)));
+  assert.equal(Q.castLate(rows).length, 0); assert.equal(Q.idleDays(rows, plan).length, 0);
+  const once = JSON.stringify(rows); calc(); assert.equal(JSON.stringify(rows), once);
+  // biên bản, phiếu yêu cầu, lấy mẫu theo từng đợt
+  const proj = { data: { du_an: 'DA', nhan_su: [], tien_do_tc: plan } }, docs = (c, pick = []) => Q.workDocs(tpl(c), rows, pick, proj), html = (x) => R.renderDoc(x.tpl, x.doc, proj, cat);
+  assert.equal(docs('BBNT-CV').length, 20); assert.equal(docs('BBNT-CV', [dots(works[1])[2]]).length, 1); assert.deepEqual([...Q.siteDocs(tpl('BBLM-BT'), rows, [], proj)].map((x) => x.doc.number), ['1.1-1', '1.1-2', '1.1-3', '1.1-4', '1.1-5']);
+  const pyc = docs('PYC')[0], f = pyc.doc.data.f, gap = (Date.parse(f.tg_bat_dau) - Date.parse(f.tg_gui_phieu)) / 36e5;
+  assert.ok(gap > 0 && gap <= 24); assert.match(html(pyc), /Thời gian gửi phiếu/); assert.ok(!/<b>Bắt đầu:/.test(html(pyc)));
+  let bb = html(docs('BBNT-CV')[5]); assert.match(bb, /☐ Chấp thuận nghiệm thu/); assert.match(bb, /Khối lượng nghiệm thu:<\/b> 14 m3/); assert.match(bb, /TCVN 4453:1995/);
+  dots(works[1])[0].ket_luan = 'Đạt'; dots(works[1])[1].ket_luan = 'Không đạt'; bb = html(docs('BBNT-CV')[5]); assert.match(bb, /☒ Chấp thuận nghiệm thu/); assert.match(html(docs('BBNT-CV')[6]), /☐ Chấp thuận[\s\S]*☒ Không chấp thuận/);
+  // chốt công tác 2: chèn công tác, sửa ngày hoàn thành không làm đổi
+  const lock = [works[1], ...dots(works[1])]; lock.forEach((r) => { r.chot = '2027-09-30'; if (r.loai !== 'dot') r._so = r.stt; }); const old = JSON.stringify(docs('BBNT-CV', [works[1]]).map((x) => x.doc));
+  rows.splice(1, 0, ...work('Đào móng', 50)); plan[''].kt = '2027-12-31'; plan[''].tang = '7'; calc();
+  assert.equal(JSON.stringify(docs('BBNT-CV', [works[1]]).map((x) => x.doc)), old); assert.equal(works[1].stt, '2'); assert.equal(new Set(docs('BBNT-CV').map((x) => x.doc.number)).size, docs('BBNT-CV').length); assert.equal(works[0].so_dot, '7');
+  // gõ 1: không tách; tắt gợi ý: dữ liệu như bản cũ
+  works[3].so_dot = '1'; calc(); assert.equal(dots(works[3]).length, 0);
+});

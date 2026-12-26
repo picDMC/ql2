@@ -94,33 +94,38 @@
       const files = {};   // tải mẫu trước khi trừ lượt xuất
       for (const code of new Set(items.map((x) => x.tpl.code))) if (has.has(code)) files[code] = QLDocx.fromB64((await api('GET', `/projects/${proj.id}/templates/${code}`)).content);
         else if (QLDocx.BUILTIN[code]) files[code] = await QLDocx.builtin(code);
-      const s = slot || await api('POST', '/export-slot');   // slot: máy chủ đã trừ lượt khi trả dữ liệu in
-      const list = s.max_pages ? items.slice(0, s.max_pages) : items;
-      const total = slot ? slot.total : items.length;
-      if (s.max_pages) toast(`Bản miễn phí: ${list.length < total ? `chỉ xuất ${list.length}/${total} biên bản đầu, ` : ''}còn ${s.left} lượt hôm nay.`);
-      const out = new Map();
-      const doc = (body) => new Blob(['\ufeff', QLWord.build(body)], { type: 'application/msword' });
-      if (toc) out.set(base + '-1-list-ho-so-nghiem-thu.doc', doc(toc));
+      // Dựng xong file rồi mới trừ lượt: mẫu Word lỗi thì không mất lượt xuất
+      const make = async (max) => {
+        const list = max ? items.slice(0, max) : items, out = new Map();
+        const doc = (body) => new Blob(['\ufeff', QLWord.build(body)], { type: 'application/msword' });
+        if (toc) out.set(base + '-1-list-ho-so-nghiem-thu.doc', doc(toc));
+        for (const code of Object.keys(files)) {
+          const mine = list.filter((x) => x.tpl.code === code);
+          for (const file of new Set(mine.map((x) => x.file || ''))) {   // file: xếp riêng (mỗi cọc khoan nhồi một file)
+            const group = mine.filter((x) => (x.file || '') === file).map((x) => ({ number: x.doc.number, data: { ...x.doc.data, cols: { ...Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns])), ...x.doc.data.cols } } }));
+            out.set(`${base}-${file ? file + '-' : ''}${fileOf(code)}.docx`, (await QLDocx.fill(files[code], R, proj.data, group)).blob);
+          }
+        }
+        const plain = list.filter((x) => !has.has(x.tpl.code) && !files[x.tpl.code] && x.tpl.code !== skip);
+        const nameOf = (x) => x.file || FILE_GROUPS[x.tpl.code] || x.tpl.code;
+        for (const name of new Set(plain.map(nameOf))) out.set(`${base}-${name}.doc`, doc(html(plain.filter((x) => nameOf(x) === name))));   // mỗi nhóm 1 file
+        if (!out.size) return null;
+        if (out.size === 1) { const [[name, blob]] = out; return { name, blob, n: list.length }; }
+        const parts = new Map();   // nhiều file: gói zip để trình duyệt không chặn tải
+        for (const [name, blob] of out) parts.set(name, new Uint8Array(await blob.arrayBuffer()));
+        return { name: base + '.zip', blob: await QLDocx.zip(parts), n: list.length };
+      };
       let skip = '';   // nhật ký lỗi thì vẫn xuất các file còn lại
       if (has.has('MAU-NKTC') && files['MAU-NKTC']) try { files['MAU-NKTC'] = await QLDocx.pages(files['MAU-NKTC'], 6, 7); }   // nhật ký: chỉ lặp trang 6–7
       catch (e) { fail(e); skip = 'MAU-NKTC'; delete files[skip]; }
-      for (const code of Object.keys(files)) {
-        const mine = list.filter((x) => x.tpl.code === code);
-        for (const file of new Set(mine.map((x) => x.file || ''))) {   // file: xếp riêng (mỗi cọc khoan nhồi một file)
-          const group = mine.filter((x) => (x.file || '') === file).map((x) => ({ number: x.doc.number, data: { ...x.doc.data, cols: { ...Object.fromEntries((x.tpl.tables || []).map((t) => [t.id, t.columns])), ...x.doc.data.cols } } }));
-          out.set(`${base}-${file ? file + '-' : ''}${fileOf(code)}.docx`, (await QLDocx.fill(files[code], R, proj.data, group)).blob);
-        }
-      }
-      const plain = list.filter((x) => !has.has(x.tpl.code) && !files[x.tpl.code] && x.tpl.code !== skip);
-      const nameOf = (x) => x.file || FILE_GROUPS[x.tpl.code] || x.tpl.code;
-      for (const name of new Set(plain.map(nameOf))) out.set(`${base}-${name}.doc`, doc(html(plain.filter((x) => nameOf(x) === name))));   // mỗi nhóm 1 file
-      if (!out.size) return false;
-      if (out.size === 1) { const [[name, blob]] = out; QLDocx.download(blob, name); }
-      else {   // nhiều file: gói zip để trình duyệt không chặn tải
-        const parts = new Map();
-        for (const [name, blob] of out) parts.set(name, new Uint8Array(await blob.arrayBuffer()));
-        QLDocx.download(await QLDocx.zip(parts), base + '.zip');
-      }
+      const cap = slot ? slot.max_pages : ME.role === 'admin' || ME.pro ? null : lim().free_pages;
+      let made = await make(cap);
+      if (!made) return false;
+      const s = slot || await api('POST', '/export-slot');   // slot: máy chủ đã trừ lượt khi trả dữ liệu in
+      if (s.max_pages && made.n > s.max_pages) made = await make(s.max_pages);   // hạn mức vừa đổi (hết hạn Pro)
+      const total = slot ? slot.total : items.length;
+      if (s.max_pages) toast(`Bản miễn phí: ${made.n < total ? `chỉ xuất ${made.n}/${total} biên bản đầu, ` : ''}còn ${s.left} lượt hôm nay.`);
+      QLDocx.download(made.blob, made.name);
       return true;
     } catch (e) { fail(e); return false; }
   }
@@ -313,7 +318,16 @@
     d.addEventListener('mousedown', (e) => { if (e.target !== d || d.querySelector('input[type=text]')) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
     document.body.append(d); d.showModal(); return d;
   }
-  async function signOutNow() { await api('DELETE', '/my-devices/current').catch(() => {}); dropCache(true); clearDraft(); await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
+  async function signOutNow() {
+    // Lưu nốt phần đang sửa trước khi đăng xuất; bản nháp chưa đặt tên thì hỏi lại vì đăng xuất là xóa
+    const done = cleanup; cleanup = null;
+    if (done) toast('Đang lưu trước khi đăng xuất…');
+    const left = done ? await done() : false, d = readDraft(), b = (d && d.data && d.data.bang) || {};
+    const ask = left ? 'Còn thay đổi chưa gửi được lên máy chủ (mất mạng hoặc trùng chỗ sửa).\nPhần này được giữ tạm trên máy này và tự khôi phục khi bạn đăng nhập lại bằng đúng tài khoản này.\n\nVẫn đăng xuất?'
+      : ['vatlieu', 'tiendo', 'vldv', 'coc'].some((k) => (b[k] || []).length) ? 'Bản nháp chưa bấm Lưu sẽ bị xóa khi đăng xuất. Vẫn đăng xuất?' : '';
+    if (ask && !confirm(ask)) return route();
+    window.QLSheets.stopSaving();
+    await api('DELETE', '/my-devices/current').catch(() => {}); dropCache(true); clearDraft(); await Auth.signOut(); ME = null; location.hash = '#/projects'; route(); }
   function accountModal() {
     const admin = ME.role === 'admin', pro = admin || !!ME.pro;
     const words = String(ME.name || ME.email || '?').trim().split(/\s+/);
@@ -880,7 +894,7 @@
     const onUnload = (e) => { if (dirty || saving) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', onUnload);
     window.addEventListener('ql-resume', save);
-    cleanup = () => { window.removeEventListener('beforeunload', onUnload); window.removeEventListener('ql-resume', save); if (dirty) save(); };
+    cleanup = () => { window.removeEventListener('beforeunload', onUnload); window.removeEventListener('ql-resume', save); if (dirty) return save(); };
 
     try {
       const raw = JSON.parse(localStorage.getItem(key) || 'null');

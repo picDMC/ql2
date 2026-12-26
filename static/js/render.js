@@ -61,6 +61,7 @@
     const data = { ...d, f: markKeys(d.f || {}),
       parties: Object.fromEntries(Object.entries(d.parties || {}).map(([k, list]) => [k, list.map((x) => markKeys(x, ['ho_ten', 'chuc_vu']))])),
       t: Object.fromEntries(Object.entries(d.t || {}).map(([k, rows]) => [k, rows.map((r) => r.map(mark))])) };
+    if (d.nt) data.nt = markKeys(d.nt, ['vi_tri', 'tu', 'den', 'kl', 'ban_ve', 'mau', 'ket_qua']);
     if (d.check) data.check = d.check.map((x) => markKeys(x));
     return renderDoc(tpl, { ...doc, number: mark(doc.number), data }, { ...markKeys(project.data || project, RED_KEYS), nhan_su: ((project.data || project).nhan_su || []).map((x) => markKeys(x, ['ho_ten'])) }, catalog)
       .replace(/\uE000/g, '<span style="color:#ff0000">').replace(/\uE001/g, '</span>');
@@ -170,7 +171,11 @@
       const val = fieldType(k) === 'date' ? fmtDate(v) : fieldType(k) === 'dt' ? fmtDT(v) : v;
       h.push(`<p><b>${esc(fieldLabel(k))}:</b> ${nl(val)}</p>`);
     }
-    for (const k of [...timeKeys, 'tg_nghiem_thu']) if (f[k] && !(k === 'tg_bat_dau' && f.tg_nghiem_thu)) h.push(`<p><b>${esc(fieldLabel(k))}:</b> ${esc(fmtDT(f[k]))}</p>`);
+    if (f.tg_gui_phieu && tpl.code === 'PYC') h.push(`<p><b>Thời gian gửi phiếu:</b> ${esc(fmtDT(f.tg_gui_phieu))}</p>`);
+    // biên bản công việc: hai mốc cùng ngày ghi chung một dòng để vừa một trang
+    const [d1, t1] = String(f.tg_bat_dau || '').replace(/[\uE000\uE001]/g, '').split('T'), [d2, t2] = String(f.tg_ket_thuc || '').replace(/[\uE000\uE001]/g, '').split('T'), oneLine = d.nt && t1 && t2 && d1 === d2, red = (s) => (/\uE000/.test(f.tg_bat_dau) ? `\uE000${s}\uE001` : s);
+    if (oneLine) h.push(`<p><b>Thời gian nghiệm thu:</b> từ ${esc(red(t1.replace(':', ' giờ ')))} đến ${esc(red(t2.replace(':', ' giờ ')))}, ${esc(red(fmtDate(d1)))}</p>`);
+    else for (const k of [...timeKeys, 'tg_nghiem_thu']) if (f[k] && tpl.code !== 'PYC' && !(k === 'tg_bat_dau' && f.tg_nghiem_thu)) h.push(`<p><b>${esc(fieldLabel(k))}:</b> ${esc(fmtDT(f[k]))}</p>`);
     if (tpl.fixed_text) for (const t of tpl.fixed_text) h.push(`<p>${esc(t)}</p>`);
     if ((d.std || []).length) h.push('<p><b>Quy chuẩn, tiêu chuẩn viện dẫn:</b></p><ul>' + d.std.map((c) => { const s = (catalog.standards_in_samples || []).find((x) => x.code === c); return `<li>${esc(c)}${s ? ' – ' + esc(s.title) : ''}</li>`; }).join('') + '</ul>');
 
@@ -186,7 +191,13 @@
       h.push(table(tpl.columns, tpl.rows.map((r, i) => { const c = (d.hs || [])[i] || {}; return [String(i + 1), r, c.co ? '☒' : '☐', c.kad ? '☒' : '☐', c.ghi]; })));
     }
     for (const k of ['y_kien', 'kien_nghi']) if (f[k] && prepFields.includes(k)) h.push(`<p><b>${esc(fieldLabel(k))}:</b> ${nl(f[k])}</p>`);
-    if (tpl.conclusion_options) {
+    if (d.nt) {   // biên bản nghiệm thu công việc: căn cứ, khối lượng, kết quả kiểm tra; ô trống để ghi tay
+      const n = d.nt, or = (v) => nl(v || '……………………………………………………'), span = n.tu || n.den ? `từ ${esc(fmtDate(n.tu) || '…')} đến ${esc(fmtDate(n.den) || '…')}` : '……………………………';
+      h.push(`<p><b>Địa điểm nghiệm thu:</b> ${n.noi ? esc(n.noi) : `Hiện trường công trình${n.vi_tri ? ', ' + esc(n.vi_tri) : ''}`}</p>`, `<p><b>Thời gian thi công:</b> ${span}</p>`);
+      h.push(`<p><b>Bản vẽ thi công được duyệt số:</b> ${or(n.ban_ve)}</p>`, `<p><b>Biên bản lấy mẫu, kết quả thí nghiệm số:</b> ${or(n.mau)}</p>`, `<p><b>Khối lượng nghiệm thu:</b> ${or(n.kl)}</p>`, `<p><b>Kết quả kiểm tra:</b> ${or(n.ket_qua)}</p>`);
+      h.push(...[['yes', 'Chấp thuận nghiệm thu công việc, đồng ý cho Nhà thầu tiến hành triển khai công việc thi công xây dựng tiếp theo.'], ['no', 'Không chấp thuận nghiệm thu. Lý do: ………………………………………………']]
+        .map(([k, t], i) => `<p>${i ? '' : '<b>Kết luận nghiệm thu:</b> '}${pd.ky_ma ? `{kl_${i + 1}}` : n.ket_luan === k ? '☒' : '☐'} ${esc(t)}</p>`));
+    } else if (tpl.conclusion_options) {
       h.push('<p><b>Kết luận:</b> ' + Object.entries(CONC).map(([k, v]) => `${pd.ky_ma ? `{kl_${Object.keys(CONC).indexOf(k) + 1}}` : d.concl === k ? '☒' : '☐'} ${esc(v)}`).join(' &nbsp; ') + '</p>');
       if (d.concl_note) h.push(`<p>${nl(d.concl_note)}</p>`);
     } else if (tpl.conclusion_fixed) {
