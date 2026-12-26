@@ -1,8 +1,8 @@
-"""Đăng nhập bằng Supabase Auth; hồ sơ, gói và khóa tài khoản theo bảng public.profiles.
+"""Đăng nhập bằng Supabase Auth; phân quyền theo bảng public.profiles (role admin/user, active).
 
 - Trình duyệt đăng nhập trực tiếp với Supabase (supabase-js) và gửi access_token trong header `Authorization: Bearer ...`.
 - Máy chủ xác thực token bằng GET {SUPABASE_URL}/auth/v1/user (đúng với mọi kiểu khoá JWT của Supabase, không thêm thư viện), nhớ kết quả 5 phút.
-- Quản trị hệ thống CHỈ xác định theo ADMIN_EMAILS (biến môi trường); cột role trong CSDL không cấp quyền.
+- Email trong ADMIN_EMAILS (biến môi trường) luôn là quản trị hệ thống.
 - Fail-closed: thiếu SUPABASE_URL/SUPABASE_ANON_KEY thì xác thực trả 503.
 """
 import hashlib
@@ -15,7 +15,6 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import HTTPException, Request
 
@@ -24,9 +23,6 @@ from .. import db
 _TOKEN_TTL = 300
 _tok, _lock = {}, threading.Lock()
 _CACHE_MAX = 2000
-_PROFILE_TTL = float(os.getenv('PROFILE_TTL', '30'))   # nhớ hồ sơ người dùng (giây): bớt 1 lượt CSDL ở mỗi request
-_profiles = {}
-_audit_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='audit')   # ghi nhật ký nền, không bắt người dùng chờ
 log = logging.getLogger('auth')
 
 
@@ -100,69 +96,22 @@ def _verify(token):
     return uid, email, name
 
 
-def set_password(uid, password):
-    """Đặt mật khẩu qua Supabase Admin API. Khóa service_role chỉ nằm ở máy chủ API, không bao giờ gửi xuống trình duyệt."""
-    url = _cfg()[0]
-    key = ''.join(os.getenv('SUPABASE_SERVICE_ROLE_KEY', '').split()).strip('"\'')
-    if not (url and key):
-        raise HTTPException(503, 'Máy chủ chưa cấu hình SUPABASE_SERVICE_ROLE_KEY.')
-    headers = {'apikey': key, 'Content-Type': 'application/json', 'User-Agent': 'qlcl/1.0'}
-    if key.startswith('eyJ'):   # khóa kiểu JWT cũ cần thêm Authorization; khóa sb_secret_ mới thì không
-        headers['Authorization'] = 'Bearer ' + key
-    req = urllib.request.Request(f'{url}/auth/v1/admin/users/{uid}', data=json.dumps({'password': password}).encode(), headers=headers, method='PUT')
-    try:
-        with urllib.request.urlopen(req, timeout=10):
-            pass
-    except urllib.error.HTTPError as e:
-        log.warning(f'Supabase admin users -> HTTP {e.code}')
-        raise HTTPException(502, f'Supabase từ chối đổi mật khẩu (HTTP {e.code}). Kiểm tra SUPABASE_SERVICE_ROLE_KEY.')
-    except Exception as e:  # noqa: BLE001
-        log.warning(f'Supabase admin users lỗi mạng: {e!r}')
-        raise HTTPException(503, 'Không kết nối được Supabase, thử lại sau.')
-
-
-def sign_out_everywhere(uid):
-    """Xóa phiên đăng nhập, bộ nhớ token và danh sách thiết bị. Trả False nếu còn phần chưa xóa được."""
-    done = True
-    for sql in ('DELETE FROM auth.sessions WHERE user_id::text = %s', 'DELETE FROM public.user_devices WHERE user_id = %s'):
-        try:
-            db.run(sql, (uid,))
-        except Exception as e:  # noqa: BLE001
-            log.warning(f'sign_out_everywhere: {e!r}')
-            done = done and 'user_devices' in sql
-    with _lock:
-        for k in [k for k, v in _tok.items() if v[1] == uid]:
-            del _tok[k]
-    return done
-
-
 def bearer(request: Request):
     auth = request.headers.get('authorization', '')
     return auth[7:].strip() if auth.lower().startswith('bearer ') else ''
 
 
-def forget_profile(uid):
-    """Gọi sau khi đổi quyền/khóa tài khoản để có hiệu lực ngay."""
-    _profiles.pop(str(uid).lower(), None)
-
-
 def ensure_profile(uid, email, name):
-    """Hồ sơ người dùng (public.profiles). Thường do trigger tạo khi đăng ký; tự tạo nếu thiếu. role tính theo ADMIN_EMAILS."""
-    key = str(uid).lower()
-    hit = _profiles.get(key)
-    if hit and hit[0] > time.monotonic():
-        return dict(hit[1])
-    from . import license
-    p = license.profile(uid)
+    """Hồ sơ người dùng (public.profiles). Thường do trigger tạo khi đăng ký; tự tạo nếu thiếu. Email trong ADMIN_EMAILS => quản trị."""
+    p = db.one('SELECT id::text AS id, email, name, role, active FROM public.profiles WHERE id = %s', (uid,))
     want_admin = email in admin_emails()
     if not p:
         db.run('INSERT INTO public.profiles (id, email, name, role) VALUES (%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING',
-               (uid, email, name or email.split('@')[0], 'user'))
-        p = license.profile(uid)
-    p['role'] = 'admin' if want_admin else 'user'
-    if len(_profiles) > _CACHE_MAX:
-        _profiles.clear()
-    _profiles[key] = (time.monotonic() + _PROFILE_TTL, dict(p))
+               (uid, email, name or email.split('@')[0], 'admin' if want_admin else 'user'))
+        p = db.one('SELECT id::text AS id, email, name, role, active FROM public.profiles WHERE id = %s', (uid,))
+    elif want_admin and p['role'] != 'admin':
+        db.run("UPDATE public.profiles SET role = 'admin' WHERE id = %s", (uid,))
+        p['role'] = 'admin'
     return p
 
 
@@ -175,47 +124,19 @@ def current_user(request: Request):
     p = ensure_profile(uid, email, name)
     if not p['active']:
         raise HTTPException(403, 'Tài khoản đã bị khóa.')
-    from . import devices
-    devices.touch(p['id'], request)
-    if p['role'] != 'admin':   # quản trị không giới hạn thiết bị
-        devices.enforce(p['id'], request, devices.DEVICE_LIMIT if p['pro'] else devices.FREE_DEVICES)
     return p
 
 
-def token_email(request: Request):
-    """Email của phiên đăng nhập, lấy từ Supabase (không lấy từ bảng profiles)."""
-    return _verify(bearer(request))[1]
-
-
-def is_system_admin(request: Request):
-    """Email đăng nhập có trong ADMIN_EMAILS (không tính bản Pro)."""
-    return _verify(bearer(request))[1] in admin_emails()
-
-
-def system_admin(request: Request):
-    """Dependency: chỉ tài khoản trong ADMIN_EMAILS (quản lý người dùng)."""
+def admin_user(request: Request):
     p = current_user(request)
-    if not is_system_admin(request):
-        raise HTTPException(403, 'Chỉ tài khoản trong ADMIN_EMAILS được quản lý người dùng.')
+    if p['role'] != 'admin':
+        raise HTTPException(403, 'Chỉ quản trị viên được làm việc này.')
     return p
-
-
-def _write_audit(row):
-    try:
-        db.run('INSERT INTO public.audit (id, at, user_id, action, ref, detail) VALUES (%s,%s,%s,%s,%s,%s)', row)
-    except Exception as e:  # noqa: BLE001
-        log.warning(f'audit: {e!r}')
-
-
-def background(fn, *args):
-    """Chạy việc phụ ở luồng nền, không bắt người dùng chờ."""
-    _audit_pool.submit(fn, *args)
 
 
 def audit(user_id, action, ref=None, detail=None):
-    _audit_pool.submit(_write_audit, (new_id(), now_iso(), user_id, action, ref, json.dumps(detail, ensure_ascii=False) if detail else None))
-
-
-def flush_audit():
-    """Chờ ghi xong nhật ký còn trong hàng đợi (trước khi đóng pool)."""
-    _audit_pool.submit(lambda: None).result(timeout=10)
+    try:
+        db.run('INSERT INTO public.audit (id, at, user_id, action, ref, detail) VALUES (%s,%s,%s,%s,%s,%s)',
+               (new_id(), now_iso(), user_id, action, ref, json.dumps(detail, ensure_ascii=False) if detail else None))
+    except Exception as e:  # noqa: BLE001
+        log.warning(f'audit: {e!r}')

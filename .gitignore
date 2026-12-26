@@ -6,4 +6,3 @@ __pycache__/
 venv/
 .env
 static/config.js
-node_modules/

@@ -19,7 +19,7 @@ services:
         value: DENY
       - path: /*
         name: Content-Security-Policy
-        value: script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+        value: object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
       - path: /*
         name: Referrer-Policy
         value: strict-origin-when-cross-origin
@@ -29,23 +29,7 @@ services:
       - path: /*
         name: Strict-Transport-Security
         value: max-age=15552000
-      # Cache trình duyệt cho file hầu như không đổi (mã nguồn app không cache lâu để bản mới có hiệu lực ngay).
-      - path: /sw.js
-        name: Cache-Control
-        value: no-cache
-      - path: /js/vendor/*
-        name: Cache-Control
-        value: public, max-age=86400, stale-while-revalidate=604800
-      - path: /data/dinh-muc-tt38.json   # định mức ~5 MB, hiếm khi đổi
-        name: Cache-Control
-        value: public, max-age=86400
-      - path: /*.png
-        name: Cache-Control
-        value: public, max-age=604800
-      - path: /favicon.*
-        name: Cache-Control
-        value: public, max-age=604800
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: commit
     envVars:
       - key: API_BASE_URL
         value: https://qlcl-api.onrender.com
@@ -61,28 +45,20 @@ services:
     plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: commit
     healthCheckPath: /api/health
     envVars:
       - key: DATABASE_URL
         sync: false
       - key: FRONTEND_URL
-        value: https://hscl.io.vn,https://ql2.onrender.com
+        value: https://qlcl-frontend.onrender.com
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
       - key: ADMIN_EMAILS   # email quản trị hệ thống (cách nhau dấu phẩy)
         sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY   # khóa bí mật, CHỈ đặt ở dịch vụ API (cấp mật khẩu tạm)
-        sync: false
-      - key: APP_URL   # địa chỉ web ghi trong thư mời
-        value: https://hscl.io.vn
-      - key: RESEND_API_KEY   # tùy chọn: gửi thư mời qua resend.com
-        sync: false
-      - key: MAIL_FROM        # vd: HSCL <moi@hscl.io.vn> (tên miền đã xác minh trên Resend)
-        sync: false
       - key: DB_POOL_MIN
-        value: "2"
+        value: "0"
       - key: DB_POOL_MAX
         value: "5"

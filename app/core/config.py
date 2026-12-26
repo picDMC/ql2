@@ -9,14 +9,12 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 # ---- CORS: frontend là Render Static Site riêng; chỉ các web trong FRONTEND_URL (cách nhau dấu phẩy), không dùng regex/ký tự đại diện ----
-_frontend_url = os.getenv('FRONTEND_URL', 'https://hscl.io.vn,https://ql2.onrender.com').strip()
+_frontend_url = os.getenv('FRONTEND_URL', 'https://qlcl-frontend.onrender.com').strip()
 ALLOWED_ORIGINS = [x.strip().rstrip('/') for x in _frontend_url.split(',') if x.strip()]
-# Domain chạy thật luôn được phép, dù biến FRONTEND_URL trên Render còn thiếu hoặc ghi sai.
-ALLOWED_ORIGINS += [o for o in ('https://hscl.io.vn', 'https://www.hscl.io.vn', 'https://ql2.onrender.com') if o not in ALLOWED_ORIGINS]
 if os.getenv('ALLOW_LOCAL_ORIGINS', '').strip() == '1':   # chạy thử trên máy
     ALLOWED_ORIGINS += ['http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:3000']
 
-# XFF_TRUSTED_HOPS: số lớp proxy tin cậy (tối thiểu 1).
+# XFF_TRUSTED_HOPS: số lớp proxy tin cậy (Render đứng một mình = 1). 0 = lấy phần tử đầu của X-Forwarded-For.
 try:
     _XFF_HOPS = max(0, int(os.getenv('XFF_TRUSTED_HOPS', '0') or 0))
 except ValueError:
@@ -32,15 +30,11 @@ def _valid_ip(s):
 
 
 def client_ip(request: Request) -> str:
-    # Cloudflare (đứng trước Render) tự ghi đè CF-Connecting-IP. Không có thì lấy phần tử do proxy thêm vào CUỐI
-    # X-Forwarded-For; phần tử đầu là do client tự gửi nên giả mạo được.
-    cf = request.headers.get('cf-connecting-ip', '').strip()
-    if _valid_ip(cf):
-        return cf
     parts = [x.strip() for x in request.headers.get('x-forwarded-for', '').split(',') if x.strip()]
-    hops = max(1, _XFF_HOPS)
-    if len(parts) >= hops and _valid_ip(parts[-hops]):
-        return parts[-hops]
+    if parts:
+        cand = parts[-_XFF_HOPS] if 0 < _XFF_HOPS <= len(parts) else parts[0]
+        if _valid_ip(cand):
+            return cand
     return get_remote_address(request)
 
 

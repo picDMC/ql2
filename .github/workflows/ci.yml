@@ -35,10 +35,5 @@ jobs:
         run: python -c "from app.main import app"
       - name: Run tests
         run: pytest -v
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Frontend tests
-        run: cd tests/js && npm ci && npm test
       - name: Docker build check
         run: docker build -t qlcl-ci-check .

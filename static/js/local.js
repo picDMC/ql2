@@ -3,7 +3,6 @@
 // Đăng nhập (tài khoản) mới có: lưu đám mây, nhiều người cùng làm, phân vai trò từng bên.
 (function () {
   const KEY = 'qlcl_local_v1';
-  const FREE = { projects: 2 };   // khách dùng thử cục bộ; in thử có đóng dấu chìm (xem app.js)
   const PARTIES = ['quan_tri', 'cdt', 'tvqlda', 'tvtk', 'tvgs', 'nttc', 'tn', 'xem'];
   let mem = null, cat = null;     // mem: dự phòng khi trình duyệt chặn localStorage
 
@@ -40,12 +39,12 @@
     const f = (d.data && d.data.f) || {};
     const label = f.doi_tuong_coc_so ? 'Cọc ' + f.doi_tuong_coc_so : f.so_hieu_coc ? 'Cọc ' + f.so_hieu_coc
       : f.cong_viec_nghiem_thu || f.doi_tuong_nghiem_thu || f.ten_cong_viec || f.ten_vat_lieu || f.doi_tuong_lay_mau || '';
-    const o = { id: d.id, project_id: d.project_id, template_code: d.template_code, number: d.number, version: d.version,
+    const o = { id: d.id, project_id: d.project_id, template_code: d.template_code, number: d.number, status: d.status, version: d.version,
       updated_at: d.updated_at, created_at: d.created_at, updated_by_name: ME.name, label };
     if (full) o.data = clone(d.data);
     return o;
   }
-  const projOut = (p) => ({ id: p.id, name: p.name, data: clone(p.data), updated_at: p.updated_at, party: 'quan_tri', can_edit: true, can_delete: true });
+  const projOut = (p) => ({ id: p.id, name: p.name, data: clone(p.data), updated_at: p.updated_at, party: 'quan_tri' });
   const needLogin = () => bad(403, 'Thêm/đổi thành viên cần đăng nhập tài khoản (chế độ dùng thử chỉ có một người dùng).');
 
   async function handle(method, url, body) {
@@ -65,29 +64,14 @@
       if (p.length === 1) {
         if (method === 'GET') return S.projects.filter((x) => !x.deleted).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).map(projOut);
         const name = String(body.name || '').trim(); if (!name) throw bad(400, 'Nhập tên dự án.');
-        if (S.projects.filter((y) => !y.deleted).length >= FREE.projects) throw bad(402, `Bản miễn phí chỉ được ${FREE.projects} dự án. Mua bản quyền để không giới hạn.`);
         const t = now(), x = { id: uid(), name, data: body.data || {}, created_at: t, updated_at: t, deleted: 0 };
         S.projects.push(x); save(S); return projOut(x);
       }
       const x = proj(p[1]);
       if (p.length === 2) {
         if (method === 'GET') return projOut(x);
-        if (method === 'PUT') { const name = String(body.name || '').trim(); if (!name) throw bad(400, 'Nhập tên dự án.'); const bang = x.data.bang; x.name = name; x.data = { ...(body.data || {}) }; delete x.data.bang; if (bang) x.data.bang = bang; x.updated_at = now(); save(S); return projOut(x); }
+        if (method === 'PUT') { const name = String(body.name || '').trim(); if (!name) throw bad(400, 'Nhập tên dự án.'); x.name = name; x.data = body.data || {}; x.updated_at = now(); save(S); return projOut(x); }
         if (method === 'DELETE') { x.deleted = 1; x.updated_at = now(); save(S); return { ok: true }; }
-      }
-      if (p[2] === 'sheets' && method === 'PUT') {
-        const ver = (x.data.bang && x.data.bang.v) || 0;
-        if (body.version !== ver) throw bad(409, 'Bảng tính vừa được sửa ở tab khác. Tải lại trang để xem bản mới nhất.');
-        x.data.bang = Object.assign(clone(body.bang), { v: ver + 1 }); x.updated_at = now(); save(S);
-        return { version: ver + 1 };
-      }
-      if (p[2] === 'templates') {
-        const all = x.mau || (x.mau = {});
-        if (method === 'GET' && !p[3]) return Object.entries(all).map(([code, m]) => ({ code, name: m.name }));
-        if (method === 'PUT') { if (!TPL[p[3]] && !['MAU-BBHT', 'MAU-BBXLHT', 'MAU-NKTC'].includes(p[3])) throw bad(400, 'Biểu mẫu không hợp lệ.'); all[p[3]] = { name: String(body.name || '').slice(0, 200), content: body.content }; save(S); return { ok: true }; }
-        if (method === 'DELETE') { delete all[p[3]]; save(S); return { ok: true }; }
-        if (!all[p[3]]) throw bad(404, 'Chưa có mẫu.');
-        return { code: p[3], ...all[p[3]] };
       }
       if (p[2] === 'members') {
         if (method === 'GET') return [{ id: 'local', name: ME.name, email: '(chưa đăng nhập)', party: 'quan_tri' }];
@@ -97,13 +81,14 @@
         if (method === 'GET') return live(x.id).sort((a, b) => (a.created_at < b.created_at ? -1 : 1)).map((d) => docOut(d));
         const tpl = TPL[body.template_code];
         if (!tpl || tpl.kind === 'chi_muc_danh_muc') throw bad(400, 'Biểu mẫu không hợp lệ hoặc chưa có thân biểu.');
-        const t = now(), d = { id: uid(), project_id: x.id, template_code: tpl.code, number: String(body.number || '').slice(0, 80), data: body.data || {}, version: 1, created_at: t, updated_at: t, deleted: 0 };
+        const t = now(), d = { id: uid(), project_id: x.id, template_code: tpl.code, number: String(body.number || '').slice(0, 80), status: 'nhap', data: body.data || {}, version: 1, created_at: t, updated_at: t, deleted: 0 };
         S.docs.push(d); save(S); return docOut(d, true);
       }
       if (p[2] === 'print') {
-        const codes = q.get('templates') ? q.get('templates').split(',') : null;
+        const codes = q.get('templates') ? q.get('templates').split(',') : null, sts = q.get('status') ? q.get('status').split(',') : null;
         let rows = live(x.id);
         if (codes) rows = rows.filter((d) => codes.includes(d.template_code));
+        if (sts) rows = rows.filter((d) => sts.includes(d.status));
         if (q.get('from')) rows = rows.filter((d) => d.updated_at >= q.get('from'));
         if (q.get('to')) rows = rows.filter((d) => d.updated_at <= q.get('to') + 'T23:59:59.999Z');
         const order = C.templates.map((t) => t.code);
@@ -117,14 +102,30 @@
       const d = doc(p[1]); proj(d.project_id);
       if (p.length === 2) {
         if (method === 'GET') return Object.assign(docOut(d, true), { party: 'quan_tri' });
-        if (method === 'DELETE') { d.deleted = 1; d.updated_at = now(); save(S); return { ok: true }; }
+        if (method === 'DELETE') { if (d.status === 'da_duyet') throw bad(423, 'Biên bản đã duyệt, không xóa được.'); d.deleted = 1; d.updated_at = now(); save(S); return { ok: true }; }
         if (method === 'PUT') {
+          if (d.status === 'da_duyet') throw bad(423, 'Biên bản đã duyệt và bị khóa. Nhờ người duyệt mở lại để sửa.');
+          if (d.status === 'cho_duyet') throw bad(423, 'Biên bản đang chờ duyệt. Chuyển về nháp để sửa.');
           const ver = parseInt(body.version, 10); if (!Number.isFinite(ver)) throw bad(400, 'Thiếu số phiên bản.');
           if (!body.data || typeof body.data !== 'object') throw bad(400, 'Thiếu dữ liệu biên bản.');
           if (d.version !== ver) throw bad(409, 'Biên bản vừa được sửa ở tab khác. Tải lại để xem bản mới nhất.', { current: docOut(d, true) });
           d.number = String(body.number || '').slice(0, 80); d.data = body.data; d.version = ver + 1; d.updated_at = now(); save(S);
           return { version: d.version, updated_at: d.updated_at };
         }
+      }
+      if (p[2] === 'status') {
+        const to = String(body.status || ''), frm = d.status;
+        if (!['nhap', 'cho_duyet', 'da_duyet', 'tu_choi'].includes(to)) throw bad(400, 'Trạng thái không hợp lệ.');
+        const ok = ((frm === 'nhap' || frm === 'tu_choi') && to === 'cho_duyet') || (frm === 'cho_duyet' && ['nhap', 'da_duyet', 'tu_choi'].includes(to)) || (frm === 'da_duyet' && to === 'nhap');
+        if (!ok) throw bad(403, 'Bạn không được chuyển từ trạng thái này sang trạng thái đó.');
+        if (to === 'da_duyet') {   // quy tắc tuần tự theo cọc
+          const tpl = TPL[d.template_code] || {}, pile = String(((d.data || {}).f || {}).doi_tuong_coc_so || '').trim();
+          for (const prev of tpl.requires_prev || []) {
+            if (!live(d.project_id).some((o) => o.template_code === prev && o.status === 'da_duyet' && String(((o.data || {}).f || {}).doi_tuong_coc_so || '').trim() === pile))
+              throw bad(422, `Chưa có biên bản ${TPL[prev].name} đã duyệt cho cọc "${pile || '?'}". Duyệt công đoạn trước rồi quay lại.`);
+          }
+        }
+        d.status = to; d.version += 1; d.updated_at = now(); save(S); return docOut(d, true);
       }
     }
     throw bad(404, 'Chức năng không có ở chế độ dùng thử.');
@@ -140,7 +141,7 @@
     me: ME, handle,
     count: () => load().projects.filter((x) => !x.deleted).length,
     // Dữ liệu dùng thử để chuyển lên tài khoản: [{project, documents}]
-    dump: () => { const S = load(); return S.projects.filter((x) => !x.deleted).map((x) => ({ ...exportOf(S, x), templates: clone(x.mau || {}) })); },
+    dump: () => { const S = load(); return S.projects.filter((x) => !x.deleted).map((x) => exportOf(S, x)); },
     clear: () => { try { localStorage.setItem(KEY + '_backup', localStorage.getItem(KEY) || ''); localStorage.removeItem(KEY); } catch (e) { /* bỏ qua */ } mem = null; },
     PARTIES,
   };
